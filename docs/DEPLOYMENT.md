@@ -24,10 +24,13 @@ and must finish before an `app` version that needs a new table serves requests.
 | `app` | `DATABASE_URL` | `postgresql+asyncpg://vea_app:<app password>@<private host>:5432/vea` |
 | `app` | `REDIS_URL` | reference to the `Redis` private URL |
 | `app` | `WORKER_IN_API` | `true`, while there is one copy of `app` |
-| `app` | `CLIENT_IP_HEADER` | `X-Real-IP`, only once confirmed that Railway overwrites a visitor's own value |
+| `app` | `CLIENT_IP_HEADER` | `X-Real-IP`. Tested 2026-12-13: Railway replaces a value the visitor sends |
 | `app` | `MAIL_PROVIDER`, `MAIL_FROM`, `RESEND_API_KEY` | `resend`, the sender, the key |
 
 Health check path: `/api/v1/health/ready`.
+
+Both `app` and `release` currently deploy from the `railway-staging` branch on every push, at the same time. Point them at
+`main` once it is merged. Railway names the environment "production"; the app itself runs as `staging`.
 
 ## Email on staging
 
