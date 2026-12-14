@@ -42,12 +42,12 @@ Roles: `owner` > `admin` > `member`. Platform administrators are separate and ha
 | `GET`, `POST /conversations` | Member | Your own text conversations: the latest 50 that have a reply. Colleagues do not see each other's |
 | `GET /conversations/{id}/messages` | Member | What was said, and the names of any lookups. Thinking and raw lookup results are not sent |
 | `POST /conversations/{id}/messages` | Member | Send; reply streams as server-sent events. One reply at a time (`409 reply_in_progress`) |
-| `GET /dashboard/summary` | Member | Live counts. Unbuilt features return `not_available`, never zero or sample data |
+| `GET /dashboard/summary` | Member | Opening status, what the assistant can answer from, the reader's own conversations, and today's cost (`null` for members). Figures that cannot be counted yet are listed in `not_available` with their phase, never as zero or sample data |
 | `GET /audit-log` | Owner | Tenant audit trail |
 | `GET /dev/outbox` | Local only | Emails the mock mailer held back. Does not exist in deployed environments |
 | `GET /health/live`, `GET /health/ready` | Public | Process and dependency health |
 
-Streaming events: `message.start`, `text.delta`, `tool.started`, `tool.finished`, `message.end`, `error`. `approval.requested` arrives with the first tool that needs approval.
+Streaming events: `message.start`, `text.delta`, `text.withdrawn` (drop the text so far: it was a remark before a lookup, not the answer), `tool.started`, `tool.finished`, `message.end`, `error`. `approval.requested` arrives with the first tool that needs approval.
 
 A failure after the stream has started arrives as `error` with a `code` and a `detail` to show: `assistant_timeout`, `assistant_busy`,
 `assistant_unavailable`, `assistant_setup`, `assistant_declined`, `spending_limit` or `platform_limit`. The text streamed before it must be

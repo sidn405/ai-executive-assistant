@@ -40,8 +40,9 @@ Playwright is not installed until step 1.8.
 | 1.3 | Complete. Locally, email goes to a test outbox. Delivery through Resend works on the test site. Sending to anyone other than the Resend account holder needs a verified domain |
 | 1.4 | Complete. Two templates: general and cleaning. They suggest services and questions only, switched off, with no prices or answers. Inviting colleagues is not in Phase 1, so the admin and member roles work but can only be assigned in the database |
 | 1.5 | Complete. English and Spanish. Voice choices are stored for Phase 2 and have no effect yet. Only the five read-only tools exist, so the approval rules for commitments and payments are tested with stand-in tools |
-| 1.6 | Complete with the labelled mock. **Not verified:** no request has been sent to the real Claude API, which needs a key and costs money. The adapter is tested against simulated responses only |
-| 1.7 and 1.8 | Not started |
+| 1.6 | Complete. Automated tests use simulated responses. On 14 December 2026 the owner tried the test site with the real Claude API: it gave saved prices and hours and declined a discount. Timeouts, refusals and limits have not been seen against the real API |
+| 1.7 | Complete. Checked at 375, 768 and 1440 px, in both themes, and by keyboard. Sections from later phases stay in the menu, marked "Later" |
+| 1.8 | Not started |
 
 ## Steps
 

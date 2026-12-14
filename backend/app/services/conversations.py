@@ -63,7 +63,8 @@ async def transcript(access: Access, conversation_id: UUID) -> list[Line]:
         if lines[-1].role != "assistant":
             lines.append(Line("assistant", ""))
         line = lines[-1]
-        line.text = "\n\n".join(filter(None, (line.text, text)))
+        # The last message is the answer. Words before a lookup are remarks such as "Let me check".
+        line.text = text
         for block in message.content:
             if block["type"] == "tool_use" and (label := lookup_label(block["name"])):
                 if label not in line.lookups:

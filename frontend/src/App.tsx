@@ -4,7 +4,7 @@ import { AuthLayout } from "./layouts/AuthLayout";
 import { RequireAccount } from "./layouts/RequireAccount";
 import { RequireBusiness } from "./layouts/RequireBusiness";
 import { Tabs } from "./layouts/Tabs";
-import { allSections } from "./navigation";
+import { allSections, currentPhase } from "./navigation";
 import { CreateBusiness } from "./pages/CreateBusiness";
 import { Dashboard } from "./pages/Dashboard";
 import { DevOutbox } from "./pages/DevOutbox";
@@ -21,8 +21,6 @@ import { ResetPassword, VerifyEmail } from "./pages/auth/EmailLink";
 import { ForgotPassword } from "./pages/auth/ForgotPassword";
 import { Login } from "./pages/auth/Login";
 import { Register } from "./pages/auth/Register";
-
-const built = new Set(["/", "/assistant", "/knowledge", "/settings"]);
 
 const assistantTabs = [
   { path: "/assistant", label: "Personality and voice" },
@@ -68,7 +66,7 @@ export function App() {
           <Route index element={<Services />} />
           <Route path="faqs" element={<Faqs />} />
         </Route>
-        {allSections.filter((s) => !built.has(s.path)).map((section) => (
+        {allSections.filter((s) => s.phase > currentPhase).map((section) => (
           <Route key={section.path} path={section.path} element={<NotBuiltYet section={section} />} />
         ))}
         <Route path="*" element={

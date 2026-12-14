@@ -48,6 +48,7 @@ export function useChat() {
       }
       for await (const { name, data } of api.stream(`/conversations/${conversation}/messages`, { text }, controller.signal)) {
         if (name === "text.delta") answer = { ...answer, text: answer.text + data.text };
+        if (name === "text.withdrawn") answer = { ...answer, text: "" };
         if (name === "tool.started" && data.label && !answer.lookups.includes(data.label)) {
           answer = { ...answer, lookups: [...answer.lookups, data.label] };
         }

@@ -13,6 +13,7 @@ export type AssistantChanges = components["schemas"]["AssistantChanges"];
 export type Permission = components["schemas"]["Permission"];
 export type Faq = components["schemas"]["Faq"];
 export type Conversation = components["schemas"]["Conversation"];
+export type DashboardSummary = components["schemas"]["DashboardSummary"];
 export type Line = components["schemas"]["Line"];
 
 export class ApiError extends Error {
@@ -71,7 +72,7 @@ async function failure(response: Response): Promise<ApiError> {
 }
 
 export type ChatEvent =
-  | { name: "message.start"; data: object }
+  | { name: "message.start" | "text.withdrawn"; data: object }
   | { name: "text.delta"; data: { text: string } }
   | { name: "tool.started" | "tool.finished"; data: { label: string | null } }
   | { name: "message.end"; data: { cut_short: boolean } };

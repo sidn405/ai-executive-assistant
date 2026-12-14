@@ -31,6 +31,7 @@ class Access:
     tenant_id: UUID
     user_id: UUID
     request_id: str | None
+    role: Role
 
 
 @dataclass(frozen=True)
@@ -43,7 +44,7 @@ class SelectedBusiness:
     @asynccontextmanager
     async def open(self, at_least: Role) -> AsyncIterator[Access]:
         async with self.database.tenant_session(self.tenant_id, user_id=self.user_id) as session:
-            role = await session.scalar(
+            role: Role | None = await session.scalar(
                 select(Membership.role).where(
                     Membership.user_id == self.user_id, Membership.status == "active"
                 )
@@ -52,7 +53,7 @@ class SelectedBusiness:
                 raise AppError(404, "business_not_found", "That business was not found.")
             if RANK[role] < RANK[at_least]:
                 raise AppError(403, "not_allowed", "Your role doesn't allow this change.")
-            yield Access(session, self.tenant_id, self.user_id, self.request_id)
+            yield Access(session, self.tenant_id, self.user_id, self.request_id, role)
 
 
 def select_business(

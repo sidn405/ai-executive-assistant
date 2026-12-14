@@ -1,68 +1,160 @@
 import { useQuery } from "@tanstack/react-query";
-import { fetchReadiness, type Readiness } from "../services/health";
+import { ChevronRight, Circle, CircleCheck } from "lucide-react";
+import type { ReactNode } from "react";
+import { Link } from "react-router";
+import { Loading } from "../components/Status";
+import { SystemStatus } from "../components/SystemStatus";
+import { useBusiness } from "../hooks/useBusiness";
+import type { DashboardSummary } from "../services/api";
+import { formatCost } from "../services/money";
 
-const statusText = {
-  up: { label: "Connected", color: "text-good" },
-  down: { label: "Not reachable", color: "text-bad" },
-  not_configured: { label: "Not set up", color: "text-warn" },
-} as const;
+const openings = { open: "Open now", closed: "Closed now", not_set: "Not set" } as const;
 
-const providerNames: Record<string, string> = { llm: "Claude", mail: "Email sending" };
+const metrics: Record<DashboardSummary["not_available"][number]["metric"], string> = {
+  calls_today: "Calls today",
+  calls_answered: "Calls answered",
+  calls_missed: "Missed calls",
+  new_prospects: "New prospects",
+  awaiting_approval: "Waiting for your approval",
+  phone_minutes: "Phone minutes used",
+  appointments: "Upcoming appointments",
+  important_emails: "Important unread emails",
+  pending_tasks: "Pending tasks",
+  outstanding_invoices: "Outstanding invoices",
+  revenue: "Revenue received",
+  estimated_lead_value: "Estimated value of leads",
+  time_saved: "Estimated time saved",
+};
 
-function Row({ name, status }: { name: string; status: keyof typeof statusText }) {
+const when = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
+
+export function Dashboard() {
+  const { api, key, business } = useBusiness();
+  const summary = useQuery({ queryKey: [...key, "dashboard"], queryFn: () => api.get<DashboardSummary>("/dashboard/summary") });
   return (
-    <div className="flex justify-between gap-4 border-b border-line py-3 last:border-0">
-      <dt>{name}</dt>
-      <dd className={`font-medium ${statusText[status].color}`}>{statusText[status].label}</dd>
+    <div className="max-w-6xl">
+      <h1 className="text-2xl font-semibold">Dashboard</h1>
+      <p className="mt-1 mb-8 break-words text-muted">{business.name}</p>
+      {summary.data ? <Overview data={summary.data} /> : <Loading error={summary.error} retry={summary.refetch} />}
+      <SystemStatus />
     </div>
   );
 }
 
-function SystemStatus({ data }: { data: Readiness }) {
+function Overview({ data }: { data: DashboardSummary }) {
+  const { knowledge, spending } = data;
   return (
     <>
-      <dl className="rounded-lg border border-line bg-surface px-5 py-1">
-        <Row name="API" status="up" />
-        <Row name="Database" status={data.database} />
-        <Row name="Redis" status={data.redis} />
+      <dl className={`grid grid-cols-1 gap-4 sm:grid-cols-2 ${spending ? "xl:grid-cols-4" : "xl:grid-cols-3"}`}>
+        <Figure label="Opening hours" value={openings[data.opening]} note="In your business’s time zone" />
+        <Figure label="Prices it can give" value={knowledge.prices} note={`From ${count(knowledge.services, "service")} switched on`} />
+        <Figure label="Your test conversations today" value={data.conversations_today} note="Started under Try it" />
+        {spending && (
+          <Figure label="Assistant cost today" value={formatCost(spending.used_micros)}
+            note={`Stops at ${formatCost(spending.limit_micros)}. Resets at midnight UTC`} />
+        )}
       </dl>
-      {data.mocked_providers.length > 0 && (
-        <p className="mt-4 text-sm text-warn">
-          Development mocks in use: {data.mocked_providers.map((p) => providerNames[p] ?? p).join(", ")}.
-          Nothing is sent to the real services.
-        </p>
-      )}
+      <div className="mt-8 grid grid-cols-1 items-start gap-8 lg:grid-cols-2">
+        <Readiness data={data} />
+        <Recent conversations={data.recent_conversations} />
+      </div>
+      <Later items={data.not_available} />
     </>
   );
 }
 
-export function Dashboard() {
-  const { data, isPending, isError, refetch } = useQuery({
-    queryKey: ["readiness"],
-    queryFn: fetchReadiness,
-    refetchInterval: 10_000,
-    retry: false,
-  });
-
+function Figure({ label, value, note }: { label: string; value: ReactNode; note: string }) {
   return (
-    <div className="max-w-2xl">
-      <h1 className="text-2xl font-semibold">Dashboard</h1>
-      <p className="mt-2 text-muted">
-        Calls, appointments and tasks will appear here as each part is built. For now, this page shows whether the system is running.
-      </p>
-      <h2 className="mt-8 mb-3 font-medium">System status</h2>
-      <div aria-live="polite">
-        {isPending && <p className="text-muted">Checking…</p>}
-        {isError && (
-          <div className="rounded-lg border border-line bg-surface p-5">
-            <p className="text-bad">The API isn’t answering. Check that the backend is running.</p>
-            <button type="button" onClick={() => void refetch()} className="mt-3 min-h-11 font-medium text-accent underline">
-              Try again
-            </button>
-          </div>
-        )}
-        {data && !isError && <SystemStatus data={data} />}
-      </div>
+    <div className="flex flex-col rounded-lg border border-line bg-surface p-5">
+      <dt className="text-sm text-muted">{label}</dt>
+      <dd className="mt-2 text-2xl font-semibold tabular-nums">{value}</dd>
+      <dd className="mt-1 text-sm text-muted">{note}</dd>
     </div>
+  );
+}
+
+function Readiness({ data: { knowledge, recent_conversations } }: { data: DashboardSummary }) {
+  const { canEdit } = useBusiness();
+  const steps = [
+    { done: knowledge.services > 0, label: "Switch on your services", to: "/knowledge" },
+    { done: knowledge.prices > 0, label: "Add a price the assistant may give", to: "/knowledge" },
+    { done: knowledge.has_hours, label: "Set your opening hours", to: "/settings/hours" },
+    { done: knowledge.has_contact, label: "Add a phone number or email", to: "/settings/business" },
+    { done: knowledge.answers > 0, label: "Answer a common question", to: "/knowledge/faqs" },
+    { done: recent_conversations.length > 0, label: "Try a conversation", to: "/assistant/chat" },
+  ];
+  const done = steps.filter((step) => step.done).length;
+  return (
+    <section aria-labelledby="readiness">
+      <div className="mb-3 flex items-baseline justify-between gap-4">
+        <h2 id="readiness" className="font-medium">Get your assistant ready</h2>
+        <p className="shrink-0 text-sm text-muted">{done} of {steps.length} done</p>
+      </div>
+      <ul className="rounded-lg border border-line bg-surface px-5 py-1">
+        {steps.map(({ done, label, to }) => (
+          <li key={label} className="border-b border-line last:border-0">
+            <Link to={to} className="flex min-h-12 items-center gap-3 py-2 hover:text-accent">
+              {done ? <CircleCheck size={18} className="shrink-0 text-good" aria-hidden /> : <Circle size={18} className="shrink-0 text-muted" aria-hidden />}
+              <span className={`min-w-0 flex-1 ${done ? "text-muted" : ""}`}>{label}<span className="sr-only">{done ? ", done" : ", to do"}</span></span>
+              <ChevronRight size={16} className="shrink-0 text-muted" aria-hidden />
+            </Link>
+          </li>
+        ))}
+      </ul>
+      {knowledge.suggestions > 0 && (
+        <p className="mt-3 text-sm text-muted">
+          {knowledge.suggestions === 1 ? "1 service or question is" : `${knowledge.suggestions} services and questions are`} switched off.
+          The assistant doesn’t use those.
+        </p>
+      )}
+      {!canEdit && <p className="mt-3 text-sm text-muted">Only an owner or admin can change these settings.</p>}
+    </section>
+  );
+}
+
+function Recent({ conversations }: { conversations: DashboardSummary["recent_conversations"] }) {
+  return (
+    <section aria-labelledby="recent">
+      <div className="mb-3 flex items-baseline justify-between gap-4">
+        <h2 id="recent" className="font-medium">Your recent test conversations</h2>
+        <Link to="/assistant/chat" className="shrink-0 text-sm font-medium text-accent underline">Try it</Link>
+      </div>
+      {conversations.length === 0 ? (
+        <p className="rounded-lg border border-line bg-surface p-5 text-muted">None yet. Ask what a customer might ask and see how it answers.</p>
+      ) : (
+        <ul className="rounded-lg border border-line bg-surface px-5 py-1">
+          {conversations.map(({ id, title, updated_at }) => (
+            <li key={id} className="border-b border-line last:border-0">
+              <Link to={`/assistant/chat?c=${id}`} className="flex min-h-12 items-center gap-4 py-2 hover:text-accent">
+                <span className="min-w-0 flex-1 truncate">{title}</span>
+                <time dateTime={updated_at} className="shrink-0 text-sm text-muted">{when.format(new Date(updated_at))}</time>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/** Figures that don't exist yet, without numbers: a zero would say that nobody called. */
+function Later({ items }: { items: DashboardSummary["not_available"] }) {
+  const phases = [...new Set(items.map((item) => item.phase))].sort();
+  return (
+    <section aria-labelledby="later" className="mt-10">
+      <h2 id="later" className="font-medium">Not built yet</h2>
+      <p className="mt-1 mb-4 text-sm text-muted">These figures will appear here when the part that records them is built.</p>
+      <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+        {phases.map((phase) => (
+          <div key={phase}>
+            <h3 className="mb-2 text-sm font-medium">Phase {phase}</h3>
+            <ul className="space-y-1 text-sm text-muted">
+              {items.filter((item) => item.phase === phase).map(({ metric }) => <li key={metric}>{metrics[metric]}</li>)}
+            </ul>
+          </div>
+        ))}
+      </div>
+    </section>
   );
 }

@@ -1,0 +1,51 @@
+from fastapi import APIRouter
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.api.conversations import Conversation
+from app.auth.dependencies import AppSettings
+from app.auth.tenancy import CurrentBusiness
+from app.services import dashboard as service
+from app.services.spending import Limits
+
+router = APIRouter(prefix="/dashboard", tags=["dashboard"])
+
+
+class FromService(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+
+class Knowledge(FromService):
+    services: int
+    prices: int = Field(description="Services whose price the assistant may give")
+    answers: int
+    suggestions: int = Field(description="Services and questions that are switched off")
+    has_hours: bool
+    has_contact: bool
+
+
+class Spending(FromService):
+    used_micros: int = Field(description="Millionths of a US dollar, for the current UTC day")
+    limit_micros: int
+
+
+class NotAvailable(BaseModel):
+    metric: service.Metric
+    phase: int
+
+
+class DashboardSummary(FromService):
+    opening: service.Opening
+    knowledge: Knowledge
+    conversations_today: int = Field(description="The reader's own, in the business's time zone")
+    recent_conversations: list[Conversation]
+    spending: Spending | None = Field(description="Null for members")
+    not_available: list[NotAvailable] = [
+        NotAvailable(metric=metric, phase=phase) for metric, phase in service.NOT_AVAILABLE.items()
+    ]
+
+
+@router.get("/summary")
+async def get_summary(current: CurrentBusiness, settings: AppSettings) -> DashboardSummary:
+    async with current.open("member") as access:
+        found = await service.summary(access, Limits.from_settings(settings))
+        return DashboardSummary.model_validate(found)
