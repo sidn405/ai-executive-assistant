@@ -31,9 +31,13 @@ def get_limiter(request: Request) -> RateLimiter:
 
 
 def get_device(request: Request) -> service.Device:
-    # `request.client` already accounts for proxies that uvicorn is told to trust.
+    # Behind a hosting proxy every connection comes from the proxy itself.
+    header = get_settings(request).client_ip_header
+    address = request.headers.get(header) if header else None
+    if address is None and request.client:
+        address = request.client.host
     return service.Device(
-        ip_prefix=network(request.client.host if request.client else None),
+        ip_prefix=network(address),
         user_agent=request.headers.get("user-agent"),
     )
 

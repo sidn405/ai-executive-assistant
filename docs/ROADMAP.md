@@ -54,7 +54,7 @@ Automation engine, outbound calls, Stripe, plan limits, usage, platform administ
 
 ## Phase 5: Production deployment
 
-Railway, domain, security and load testing, backups, monitoring, full 16-step onboarding, optional MFA for subscribers, data export and deletion.
+A staging test copy was brought forward at the owner's request ([DEPLOYMENT.md](DEPLOYMENT.md)). Remaining: production on Railway, domain, security and load testing, backups, monitoring, full 16-step onboarding, optional MFA for subscribers, data export and deletion.
 
 - [ ] A backup has been restored and verified, with the time recorded
 - [ ] Security review has no open high or critical findings

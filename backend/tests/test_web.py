@@ -1,0 +1,84 @@
+"""The deployed image serves the frontend from the API's origin."""
+
+from collections.abc import AsyncIterator
+from pathlib import Path
+
+import pytest
+from fastapi import FastAPI, Request
+from httpx import ASGITransport, AsyncClient
+
+from app.auth.dependencies import get_device
+from app.config import Settings
+from app.main import create_app
+
+
+@pytest.fixture
+async def site(tmp_path: Path) -> AsyncIterator[AsyncClient]:
+    (tmp_path / "secret.txt").write_text("outside")
+    web = tmp_path / "web"
+    (web / "assets").mkdir(parents=True)
+    (web / "index.html").write_text("<div id=root>")
+    (web / "theme.js").write_text("theme")
+    (web / "assets" / "app-abc.js").write_text("code")
+    app = create_app(Settings(_env_file=None, app_env="test", web_dir=web))
+    async with (
+        app.router.lifespan_context(app),
+        AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client,
+    ):
+        yield client
+
+
+@pytest.mark.parametrize("path", ["/", "/login", "/assistant/permissions", "/verify-email?t=x"])
+async def test_app_pages_get_the_frontend(site: AsyncClient, path: str) -> None:
+    response = await site.get(path)
+    assert response.status_code == 200
+    assert "id=root" in response.text
+    assert "default-src 'self'" in response.headers["content-security-policy"]
+    assert response.headers["cache-control"] == "no-cache"
+    assert response.headers["x-frame-options"] == "DENY"
+
+
+async def test_files_are_served(site: AsyncClient) -> None:
+    assert (await site.get("/theme.js")).text == "theme"
+    asset = await site.get("/assets/app-abc.js")
+    assert asset.text == "code"
+    assert "immutable" in asset.headers["cache-control"]
+
+
+async def test_a_missing_asset_is_not_cached(site: AsyncClient) -> None:
+    response = await site.get("/assets/old-build.js")
+    assert response.status_code == 404
+    assert response.headers["cache-control"] == "no-store"
+
+
+@pytest.mark.parametrize("path", ["/api", "/api/v1/nothing"])
+async def test_unknown_api_paths_stay_errors(site: AsyncClient, path: str) -> None:
+    response = await site.get(path)
+    assert response.status_code == 404
+    assert response.headers["content-type"] == "application/problem+json"
+
+
+async def test_api_still_answers(site: AsyncClient) -> None:
+    assert (await site.get("/api/v1/health/live")).json() == {"status": "ok"}
+
+
+@pytest.mark.parametrize("path", ["/%2e%2e/secret.txt", "/assets/%2e%2e/%2e%2e/secret.txt"])
+async def test_files_outside_the_build_are_unreachable(site: AsyncClient, path: str) -> None:
+    assert "outside" not in (await site.get(path)).text
+
+
+@pytest.mark.parametrize(
+    ("header", "expected"), [(None, "10.0.0.0/24"), ("X-Real-IP", "203.0.113.0/24")]
+)
+def test_proxy_address_is_used_only_when_configured(header: str | None, expected: str) -> None:
+    app = FastAPI()
+    app.state.settings = Settings(_env_file=None, app_env="test", client_ip_header=header)
+    request = Request(
+        {
+            "type": "http",
+            "app": app,
+            "client": ("10.0.0.9", 1),
+            "headers": [(b"x-real-ip", b"203.0.113.7")],
+        }
+    )
+    assert get_device(request).ip_prefix == expected

@@ -1,0 +1,12 @@
+# Only what the image needs. Secrets and local state must never reach a build.
+*
+!backend/app
+!backend/migrations
+!backend/alembic.ini
+!backend/pyproject.toml
+!backend/uv.lock
+!frontend
+frontend/node_modules
+frontend/dist
+**/__pycache__
+**/.env*

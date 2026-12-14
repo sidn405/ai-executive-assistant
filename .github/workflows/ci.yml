@@ -37,6 +37,40 @@ jobs:
       - run: uv run ruff check .
       - run: uv run mypy
       - run: uv run pytest
+  image:
+    # Builds the deployed image and starts it the way Railway does.
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg18
+        env:
+          POSTGRES_PASSWORD: throwaway-ci-only
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:8
+        ports: ["6379:6379"]
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t vea .
+      - name: Prepare the database twice, then start the app
+        run: |
+          owner=$(openssl rand -hex 24) app=$(openssl rand -hex 24)
+          for attempt in first second; do
+            docker run --rm --network host \
+              -e ADMIN_DATABASE_URL=postgresql://postgres:throwaway-ci-only@localhost:5432/postgres \
+              -e VEA_OWNER_PASSWORD=$owner -e VEA_APP_PASSWORD=$app \
+              vea python -m migrations.release
+          done
+          docker run -d --name app --network host -e PORT=8080 -e APP_ENV=staging \
+            -e PUBLIC_APP_URL=https://staging.example.com -e WORKER_IN_API=true \
+            -e DATABASE_URL=postgresql+asyncpg://vea_app:$app@localhost:5432/vea \
+            -e REDIS_URL=redis://localhost:6379/0 vea
+          curl -fsS --retry 15 --retry-all-errors --retry-delay 1 localhost:8080/api/v1/health/ready
+          curl -fsS localhost:8080/login | grep -q 'id="root"'
+      - if: failure()
+        run: docker logs app
   frontend:
     runs-on: ubuntu-latest
     defaults:

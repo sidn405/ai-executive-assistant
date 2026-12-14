@@ -188,6 +188,21 @@ test("members see hours but cannot edit them", async () => {
   expect(screen.queryByRole("button", { name: /Add|Save/ })).toBeNull();
 });
 
+test("business details point to where prices are kept", async () => {
+  const profile = {
+    version: 1, display_name: "Example Co", legal_name: null, industry_key: "general", description: null, phone: null,
+    email: null, website: null, address: {}, timezone: "America/Chicago", service_areas: [], policies: {}, emergency_procedure: null,
+  };
+  serve({
+    "GET /business-profile": () => Response.json(profile),
+    "GET /industry-templates": () => Response.json([{ key: "general", name: "General business" }]),
+    "GET /services": () => Response.json([]),
+  });
+  open("/settings/business");
+  fireEvent.click(await screen.findByRole("link", { name: "Services and prices" }));
+  expect(await screen.findByRole("button", { name: "Add a service" })).toBeTruthy();
+});
+
 test("hours are saved against the version that was opened", async () => {
   const fetch = serve({
     "GET /business-profile": () => Response.json(profile),
