@@ -3,7 +3,7 @@
 A multi-tenant SaaS platform that gives independent contractors and small businesses an AI receptionist and executive assistant:
 answering calls, scheduling, email, customer records, documents and follow-up.
 
-> **Status: Phase 1 in progress.** Accounts, tenant isolation business setup (details, hours, services and prices, common questions) and the assistant's settings are built. The assistant cannot converse yet. See the [roadmap](docs/ROADMAP.md).
+> **Status: Phase 1 is built; its checks on the real Claude API have not been run yet.** An owner can sign up, set up a business and its assistant, and hold a text conversation that answers only from saved records. Phone calls, email and calendars are later phases. See the [roadmap](docs/ROADMAP.md).
 
 ## Documents
 
@@ -92,5 +92,13 @@ cd backend && uv run pytest
 ```bash
 cd frontend && npm test
 ```
+
+Run the acceptance script in a browser. It uses the same test database, so don't run it at the same time as `pytest`:
+
+```bash
+cd frontend && npx playwright install chromium --only-shell && npm run e2e
+```
+
+Checks on what Claude says are separate and cost money. See [docs/PHASE_1.md](docs/PHASE_1.md#acceptance-script).
 
 The Railway test copy is described in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). Production deployment is Phase 5.

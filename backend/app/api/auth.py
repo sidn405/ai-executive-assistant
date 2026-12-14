@@ -49,6 +49,7 @@ class BusinessSummary(BaseModel):
     name: str
     status: str
     role: str
+    is_demo: bool
 
 
 class Account(BaseModel):
@@ -189,9 +190,7 @@ async def me(user: CurrentUser, database: AppDatabase) -> Account:
         id=found.id,
         email=found.email,
         full_name=found.full_name,
-        businesses=[
-            BusinessSummary(id=b.id, name=b.name, status=b.status, role=b.role) for b in businesses
-        ],
+        businesses=[BusinessSummary.model_validate(b, from_attributes=True) for b in businesses],
     )
 
 

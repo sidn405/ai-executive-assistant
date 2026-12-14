@@ -17,15 +17,21 @@ export function CreateBusiness() {
   const [timezone, setTimezone] = useState(localTimezone);
   const templates = useQuery({ queryKey: ["templates"], queryFn: () => api.get<Template[]>("/industry-templates") });
   const signOut = useSignOut();
+  async function open(id: string, page: string) {
+    await queryClient.invalidateQueries({ queryKey: accountKey });
+    select(id);
+    await navigate(page);
+  }
   const create = useMutation({
     mutationFn: (name: string) =>
       api.post<{ id: string }>("/tenants", { name, industry_key: industry, timezone }),
-    onSuccess: async ({ id }) => {
-      await queryClient.invalidateQueries({ queryKey: accountKey });
-      select(id);
-      await navigate("/settings/business");
-    },
+    onSuccess: ({ id }) => open(id, "/settings/business"),
   });
+  const demo = useMutation({
+    mutationFn: () => api.post<{ id: string }>("/tenants/demo"),
+    onSuccess: ({ id }) => open(id, "/"),
+  });
+  const busy = create.isPending || demo.isPending;
 
   if (!templates.data) return <Loading error={templates.error} retry={templates.refetch} />;
   const template = templates.data.find((t) => t.key === industry);
@@ -39,7 +45,7 @@ export function CreateBusiness() {
     <form onSubmit={submit}>
       <h1 className="mb-2 text-xl font-semibold">{businesses.length ? "Add a business" : "Set up your business"}</h1>
       <p className="mb-6 text-muted">You can change all of this later.</p>
-      <FormError error={create.error ?? signOut.error} />
+      <FormError error={create.error ?? demo.error ?? signOut.error} />
       <Field label="Business name" name="name" maxLength={200} autoComplete="organization" />
       <Select label="Starting point" value={industry} onChange={(event) => setIndustry(event.target.value)}
         options={templates.data.map((t) => ({ value: t.key, label: t.name }))} />
@@ -53,7 +59,13 @@ export function CreateBusiness() {
         </div>
       )}
       <Select label="Time zone" value={timezone} onChange={(event) => setTimezone(event.target.value)} options={timezoneOptions(timezone)} />
-      <SubmitButton pending={create.isPending}>Create business</SubmitButton>
+      <SubmitButton pending={busy}>Create business</SubmitButton>
+      {!businesses.some((b) => b.is_demo) && (
+        <div className="mt-6 border-t border-line pt-4 text-sm text-muted">
+          <p>Want to look around first? The demo is a made-up cleaning company with prices and answers filled in. It stays separate from your own business.</p>
+          <button type="button" disabled={busy} onClick={() => demo.mutate()} className={textButton}>Add the demo business</button>
+        </div>
+      )}
       <div className="mt-4">
         {businesses.length > 0
           ? <Link to="/settings" className={`${textButton} inline-flex items-center`}>Cancel</Link>

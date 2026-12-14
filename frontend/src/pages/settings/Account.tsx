@@ -34,7 +34,7 @@ export function Account() {
       <ul className="rounded-lg border border-line bg-surface px-5 py-1">
         {account?.businesses.map((business) => (
           <li key={business.id} className="flex flex-wrap justify-between gap-x-4 border-b border-line py-3 last:border-0">
-            <span className="break-words">{business.name}</span><span className="text-muted capitalize">{business.role}</span>
+            <span className="break-words">{business.name}{business.is_demo && " (demo)"}</span><span className="text-muted capitalize">{business.role}</span>
           </li>
         ))}
       </ul>

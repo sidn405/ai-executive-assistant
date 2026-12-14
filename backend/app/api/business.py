@@ -20,7 +20,7 @@ from app.api.fields import (
 from app.auth import rate_limit
 from app.auth.dependencies import AppDatabase, CurrentUser, Limiter
 from app.auth.tenancy import CurrentBusiness
-from app.services import business
+from app.services import business, demo
 
 router = APIRouter(tags=["business"])
 
@@ -180,6 +180,18 @@ async def create_business(
         request_id=getattr(request.state, "request_id", None),
     )
     return CreatedBusiness(id=tenant_id)
+
+
+@router.post("/tenants/demo", status_code=201)
+async def create_demo_business(
+    request: Request, user: CurrentUser, database: AppDatabase, limiter: Limiter
+) -> CreatedBusiness:
+    """A fictional business to explore, already filled in."""
+    await limiter.hit(rate_limit.CREATE_BUSINESS, str(user.user_id))
+    request_id = getattr(request.state, "request_id", None)
+    return CreatedBusiness(
+        id=await demo.create(database, user_id=user.user_id, request_id=request_id)
+    )
 
 
 @router.get("/business-profile")

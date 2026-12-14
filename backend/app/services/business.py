@@ -1,6 +1,6 @@
 """Creating a business and keeping its profile, hours and closures."""
 
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from datetime import date, time
 from typing import Any
@@ -64,8 +64,13 @@ async def create(
     template_key: str,
     timezone: str,
     request_id: str | None,
+    is_demo: bool = False,
+    then: Callable[[Access], Awaitable[None]] | None = None,
 ) -> UUID:
-    """A new business owned by `user_id`, with the template's suggestions switched off."""
+    """A new business owned by `user_id`, with the template's suggestions switched off.
+
+    `then` finishes setting it up in the same transaction, so it exists complete or not at all.
+    """
     tenant_id = uuid4()
     async with database.tenant_session(tenant_id, user_id=user_id) as session:
         template = await session.scalar(
@@ -73,7 +78,7 @@ async def create(
         )
         if template is None:
             raise unknown_industry()
-        session.add(Tenant(id=tenant_id, name=name))
+        session.add(Tenant(id=tenant_id, name=name, is_demo=is_demo))
         await session.flush()
         session.add_all(
             [
@@ -105,12 +110,15 @@ async def create(
         for question in template.content["faqs"]:
             session.add(Faq(tenant_id=tenant_id, question=question, answer="", active=False))
             await session.flush()
+        access = Access(session, tenant_id, user_id, request_id, "owner")
         audit.record(
-            Access(session, tenant_id, user_id, request_id, "owner"),
+            access,
             "business.create",
             target=tenant_id,
             changes={"template": template.key, "template_version": template.version},
         )
+        if then:
+            await then(access)
     return tenant_id
 
 

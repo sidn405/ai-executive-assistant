@@ -6,7 +6,7 @@ import { App } from "./App";
 import { allSections } from "./navigation";
 import { parsePrice } from "./services/money";
 
-const account = { id: "1", email: "owner@example.com", full_name: "Test Owner", businesses: [{ id: "b1", name: "Example Co", status: "onboarding", role: "owner" }] };
+const account = { id: "1", email: "owner@example.com", full_name: "Test Owner", businesses: [{ id: "b1", name: "Example Co", status: "onboarding", role: "owner", is_demo: false }] };
 const ready = { status: "ready", database: "up", redis: "up", mocked_providers: ["mail"] };
 
 const summary = {
@@ -198,6 +198,24 @@ test("someone without a business is asked to create one first", async () => {
   await fill({ "Business name": "Example Co", "Time zone": "America/Chicago" }, "Create business");
   expect(await screen.findByRole("heading", { level: 1, name: "Settings" })).toBeTruthy();
   expect(sent(fetch, "POST", "/tenants")?.body).toEqual({ name: "Example Co", industry_key: "general", timezone: "America/Chicago" });
+});
+
+test("the demo business is offered once and always marked", async () => {
+  let added = false;
+  const fetch = serve({
+    "GET /auth/me": () => Response.json(added ? { ...account, businesses: [{ ...account.businesses[0], is_demo: true }] } : { ...account, businesses: [] }),
+    "GET /industry-templates": () => Response.json(templates),
+    "POST /tenants/demo": () => { added = true; return Response.json({ id: "b1" }, { status: 201 }); },
+  });
+  open("/new-business");
+  fireEvent.click(await screen.findByRole("button", { name: "Add the demo business" }));
+  expect(await screen.findByRole("heading", { level: 1, name: "Dashboard" })).toBeTruthy();
+  expect(screen.getByText(/are made up/)).toBeTruthy();
+  expect(fetch.mock.calls.some(([url]) => url === "/api/v1/tenants/demo")).toBe(true);
+  cleanup();
+  open("/new-business");
+  expect(await screen.findByRole("heading", { name: "Add a business" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Add the demo business" })).toBeNull();
 });
 
 test("a price is sent in cents for the selected business", async () => {

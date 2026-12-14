@@ -19,6 +19,8 @@ Python 3.13, FastAPI, async SQLAlchemy 2, Alembic, PostgreSQL 18 with pgvector, 
 |---|---|
 | Backend checks (in `backend/`) | `uv run ruff format --check . && uv run ruff check . && uv run mypy && uv run pytest` |
 | Frontend checks (in `frontend/`) | `npm run lint && npm test && npm run build` |
+| Browser run-through (in `frontend/`) | `npm run e2e`. Shares the test database, so never alongside `pytest` |
+| Checks on the real Claude (in `backend/`) | `uv run pytest evals --max-cost-usd 1`. Costs money: ask the owner first |
 | Start PostgreSQL and Redis | `brew services run postgresql@18 && brew services run redis` |
 | Apply migrations (in `backend/`) | `uv run alembic upgrade head` |
 | After changing any API schema | `scripts/generate-api-types.sh` |
