@@ -95,6 +95,10 @@ Stable content comes first so that prompt caching applies. Timestamps and per-tu
 
 ### Tools are the only way to act
 
+`services/turns.py` runs the loop, `services/toolbox.py` checks and runs each tool, and `services/lookups.py` reads the records. No database
+transaction is open while the model works. Membership and permission are read again for every step, so removing a person or switching off a
+tool takes effect in the middle of a reply.
+
 Claude never receives database, mailbox or payment access. It proposes a typed tool call, and the server decides:
 
 ```mermaid
@@ -187,7 +191,7 @@ rechecking after each redirect.
 | Webhooks | Signature verified before parsing; provider event ID stored uniquely for idempotency |
 | Logs | Structured JSON with redaction. No message bodies, transcripts, tokens or full phone numbers |
 | Platform admin | Separate role and login, MFA required, reason recorded for each subscriber access |
-| Spending | Per-tenant and platform-wide daily caps, checked before each provider call |
+| Spending | Per-tenant and platform-wide daily caps, checked before each provider call. The most a call can cost is held first and replaced by the real cost, so simultaneous calls cannot pass a limit together. If the real cost is unknown, the held amount stays counted |
 
 ## 9. Environments and deployment
 

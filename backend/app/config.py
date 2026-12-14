@@ -1,10 +1,11 @@
 """Application settings, loaded from environment variables."""
 
+from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal, Self
 
-from pydantic import SecretStr, model_validator
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -28,6 +29,11 @@ class Settings(BaseSettings):
     mail_provider: Literal["mock", "resend"] = "mock"
     anthropic_api_key: SecretStr | None = None
     resend_api_key: SecretStr | None = None
+    llm_model_chat: str = "claude-opus-5-5"
+    llm_effort_chat: Literal["low", "medium", "high", "xhigh", "max"] = "low"
+    # Per UTC day. Checked before every call to a paid model.
+    llm_daily_spend_limit_usd: Decimal = Field(default=Decimal(5), gt=0)
+    llm_tenant_daily_spend_limit_usd: Decimal = Field(default=Decimal(1), gt=0)
     mail_from: str | None = None
 
     # Convenient locally. Deployed environments run `python -m app.workers` separately.

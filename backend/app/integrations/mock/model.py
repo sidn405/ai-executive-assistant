@@ -1,0 +1,100 @@
+"""Development stand-in for Claude. It matches a few keywords and reads back what it looked up.
+
+It proves that streaming, lookups and permissions work. It proves nothing about how Claude
+answers. Every reply starts with [MOCK], and production refuses to start with it.
+"""
+
+import asyncio
+import json
+import re
+from collections.abc import AsyncIterator
+from uuid import uuid4
+
+from app.integrations.ports import Block, ModelReply, ModelRequest, TextDelta
+
+LABEL = "[MOCK] Practice reply, not Claude. "
+PRICE = re.compile(r"price|cost|charge|how much|quote|precio|cu[aá]nto|cuesta", re.I)
+HOURS = re.compile(r"hour|open|close|holiday|horario|abiert|abren|cierr", re.I)
+CONTACT = re.compile(r"phone|email|address|area|where|refund|cancel|policy|contact|d[oó]nde", re.I)
+
+
+class MockModel:
+    provider = "mock"
+
+    def __init__(self, *, word_delay: float = 0.02) -> None:
+        self._delay = word_delay
+
+    def most_it_can_cost(self, request: ModelRequest) -> int:
+        return 0
+
+    async def stream(self, request: ModelRequest) -> AsyncIterator[TextDelta | ModelReply]:
+        call = self._next_lookup(request)
+        if call:
+            name, arguments = call
+            use = {"type": "tool_use", "id": f"mock_{uuid4().hex}"}
+            yield ModelReply([use | {"name": name, "input": arguments}], "tool_use")
+            return
+        text = LABEL + self._answer(request)
+        for word in re.findall(r"\S+\s*", text):
+            await asyncio.sleep(self._delay)
+            yield TextDelta(word)
+        yield ModelReply([{"type": "text", "text": text}], "end")
+
+    async def close(self) -> None:
+        pass
+
+    def _next_lookup(self, request: ModelRequest) -> tuple[str, Block] | None:
+        question, results = latest(request)
+        offered = {tool.name for tool in request.tools}
+        if PRICE.search(question) and "get_service_price" in offered:
+            if not results and "list_services" in offered:
+                return "list_services", {}
+            services = results[0].get("services") if len(results) == 1 else None
+            if services:
+                # Only a service named in full. A near match could quote the wrong price.
+                names = [service["name"] for service in services]
+                named = [name for name in names if words(name) <= words(question)]
+                return "get_service_price", {"service": max(named, key=len, default=question[:300])}
+            return None
+        if results:
+            return None
+        if HOURS.search(question) and "get_business_hours" in offered:
+            return "get_business_hours", {}
+        if CONTACT.search(question) and "get_business_info" in offered:
+            return "get_business_info", {}
+        return ("search_faqs", {"query": question[:300]}) if "search_faqs" in offered else None
+
+    @staticmethod
+    def _answer(request: ModelRequest) -> str:
+        _, results = latest(request)
+        if not results:
+            return (
+                "I have no lookup for that, so Claude would say it needs to check with the owner."
+            )
+        return f"Your records say:\n{readable(results[-1])}"
+
+
+def words(text: str) -> set[str]:
+    return set(re.findall(r"\w+", text.lower()))
+
+
+def readable(value: object) -> str:
+    if isinstance(value, dict):
+        return "\n".join(f"{k.replace('_', ' ')}: {readable(v)}" for k, v in value.items())
+    if isinstance(value, list):
+        return "; ".join(readable(item).replace("\n", ", ") for item in value) or "none"
+    return "none" if value is None else str(value)
+
+
+def latest(request: ModelRequest) -> tuple[str, list[Block]]:
+    """The newest question, and what has been looked up for it so far."""
+    results: list[Block] = []
+    for message in reversed(request.messages):
+        if message["role"] != "user":
+            continue
+        for block in message["content"]:
+            if block["type"] == "text":
+                return block["text"], results
+            found = block["content"]
+            results.insert(0, {"error": found} if block.get("is_error") else json.loads(found))
+    return "", results

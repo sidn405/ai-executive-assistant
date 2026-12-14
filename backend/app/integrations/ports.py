@@ -1,6 +1,78 @@
 """Interfaces the services depend on. Adapters live in `integrations/<provider>/`."""
 
-from typing import Protocol
+from collections.abc import AsyncIterator, Sequence
+from dataclasses import dataclass, field
+from decimal import ROUND_UP, Decimal
+from typing import Any, Literal, Protocol
+
+Block = dict[str, Any]
+# "cut_short" means the reply hit a length limit.
+Stop = Literal["end", "tool_use", "cut_short", "refusal"]
+Failure = Literal["timeout", "busy", "unavailable", "setup"]
+
+
+@dataclass(frozen=True)
+class ToolDefinition:
+    name: str
+    description: str
+    input_schema: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class ModelRequest:
+    platform_rules: str  # the same for every business, so it can be cached for all of them
+    business_settings: str
+    tools: Sequence[ToolDefinition]
+    messages: Sequence[Block]
+
+
+@dataclass(frozen=True)
+class TextDelta:
+    text: str
+
+
+@dataclass(frozen=True)
+class Charge:
+    model: str
+    metric: str
+    quantity: int
+    unit_cost_micros: Decimal  # millionths of a US dollar for one unit
+
+    @property
+    def cost_micros(self) -> int:
+        return int((self.quantity * self.unit_cost_micros).to_integral_value(ROUND_UP))
+
+
+@dataclass(frozen=True)
+class ModelReply:
+    """Blocks are kept exactly as given, because the provider must get them back unchanged."""
+
+    content: list[Block]
+    stop: Stop
+    charges: list[Charge] = field(default_factory=list)
+
+
+class ModelError(Exception):
+    """`may_have_cost` is true when the provider could bill for a reply that never arrived."""
+
+    def __init__(self, failure: Failure, *, may_have_cost: bool) -> None:
+        super().__init__(failure)
+        self.failure = failure
+        self.may_have_cost = may_have_cost
+
+
+class LanguageModel(Protocol):
+    provider: str
+
+    def most_it_can_cost(self, request: ModelRequest) -> int:
+        """An upper estimate in millionths of a US dollar, held while the call runs."""
+        ...
+
+    def stream(self, request: ModelRequest) -> AsyncIterator[TextDelta | ModelReply]:
+        """Text as it is written, then the complete reply last. Raises `ModelError`."""
+        ...
+
+    async def close(self) -> None: ...
 
 
 class TransactionalMailer(Protocol):

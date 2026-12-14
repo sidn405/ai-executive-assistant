@@ -10,6 +10,13 @@ from app.models.business import (
     IndustryTemplate,
     Service,
 )
+from app.models.conversation import (
+    Conversation,
+    Message,
+    PlatformSpend,
+    TenantSpend,
+    UsageEvent,
+)
 from app.models.outbox import OutboxEvent
 
 __all__ = [
@@ -20,13 +27,18 @@ __all__ = [
     "BusinessClosure",
     "BusinessHours",
     "BusinessProfile",
+    "Conversation",
     "EmailToken",
     "Faq",
     "IndustryTemplate",
     "Membership",
+    "Message",
     "OutboxEvent",
+    "PlatformSpend",
     "Service",
     "Tenant",
+    "TenantSpend",
+    "UsageEvent",
     "User",
     "UserSession",
 ]

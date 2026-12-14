@@ -83,7 +83,7 @@ Migrations run as `vea_owner`, which is also bound by RLS. A migration that chan
 Migration `0001` creates `users`, `tenants`, `memberships`, the business tables, the assistant tables and `audit_log`.
 `0002` adds `user_sessions`, `email_tokens` and `outbox_events`. `0004` gives every business exactly one assistant.
 `0003` adds `industry_templates` with its two
-rows. The rest arrive with the step that uses them: conversations, messages and usage in 1.6.
+rows. `0005` adds conversations, messages, usage and the daily spending totals.
 
 ### Global
 
@@ -94,6 +94,7 @@ rows. The rest arrive with the step that uses them: conversations, messages and 
 | `email_tokens` | `user_id`, `purpose` (verify, reset), `token_hash` unique, `expires_at`, `consumed_at` |
 | `tenants` | `name`, `status` (onboarding, active, suspended, deleting), `is_demo`. RLS on `id` |
 | `industry_templates` | `key` unique, `name`, `content` jsonb (summary, greeting, services, question texts), `version`. Read-only to `vea_app`; changed by migration. Holds no prices or answers |
+| `platform_spend` | `day` (UTC) unique, `cost_micros` across all businesses. Says nothing about any one of them |
 
 ### Tenant-owned (RLS)
 
@@ -107,9 +108,10 @@ rows. The rest arrive with the step that uses them: conversations, messages and 
 | `faqs` | `question`, `answer`, `search` tsvector, `active`. A `CHECK` refuses an active question with no answer |
 | `assistants` | `name`, `voice_gender`, `voice_accent`, `speaking_rate`, `personality`, `language`, `communication_style`, `greeting`, `difficult_customer_instructions`, `active` (not used yet), `version`; one per tenant, created with the business |
 | `assistant_permissions` | `assistant_id`, `tool_key`, `mode` (allow, ask, deny); unique per tool |
-| `conversations` | `channel` (dashboard, phone, sms, email), `user_id`, `title`, `status` |
-| `messages` | `conversation_id`, `sequence`, `role`, `content` jsonb (provider blocks kept intact), `stop_reason`; unique (`conversation_id`, `sequence`) |
-| `usage_events` | `provider`, `metric`, `quantity`, `unit_cost_micros`, `cost_micros`, `source_type`, `source_id`, `occurred_at`; append-only |
+| `conversations` | `channel` (dashboard, phone, sms, email), `user_id`, `title`, `busy_until` (one reply at a time; expires by itself after a crash) |
+| `messages` | `conversation_id`, `sequence`, `role`, `content` jsonb (provider blocks kept intact), `stop_reason`; unique (`conversation_id`, `sequence`). `vea_app` may insert and read only |
+| `usage_events` | `provider`, `model`, `metric`, `quantity`, `unit_cost_micros`, `cost_micros`, `source_type`, `source_id`, `occurred_at`; append-only |
+| `tenant_spend` | `day` (UTC), `cost_micros`, including amounts held for calls in progress; unique per day |
 | `outbox_events` | `kind`, `payload`, `dedupe_key`, `status`, `attempts`, `available_at`, `locked_until`, `last_error`; unique (`tenant_id`, `kind`, `dedupe_key`). `tenant_id` is null for account email only; a separate insert-only policy lets `vea_app` add those rows, and only the claim function reads them |
 | `audit_log` | `actor_type`, `actor_id`, `action`, `target_type`, `target_id`, `changes` jsonb, `request_id`; `vea_app` may insert and read only |
 
