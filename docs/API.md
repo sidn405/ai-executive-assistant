@@ -33,7 +33,7 @@ Roles: `owner` > `admin` > `member`. Platform administrators are separate and ha
 | `GET /auth/me` | User | User and memberships |
 | `GET /auth/sessions`, `DELETE /auth/sessions/{id}` | User | Review and revoke sessions |
 | `POST /tenants` | Verified user | Create a business, become its owner |
-| `POST /tenants/demo` | Signed in | Adds the fictional demonstration business, filled in and marked `is_demo`. Shares the limit above |
+| `POST /tenants/demo` | Signed in | Adds the fictional demonstration business, filled in and marked `is_demo`. Counts towards the same daily limit as `POST /tenants` |
 | `GET`, `PATCH /business-profile` | Member / admin | Business details, policies, hours and closures. `hours` and `closures` replace the whole list |
 | `GET`, `POST /services`; `PATCH`, `DELETE /services/{id}` | Member / admin | Offerings and approved prices. Names are unique within a business |
 | `GET`, `POST /faqs`; `PATCH`, `DELETE /faqs/{id}` | Member / admin | Approved answers. One without an answer cannot be active |
