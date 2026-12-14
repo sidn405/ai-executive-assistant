@@ -10,6 +10,7 @@ import { Dashboard } from "./pages/Dashboard";
 import { DevOutbox } from "./pages/DevOutbox";
 import { NotBuiltYet } from "./pages/NotBuiltYet";
 import { AssistantSettings } from "./pages/assistant/AssistantSettings";
+import { Chat } from "./pages/assistant/Chat";
 import { Permissions } from "./pages/assistant/Permissions";
 import { Faqs } from "./pages/knowledge/Faqs";
 import { Services } from "./pages/knowledge/Services";
@@ -26,6 +27,7 @@ const built = new Set(["/", "/assistant", "/knowledge", "/settings"]);
 const assistantTabs = [
   { path: "/assistant", label: "Personality and voice" },
   { path: "/assistant/permissions", label: "Permissions" },
+  { path: "/assistant/chat", label: "Try it" },
 ];
 const settingsTabs = [
   { path: "/settings", label: "Account" },
@@ -55,6 +57,7 @@ export function App() {
         <Route path="/assistant" element={<Tabs title="My AI Assistant" tabs={assistantTabs} />}>
           <Route index element={<AssistantSettings />} />
           <Route path="permissions" element={<Permissions />} />
+          <Route path="chat" element={<Chat />} />
         </Route>
         <Route path="/settings" element={<Tabs title="Settings" tabs={settingsTabs} />}>
           <Route index element={<Account />} />

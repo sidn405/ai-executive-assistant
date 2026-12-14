@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager, suppress
 
 from fastapi import APIRouter, Depends, FastAPI
 
-from app.api import assistant, auth, business, catalog, dev_outbox, health
+from app.api import assistant, auth, business, catalog, conversations, dev_outbox, health
 from app.auth.dependencies import require_same_origin
 from app.config import Settings, get_settings
 from app.dependencies import Resources
@@ -57,6 +57,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     v1.include_router(business.router)
     v1.include_router(catalog.router)
     v1.include_router(assistant.router)
+    v1.include_router(conversations.router)
     if settings.dev_outbox_enabled:
         v1.include_router(dev_outbox.router)
     app.include_router(v1)

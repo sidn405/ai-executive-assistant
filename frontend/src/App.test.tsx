@@ -261,6 +261,64 @@ test("only the owner sees permissions", async () => {
   expect(await screen.findByText(/Only the owner can see/)).toBeTruthy();
 });
 
+// Conversation
+
+const events = (...parts: [string, object][]): Answer => () =>
+  new Response(parts.map(([name, data]) => `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`).join(""),
+    { headers: { "content-type": "text/event-stream" } });
+const chat = {
+  "GET /assistant": () => Response.json(assistant),
+  "GET /conversations": () => Response.json([]),
+  "POST /conversations": () => Response.json({ id: "c1", title: null, updated_at: "2027-01-01T00:00:00Z" }, { status: 201 }),
+  "GET /conversations/c1/messages": () => Response.json([]),
+};
+
+async function say(text: string) {
+  const box = await screen.findByLabelText<HTMLTextAreaElement>("Your message");
+  fireEvent.change(box, { target: { value: text } });
+  fireEvent.keyDown(box, { key: "Enter" });
+  return box;
+}
+
+test("a streamed reply shows its text and what was looked up", async () => {
+  const fetch = serve({
+    ...chat,
+    "POST /conversations/c1/messages": events(
+      ["message.start", {}], ["tool.started", { label: "Share prices" }], ["tool.finished", { label: "Share prices" }],
+      ["text.delta", { text: "It is " }], ["text.delta", { text: "$120." }], ["message.end", { cut_short: false }],
+    ),
+  });
+  open("/assistant/chat");
+  const box = await say("How much?");
+  expect(await screen.findByText("It is $120.")).toBeTruthy();
+  expect(screen.getByText("Looked up with: Share prices")).toBeTruthy();
+  expect(screen.getAllByText("How much?")).toHaveLength(1);
+  expect(box.value).toBe("");
+  expect(screen.queryByText(/Practice mode/)).toBeNull();
+  expect(sent(fetch, "POST", "/conversations/c1/messages")).toMatchObject({
+    headers: { "X-Tenant-Id": "b1", "X-Requested-With": "vea" }, body: { text: "How much?" },
+  });
+});
+
+test.each([
+  ["a reported problem", events(["text.delta", { text: "Well" }], ["error", { code: "spending_limit", detail: "Reached today’s limit." }]), "Reached today’s limit."],
+  ["a refused request", problem(409, "reply_in_progress", "Wait for the current reply."), "Wait for the current reply."],
+  ["a lost connection", events(["text.delta", { text: "Well" }]), /connection was lost/],
+])("after %s the question can be sent again", async (_, answer, message) => {
+  serve({ ...chat, "POST /conversations/c1/messages": answer });
+  open("/assistant/chat");
+  const box = await say("How much?");
+  expect(await screen.findByText(message)).toBeTruthy();
+  expect(screen.queryByText("Well")).toBeNull();
+  await waitFor(() => expect(box.value).toBe("How much?"));
+});
+
+test("practice replies are announced as such", async () => {
+  serve({ ...chat, "GET /health/ready": () => Response.json({ ...ready, mocked_providers: ["llm"] }) });
+  open("/assistant/chat");
+  expect(await screen.findByText(/not from Claude/)).toBeTruthy();
+});
+
 test("has all 18 sections from the brief, each with its own path", () => {
   expect(new Set(allSections.map((s) => s.path)).size).toBe(18);
 });

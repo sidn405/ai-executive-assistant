@@ -39,15 +39,19 @@ Roles: `owner` > `admin` > `member`. Platform administrators are separate and ha
 | `GET`, `PATCH /assistant` | Member / admin | Name, personality, language, greeting, voice preferences. `opening` is the greeting as customers get it |
 | `GET`, `PUT /assistant/permissions` | Owner | Allow, ask or deny per tool. `modes` lists the choices its risk class leaves open. `PUT` replaces all; a tool left out returns to its default |
 | `GET /industry-templates` | User | Suggested defaults |
-| `GET`, `POST /conversations` | Member | Text conversations |
-| `GET /conversations/{id}/messages` | Member | History |
-| `POST /conversations/{id}/messages` | Member | Send; reply streams as server-sent events |
+| `GET`, `POST /conversations` | Member | Your own text conversations: the latest 50 that have a reply. Colleagues do not see each other's |
+| `GET /conversations/{id}/messages` | Member | What was said, and the names of any lookups. Thinking and raw lookup results are not sent |
+| `POST /conversations/{id}/messages` | Member | Send; reply streams as server-sent events. One reply at a time (`409 reply_in_progress`) |
 | `GET /dashboard/summary` | Member | Live counts. Unbuilt features return `not_available`, never zero or sample data |
 | `GET /audit-log` | Owner | Tenant audit trail |
 | `GET /dev/outbox` | Local only | Emails the mock mailer held back. Does not exist in deployed environments |
 | `GET /health/live`, `GET /health/ready` | Public | Process and dependency health |
 
-Streaming events: `message.start`, `text.delta`, `tool.started`, `tool.finished`, `approval.requested`, `message.end`, `error`.
+Streaming events: `message.start`, `text.delta`, `tool.started`, `tool.finished`, `message.end`, `error`. `approval.requested` arrives with the first tool that needs approval.
+
+A failure after the stream has started arrives as `error` with a `code` and a `detail` to show: `assistant_timeout`, `assistant_busy`,
+`assistant_unavailable`, `assistant_setup`, `assistant_declined`, `spending_limit` or `platform_limit`. The text streamed before it must be
+discarded: nothing from a failed turn is stored. If the browser goes away, the reply is still finished and stored.
 
 ## Later phases
 

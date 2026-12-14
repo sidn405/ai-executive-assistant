@@ -12,6 +12,8 @@ export type Assistant = components["schemas"]["Assistant"];
 export type AssistantChanges = components["schemas"]["AssistantChanges"];
 export type Permission = components["schemas"]["Permission"];
 export type Faq = components["schemas"]["Faq"];
+export type Conversation = components["schemas"]["Conversation"];
+export type Line = components["schemas"]["Line"];
 
 export class ApiError extends Error {
   constructor(readonly status: number, readonly code: string, message: string) { super(message); }
@@ -28,11 +30,11 @@ function validationMessage(errors: { field: (string | number)[]; message: string
   return `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
 }
 
-async function request<T>(method: string, path: string, body?: unknown, businessId?: string): Promise<T> {
-  let response: Response;
+async function send(method: string, path: string, body?: unknown, businessId?: string, signal?: AbortSignal): Promise<Response> {
   try {
-    response = await fetch(`/api/v1${path}`, {
+    return await fetch(`/api/v1${path}`, {
       method,
+      ...(signal && { signal }),
       // The server refuses changes without this header, which other websites cannot send.
       headers: {
         "X-Requested-With": "vea",
@@ -44,19 +46,61 @@ async function request<T>(method: string, path: string, body?: unknown, business
   } catch {
     throw new ApiError(0, "unreachable", "Can’t reach the server. Check your connection and try again.");
   }
+}
+
+async function request<T>(method: string, path: string, body?: unknown, businessId?: string): Promise<T> {
+  const response = await send(method, path, body, businessId);
   if (response.status === 204) return undefined as T;
-  const isJson = /json/.test(response.headers.get("content-type") ?? "");
-  const data: unknown = isJson ? await response.json() : null;
-  if (response.ok && isJson) return data as T;
+  if (response.ok && isJson(response)) return await response.json() as T;
+  throw await failure(response);
+}
+
+const isJson = (response: Response) => /json/.test(response.headers.get("content-type") ?? "");
+
+async function failure(response: Response): Promise<ApiError> {
+  const data: unknown = isJson(response) ? await response.json() : null;
   const problem = data as { code?: string; detail?: string; errors?: { field: (string | number)[]; message: string }[] } | null;
   if (problem?.code === "validation_failed") {
-    throw new ApiError(response.status, problem.code, validationMessage(problem.errors ?? []));
+    return new ApiError(response.status, problem.code, validationMessage(problem.errors ?? []));
   }
-  throw new ApiError(
+  return new ApiError(
     response.status,
     problem?.code ?? "unknown",
     problem?.detail ?? "The server isn’t answering properly. Try again shortly.",
   );
+}
+
+export type ChatEvent =
+  | { name: "message.start"; data: object }
+  | { name: "text.delta"; data: { text: string } }
+  | { name: "tool.started" | "tool.finished"; data: { label: string | null } }
+  | { name: "message.end"; data: { cut_short: boolean } };
+
+/** A reply as it is written. Ends normally only after `message.end`. */
+async function* stream(path: string, body: unknown, businessId: string, signal: AbortSignal): AsyncGenerator<ChatEvent> {
+  const response = await send("POST", path, body, businessId, signal);
+  if (!response.ok || !response.body) throw await failure(response);
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let waiting = "";
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const events = (waiting + value).split("\n\n");
+      waiting = events.pop() ?? ""; // not complete yet
+      for (const text of events) {
+        const [, name, json] = /^event: (.+)\ndata: (.+)$/.exec(text) ?? [];
+        if (!name || !json) continue;
+        const data = JSON.parse(json) as { code: string; detail: string };
+        if (name === "error") throw new ApiError(response.status, data.code, data.detail);
+        yield { name, data } as unknown as ChatEvent;
+        if (name === "message.end") return;
+      }
+    }
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+  }
+  throw new ApiError(0, "interrupted", "The connection was lost before the reply finished. Reload the page to see whether it arrived.");
 }
 
 export const api = {
@@ -73,5 +117,6 @@ export function businessApi(id: string) {
     put: <T>(path: string, body: unknown) => request<T>("PUT", path, body, id),
     patch: <T>(path: string, body: unknown) => request<T>("PATCH", path, body, id),
     delete: (path: string) => request<undefined>("DELETE", path, undefined, id),
+    stream: (path: string, body: unknown, signal: AbortSignal) => stream(path, body, id, signal),
   };
 }

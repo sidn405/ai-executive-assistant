@@ -27,7 +27,14 @@ from app.services.outbox import enqueue_account_email
 
 TENANT_SETTING = "NULLIF(current_setting('app.tenant_id'::text, true), ''::text)::uuid"
 # Tables without row-level security. Adding one here is a security decision.
-GLOBAL_TABLES = {"users", "user_sessions", "email_tokens", "industry_templates", "alembic_version"}
+GLOBAL_TABLES = {
+    "users",
+    "user_sessions",
+    "email_tokens",
+    "industry_templates",
+    "platform_spend",  # one total per day, with nothing about any business
+    "alembic_version",
+}
 # Policies beyond `tenant_isolation`. Adding one here is a security decision.
 EXTRA_POLICIES = {
     ("memberships", "own_memberships", "SELECT", "public"),
@@ -48,6 +55,7 @@ class Business:
     tenant_id: UUID
     user_id: UUID
     assistant_id: UUID
+    conversation_id: UUID
 
 
 # One valid row per table. A new tenant table without an entry here fails the tests.
@@ -66,6 +74,22 @@ ROWS: dict[str, Callable[[Business], dict[str, Any]]] = {
         "mode": "allow",
     },
     "audit_log": lambda b: {"actor_type": "system", "action": "example"},
+    "conversations": lambda b: {"id": b.conversation_id, "user_id": b.user_id},
+    "messages": lambda b: {
+        "conversation_id": b.conversation_id,
+        "sequence": 1,
+        "role": "user",
+        "content": [{"type": "text", "text": "Hello"}],
+    },
+    "usage_events": lambda b: {
+        "provider": "example",
+        "metric": "input_tokens",
+        "quantity": 10,
+        "unit_cost_micros": 4,
+        "cost_micros": 40,
+        "source_type": "conversation",
+    },
+    "tenant_spend": lambda b: {"day": date(2027, 1, 1), "cost_micros": 40},
     "outbox_events": lambda b: {"kind": "example", "payload": {}, "dedupe_key": "1"},
 }
 
@@ -81,7 +105,9 @@ def row(table: Table, business: Business) -> dict[str, Any]:
 
 async def create_business(database: Database) -> Business:
     """A business with one row in every tenant table, written as the application role."""
-    business = Business(tenant_id=uuid4(), user_id=uuid4(), assistant_id=uuid4())
+    business = Business(
+        tenant_id=uuid4(), user_id=uuid4(), assistant_id=uuid4(), conversation_id=uuid4()
+    )
     async with database.tenant_session(business.tenant_id) as session:
         await session.execute(
             insert(User).values(
@@ -390,6 +416,9 @@ async def test_application_role_has_only_the_expected_rights(database: Database)
     expected |= {"audit_log": {"SELECT", "INSERT"}, "outbox_events": {"SELECT", "INSERT"}}
     expected |= {"user_sessions": expected["services"], "email_tokens": expected["services"]}
     expected |= {"industry_templates": {"SELECT"}}
+    expected |= {"conversations": read_write, "tenant_spend": read_write}
+    expected |= {"platform_spend": read_write}
+    expected |= {"messages": {"SELECT", "INSERT"}, "usage_events": {"SELECT", "INSERT"}}
     async with database._engine.connect() as connection:
         rows = await connection.execute(
             text(

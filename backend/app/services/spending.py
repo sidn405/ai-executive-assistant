@@ -1,0 +1,120 @@
+"""Daily limits on what paid models may cost, for one business and for the whole platform.
+
+The most a call can cost is held before it starts and replaced by the real cost afterwards.
+Two calls at once therefore cannot both pass a limit with room for one, and a crash in between
+leaves the held amount counted. Days are UTC.
+"""
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import UTC, date, datetime
+from decimal import Decimal
+from typing import Any
+from uuid import UUID
+
+import structlog
+from sqlalchemy import func, update
+from sqlalchemy.dialects.postgresql import insert
+
+from app.auth.tenancy import Access
+from app.config import Settings
+from app.errors import AppError
+from app.integrations.ports import Charge
+from app.models import PlatformSpend, TenantSpend, UsageEvent
+
+log = structlog.get_logger()
+
+
+@dataclass(frozen=True)
+class Limits:
+    business_micros: int
+    platform_micros: int
+
+    @classmethod
+    def from_settings(cls, settings: Settings) -> "Limits":
+        return cls(
+            int(settings.llm_tenant_daily_spend_limit_usd * Decimal(1_000_000)),
+            int(settings.llm_daily_spend_limit_usd * Decimal(1_000_000)),
+        )
+
+
+@dataclass(frozen=True)
+class Hold:
+    day: date
+    micros: int
+
+
+async def reserve(access: Access, most: int, limits: Limits) -> Hold:
+    hold = Hold(datetime.now(UTC).date(), most)
+    if most == 0:
+        return hold
+    business = {"tenant_id": access.tenant_id}
+    if not await _add(access, TenantSpend, business, hold, limits.business_micros):
+        log.warning("spending_limit", scope="business")
+        raise AppError(
+            429,
+            "spending_limit",
+            "Your assistant has reached today's limit. It can reply again after midnight UTC.",
+        )
+    if not await _add(access, PlatformSpend, {}, hold, limits.platform_micros):
+        log.error("spending_limit", scope="platform")
+        raise AppError(
+            503,
+            "platform_limit",
+            "The assistant service has reached its limit for today. Try again after midnight UTC.",
+        )
+    return hold
+
+
+async def settle(
+    access: Access, hold: Hold, charges: Sequence[Charge], *, provider: str, source: UUID
+) -> None:
+    """Replace the held amount with the real cost and record what it was for."""
+    if hold.micros == 0 and not charges:
+        return
+    change = sum(charge.cost_micros for charge in charges) - hold.micros
+    for table in (TenantSpend, PlatformSpend):  # the same order as `reserve`, to avoid deadlock
+        await access.session.execute(
+            update(table)
+            .where(table.day == hold.day)
+            .values(cost_micros=table.cost_micros + change)
+            .execution_options(synchronize_session=False)
+        )
+    access.session.add_all(
+        UsageEvent(
+            tenant_id=access.tenant_id,
+            provider=provider,
+            model=charge.model,
+            metric=charge.metric,
+            quantity=charge.quantity,
+            unit_cost_micros=charge.unit_cost_micros,
+            cost_micros=charge.cost_micros,
+            source_type="conversation",
+            source_id=source,
+        )
+        for charge in charges
+    )
+
+
+async def _add(
+    access: Access,
+    table: type[TenantSpend] | type[PlatformSpend],
+    key: dict[str, Any],
+    hold: Hold,
+    limit: int,
+) -> bool:
+    """Add to the day's total unless that would pass the limit. One statement, so no race."""
+    if hold.micros > limit:
+        return False
+    total = table.cost_micros + hold.micros
+    added = await access.session.scalar(
+        insert(table)
+        .values(**key, day=hold.day, cost_micros=hold.micros)
+        .on_conflict_do_update(
+            index_elements=[*key, "day"],
+            set_={"cost_micros": total, "updated_at": func.now()},
+            where=total <= limit,
+        )
+        .returning(table.id)
+    )
+    return added is not None
