@@ -13,6 +13,7 @@ from app.dependencies import Resources
 from app.errors import register_error_handlers
 from app.utils.logging import configure_logging
 from app.utils.middleware import RequestContextMiddleware
+from app.web import serve_frontend
 from app.workers.outbox import OutboxWorker, build_mailer
 
 
@@ -59,6 +60,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     if settings.dev_outbox_enabled:
         v1.include_router(dev_outbox.router)
     app.include_router(v1)
+    if settings.web_dir:
+        serve_frontend(app, settings.web_dir)
 
     app.add_middleware(RequestContextMiddleware)
     return app

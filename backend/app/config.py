@@ -34,6 +34,12 @@ class Settings(BaseSettings):
     worker_in_api: bool = False
     dev_outbox_dir: Path = REPO_ROOT / "var" / "dev-outbox"
 
+    # Set in the deployed image: the built frontend, served from the same origin.
+    web_dir: Path | None = None
+    # The header in which the hosting proxy reports the visitor's address. Set it only where that
+    # proxy overwrites whatever the visitor sent; otherwise request limits can be dodged.
+    client_ip_header: str | None = None
+
     @property
     def origin(self) -> str:
         return self.public_app_url.rstrip("/")

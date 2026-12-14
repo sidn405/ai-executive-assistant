@@ -93,4 +93,4 @@ cd backend && uv run pytest
 cd frontend && npm test
 ```
 
-Railway deployment is covered in Phase 5.
+The Railway test copy is described in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). Production deployment is Phase 5.
