@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import type { FormEvent } from "react";
+import { Link } from "react-router";
 import { Field, FormError, SaveBar, Select, TextArea } from "../../components/Form";
 import { Loading, ReadOnlyNote } from "../../components/Status";
 import { useBusiness, useProfile } from "../../hooks/useBusiness";
@@ -51,6 +52,10 @@ export function BusinessDetails() {
     // A new version rebuilds the form, showing values as the server stored them.
     <form key={data.version} onSubmit={submit} onChange={() => { if (save.isSuccess) save.reset(); }}>
       {!canEdit && <ReadOnlyNote />}
+      <p className="mb-6 text-muted">
+        Looking for prices? They’re in the Knowledge Base, under{" "}
+        <Link to="/knowledge" className="font-medium text-accent underline">Services and prices</Link>.
+      </p>
       <fieldset disabled={!canEdit}>
         <Field label="Business name" name="display_name" maxLength={200} defaultValue={data.display_name} />
         <Field label="Legal name" name="legal_name" {...optional} defaultValue={data.legal_name ?? ""} hint="If different from the business name" />

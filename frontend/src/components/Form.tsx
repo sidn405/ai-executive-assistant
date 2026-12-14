@@ -24,7 +24,8 @@ export function TextArea({ label, hint, ...input }: TextAreaProps) {
     <div className="mb-4">
       <label htmlFor={id} className="mb-1 block text-sm font-medium">{label}</label>
       <textarea id={id} rows={3} maxLength={2000} aria-describedby={hint ? `${id}-hint` : undefined} {...input}
-        className={`${control} py-2`} />
+        // Grows with its text. Browsers without support keep the three-line box, which can be dragged.
+        className={`${control} field-sizing-content min-h-24 py-2`} />
       {hint && <p id={`${id}-hint`} className="mt-1 text-sm text-muted">{hint}</p>}
     </div>
   );
