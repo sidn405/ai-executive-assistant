@@ -1,0 +1,202 @@
+# System Architecture
+
+Status: agreed design, December 2026. Only part of it is built; see [ROADMAP.md](ROADMAP.md) for what exists.
+
+## 1. Shape of the system
+
+```mermaid
+flowchart LR
+  Owner[Business owner browser] -->|HTTPS| Edge[Frontend service: static React + /api proxy]
+  Caller[Caller] --> Twilio
+  Twilio -->|signed webhooks, WSS| API
+  Edge --> API[FastAPI service]
+  API --> PG[(PostgreSQL + pgvector, RLS)]
+  API --> Redis[(Redis)]
+  API --> Claude[Claude API]
+  Worker[Worker service] --> PG
+  Worker --> Redis
+  Worker --> Claude
+  Worker --> Out[Resend, Twilio, Google, Microsoft, Stripe]
+```
+
+A **modular monolith**: one Python codebase, deployed as two processes (API and worker). Separate services
+would add deployment and consistency costs without solving a problem we have. If call volume later demands it,
+the telephony WebSocket handler can run as a third process from the same image.
+
+| Process | Responsibility |
+|---|---|
+| `frontend` | Serves the built React app and proxies `/api` to the API, so the browser sees one origin |
+| `api` | REST, streaming chat, webhooks, telephone WebSocket |
+| `worker` | Outbox delivery, scheduled jobs, post-call processing, integration sync |
+
+## 2. Decisions
+
+| # | Decision | Why |
+|---|---|---|
+| D1 | Shared database and schema, with PostgreSQL row-level security (RLS) | A forgotten `WHERE` clause cannot leak another business's data. See [DATABASE.md](DATABASE.md) |
+| D2 | Opaque server-side sessions in an `HttpOnly` cookie, not JWTs | Immediate revocation on suspension, password reset or logout. No token is readable by JavaScript |
+| D3 | Browser sees a single origin | `SameSite` cookies work and no CORS policy is needed |
+| D4 | Background work starts as a row in a Postgres outbox, in the same transaction as the change that caused it. The worker checks for work every second | Work is never lost, and nothing depends on Redis to deliver it |
+| D5 | Claude runs through the Messages API with our own tool loop | Every tool call must pass our permission, approval and audit checks, and telephone turns need token streaming. Anthropic's hosted Managed Agents would move that loop outside our control |
+| D6 | Models are configured per route, all defaulting to `claude-opus-5-5` with an explicit `effort` | Cheaper or faster models are a measured change per route, not a rewrite |
+| D7 | Retrieval starts with Postgres full-text search, then adds vectors | Anthropic has no embeddings endpoint, so vectors need another vendor (§7) |
+| D8 | ConversationRelay supplies speech recognition and synthesis | It offers Amazon, Google and ElevenLabs voices through Twilio, so Amazon voices may not need an AWS integration |
+
+## 3. Backend layering
+
+```
+api/ (HTTP, WS)  ->  services/ (business rules)  ->  models/ (persistence)
+                          |
+                          v
+              ports (Protocols)  <-  integrations/<provider>/ (adapters)
+```
+
+- Routers validate input, resolve the tenant and call one service. They contain no business rules.
+- Business routes use `CurrentBusiness.open(role)` from `app/auth/tenancy.py`. It checks the membership and role in the same transaction as the
+  work. A test fails if anything else opens a tenant session without being listed.
+- Services depend on provider **ports**, never on a vendor SDK.
+- Only `integrations/<provider>/` may import that vendor's SDK. A test enforces this.
+
+| Port | First adapter | Development stand-in | Phase |
+|---|---|---|---|
+| `LanguageModel` | Anthropic | Scripted replies, labelled `[MOCK]` | 1 |
+| `TransactionalMailer` | Resend | Writes messages to a local development outbox | 1 |
+| `TelephonyProvider` | Twilio | Local call simulator over the same WebSocket protocol | 2 |
+| `CalendarProvider` | Google, Microsoft | In-memory calendar | 3 |
+| `MailboxProvider` | Gmail, Microsoft Graph | Fixture inbox | 3 |
+| `EmbeddingProvider` | To be decided | Disabled (full-text only) | 3 |
+| `BillingProvider` | Stripe | Stripe test mode | 4 |
+
+Mock rules: mocks are selected explicitly by configuration, the UI shows a "Development mock" badge, and the
+application **refuses to start** in production if any mock is selected.
+
+## 4. Request and tenant context
+
+1. The session cookie is hashed and looked up, which identifies the user.
+2. `X-Tenant-Id` names the business. The server confirms an active membership; the header alone grants nothing.
+3. A transaction opens and sets `app.tenant_id` and `app.user_id` for that transaction only.
+4. RLS policies filter every read and reject every cross-tenant write.
+
+Webhooks have no user. They are authenticated by provider signature, then the tenant is resolved from a
+provider identifier such as the dialled number. Worker jobs carry a tenant ID and open the same context.
+
+## 5. The assistant
+
+### Prompt assembly, most trusted first
+
+1. **Platform rules**: never invent prices, policies, availability or commitments; disclose being an AI; no legal, medical or financial advice.
+2. **Business configuration**: structured settings entered by the owner. These can shape tone and content but cannot override platform rules.
+3. **Conversation**, including retrieved knowledge, emails and caller speech. This is untrusted data, delivered in user or tool-result content and never in the system prompt.
+
+`app/agents/instructions.py` builds layers 1 and 2. Layer 2 holds settings only, as JSON that cannot close its own block. Services, prices, policies
+and FAQs are not in it: the model gets those from tools, so it cannot recite a stale copy. The greeting always says that the assistant is an AI.
+
+Stable content comes first so that prompt caching applies. Timestamps and per-turn facts come last.
+
+### Tools are the only way to act
+
+Claude never receives database, mailbox or payment access. It proposes a typed tool call, and the server decides:
+
+```mermaid
+flowchart LR
+  T[Tool call] --> V{Schema valid?} -->|no| E[Error result]
+  V -->|yes| P{Tenant policy}
+  P -->|deny| E
+  P -->|allow| X[Execute once, audit]
+  P -->|ask| A[Approval request] -->|owner approves| X
+```
+
+- Each tool declares a risk class: `read`, `internal_write`, `external_message`, `commitment`, `financial`.
+- The class decides which modes exist: `read` is allow or deny; `internal_write` and `external_message` ask by default and can be set to allow or deny.
+- `commitment` and `financial` are ask or deny, never allow. Configuration cannot relax this: it is checked when saving and again on use, so a row
+  changed directly in the database does not get through either. See `app/agents/tools.py`.
+- An approval stores the exact arguments and their hash. What runs is what the owner saw.
+- Tenant and user IDs come from server context, never from model-supplied arguments.
+- Prices come from the `services` table through a tool. With no matching record, the assistant must say it will check with the owner.
+
+Prompt injection cannot be fully prevented by prompting. The design goal is that a manipulated assistant still cannot
+exceed its tenant, its tools or its approval rules.
+
+### Model behaviour to handle
+
+`claude-opus-5-5` always thinks, defaults to `medium` effort, and rejects forced tool choice. Code must set effort explicitly,
+check `stop_reason` (including `refusal`) before using output, enable server-side refusal fallbacks, and replay
+thinking blocks unchanged.
+
+## 6. Telephone calls (Phase 2)
+
+```mermaid
+sequenceDiagram
+  participant C as Caller
+  participant T as Twilio
+  participant A as API
+  participant L as Claude
+  C->>T: Dials business number
+  T->>A: Signed voice webhook
+  A->>T: TwiML: Connect to ConversationRelay, with greeting and disclosure
+  T->>A: WebSocket setup (signature checked)
+  C->>T: Speaks
+  T->>A: prompt (transcribed text)
+  A->>L: Streaming request
+  L-->>A: Tokens
+  A-->>T: text tokens as they arrive
+  C->>T: Interrupts
+  T->>A: interrupt (what was heard so far)
+  A->>L: Cancel; keep only the heard text as context
+  A->>T: end + handoffData (transfer or message)
+  T->>A: Connect action callback
+  A->>T: Dial owner, or take a message
+```
+
+- **Latency target** (to be measured, not yet demonstrated): median under 1.5 s and p95 under 2.5 s from end of caller speech to first audio.
+- **State:** live state in Redis; each finished turn also in Postgres.
+- **Reconnects:** `applicationReconnect` is off by default and a dropped socket then fails the call. We turn it on and handle `connectionType: "reconnect"`.
+- **Failure:** if Claude does not produce a token in time, speak a holding line, then fall back to transfer or message-taking. The action callback covers loss of the WebSocket. A static TwiML fallback URL covers loss of the API itself.
+- **Owner numbers:** existing numbers are forwarded by the owner's carrier, so nobody gives up a number.
+
+### Call compliance
+
+Product safeguards, not legal advice. **Have counsel review these before launch.**
+
+- AI disclosure is part of the greeting and cannot be removed.
+- Recording is off by default. Enabling it requires a disclosure, and the consent outcome is stored per call.
+- The FCC ruled in 2024 (FCC 24-17) that AI-generated voices are "artificial" under the TCPA, so outbound AI calls generally need the recipient's prior express consent. No consent record means no call.
+- Outbound calls also check an opt-out list, the recipient's local calling hours, a purpose allow-list and daily limits. There is no marketing purpose.
+
+## 7. Knowledge retrieval
+
+Phase 2 uses structured settings plus full-text search, which suits small collections of FAQs and prices.
+Phase 3 adds document upload and vectors. Voyage AI is the leading candidate for embeddings, pending your approval
+of an additional vendor.
+
+Website imports accept only URLs the owner attests to controlling, and the fetcher blocks private and metadata IP ranges,
+rechecking after each redirect.
+
+## 8. Security baseline
+
+| Area | Control |
+|---|---|
+| Passwords | Argon2id, 12-character minimum, common-password rejection |
+| Sessions | 256-bit random token, only its SHA-256 stored; expires after 7 idle days or 30 days; rotated at login |
+| CSRF | `SameSite=Lax`, `Origin` check and a required custom header on state-changing requests |
+| Email links | Single-use, expiring, stored hashed. Created when the email is sent, so no usable link sits in the outbox. Responses do not reveal whether an account exists |
+| Confirming an address | Also needs the password. Otherwise someone could register another person's address and have them confirm it with one click |
+| Sign-in lockout | 10 attempts per account in 15 minutes. A password reset clears it, so an attacker cannot keep the owner out |
+| Rate limits | Redis, per IP and per account. Authentication endpoints fail closed if Redis is down |
+| Integration credentials | AES-256-GCM envelope encryption with key versioning, bound to the tenant ID |
+| Webhooks | Signature verified before parsing; provider event ID stored uniquely for idempotency |
+| Logs | Structured JSON with redaction. No message bodies, transcripts, tokens or full phone numbers |
+| Platform admin | Separate role and login, MFA required, reason recorded for each subscriber access |
+| Spending | Per-tenant and platform-wide daily caps, checked before each provider call |
+
+## 9. Environments and deployment
+
+| Environment | Purpose | Providers |
+|---|---|---|
+| `local` | Development | Mocks unless keys are set |
+| `test` | Automated tests | Always mocks; network blocked |
+| `staging` | Railway | Real providers, test accounts |
+| `production` | Railway | Real providers; mocks refused |
+
+Migrations run as a release step under the owner role. The running application uses a restricted role that cannot alter
+tables or bypass RLS.

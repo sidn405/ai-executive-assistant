@@ -1,0 +1,117 @@
+"""Carries out work saved in the outbox, at least once per event."""
+
+import asyncio
+import time
+from dataclasses import dataclass
+from datetime import timedelta
+from typing import Any
+from uuid import UUID
+
+import structlog
+from sqlalchemy import text
+
+from app.auth.service import delete_expired
+from app.config import Settings
+from app.database import Database
+from app.integrations.mock.mailer import DevOutboxMailer
+from app.integrations.ports import TransactionalMailer
+from app.integrations.resend.mailer import ResendMailer
+from app.services.account_email import send_account_email
+from app.services.outbox import ACCOUNT_EMAIL
+
+log = structlog.get_logger()
+
+BATCH = 5
+EVENT_TIMEOUT_SECONDS = 45
+LEASE = timedelta(minutes=5)  # longer than a whole batch can take
+MAX_ATTEMPTS = 8
+POLL_SECONDS = 1.0
+CLEANUP_SECONDS = 3600.0
+
+
+@dataclass(frozen=True)
+class Event:
+    id: UUID
+    tenant_id: UUID | None
+    kind: str
+    payload: dict[str, Any]
+    attempts: int
+
+
+def build_mailer(settings: Settings) -> TransactionalMailer:
+    if settings.mail_provider == "resend":
+        assert settings.resend_api_key and settings.mail_from  # noqa: S101 - checked by Settings
+        return ResendMailer(
+            api_key=settings.resend_api_key.get_secret_value(), sender=settings.mail_from
+        )
+    return DevOutboxMailer(settings.dev_outbox_dir)
+
+
+class OutboxWorker:
+    def __init__(self, database: Database, mailer: TransactionalMailer, origin: str) -> None:
+        self._database, self._mailer, self._origin = database, mailer, origin
+
+    async def run(self) -> None:
+        """Run until cancelled."""
+        next_cleanup = 0.0
+        while True:
+            handled = 0
+            try:
+                if time.monotonic() >= next_cleanup:
+                    await delete_expired(self._database)
+                    next_cleanup = time.monotonic() + CLEANUP_SECONDS
+                handled = await self.run_once()
+            except Exception as error:
+                log.error("worker_error", error_type=type(error).__name__)
+            if not handled:
+                await asyncio.sleep(POLL_SECONDS)
+
+    async def run_once(self) -> int:
+        events = await self._claim()
+        for event in events:
+            error = await self._attempt(event)
+            await self._finish(event, error)
+        return len(events)
+
+    async def _attempt(self, event: Event) -> str | None:
+        try:
+            async with asyncio.timeout(EVENT_TIMEOUT_SECONDS):
+                await self._handle(event)
+        except Exception as error:
+            # The type only: provider messages can contain addresses.
+            log.error(
+                "outbox_attempt_failed",
+                event_id=str(event.id),
+                kind=event.kind,
+                attempt=event.attempts,
+                final=event.attempts >= MAX_ATTEMPTS,
+                error_type=type(error).__name__,
+            )
+            return type(error).__name__
+        return None
+
+    async def _handle(self, event: Event) -> None:
+        if event.kind == ACCOUNT_EMAIL:
+            await send_account_email(self._database, self._mailer, self._origin, event.payload)
+        else:
+            raise LookupError("no handler")
+
+    async def _claim(self) -> list[Event]:
+        async with self._database.system_session() as session:
+            rows = await session.execute(
+                text("SELECT * FROM claim_outbox_events(:batch, :lease, :max_attempts)"),
+                {"batch": BATCH, "lease": LEASE, "max_attempts": MAX_ATTEMPTS},
+            )
+            return [Event(**row) for row in rows.mappings()]
+
+    async def _finish(self, event: Event, error: str | None) -> None:
+        async with self._database.system_session() as session:
+            await session.execute(
+                text("SELECT finish_outbox_event(:id, :attempt, :max_attempts, :error)"),
+                {
+                    "id": event.id,
+                    "attempt": event.attempts,
+                    "max_attempts": MAX_ATTEMPTS,
+                    "error": error,
+                },
+            )

@@ -1,0 +1,67 @@
+"""What the assistant may do, and how far a business can loosen or tighten that.
+
+The assistant can only ask for a tool listed here. Each tool has a risk class, and the class
+decides which settings exist for it, so no configuration can let a commitment or a payment
+through without the owner.
+"""
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from typing import Literal
+
+Risk = Literal["read", "internal_write", "external_message", "commitment", "financial"]
+Mode = Literal["allow", "ask", "deny"]
+
+# The first mode is the default.
+MODES: dict[Risk, tuple[Mode, ...]] = {
+    "read": ("allow", "deny"),
+    "internal_write": ("ask", "allow", "deny"),
+    "external_message": ("ask", "allow", "deny"),
+    "commitment": ("ask", "deny"),
+    "financial": ("ask", "deny"),
+}
+
+
+@dataclass(frozen=True)
+class Tool:
+    key: str
+    label: str  # shown to the owner
+    risk: Risk
+
+    @property
+    def modes(self) -> tuple[Mode, ...]:
+        return MODES[self.risk]
+
+    @property
+    def default(self) -> Mode:
+        return self.modes[0]
+
+
+def catalog(*tools: Tool) -> dict[str, Tool]:
+    found = {tool.key: tool for tool in tools}
+    if len(found) != len(tools):
+        raise ValueError("Two tools share a key")
+    return found
+
+
+TOOLS = catalog(
+    Tool("get_business_info", "Share contact details, areas served and policies", "read"),
+    Tool("get_business_hours", "Share opening hours and closures", "read"),
+    Tool("list_services", "Describe your services", "read"),
+    Tool("get_service_price", "Give the prices you marked as shareable", "read"),
+    Tool("search_faqs", "Use your answers to common questions", "read"),
+)
+
+
+def effective_mode(tool: Tool, stored: Mapping[str, str]) -> Mode:
+    """The mode to apply, whatever the database holds.
+
+    Checked again here because a stored row can outlive the rule it was saved under.
+    """
+    saved = stored.get(tool.key)
+    if saved is None:
+        return tool.default
+    for mode in tool.modes:
+        if mode == saved:
+            return mode
+    return "ask" if "ask" in tool.modes else "deny"

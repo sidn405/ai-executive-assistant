@@ -1,0 +1,126 @@
+from datetime import date, time
+from typing import Any
+
+from sqlalchemy import (
+    CHAR,
+    BigInteger,
+    CheckConstraint,
+    Computed,
+    Index,
+    SmallInteger,
+    UniqueConstraint,
+    text,
+    true,
+)
+from sqlalchemy.dialects.postgresql import ARRAY, CITEXT, TSVECTOR
+from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.types import Text
+
+from app.models.base import Base, TenantOwned, Updated, one_of
+
+
+class IndustryTemplate(Updated, Base):
+    """Suggested services and questions for a trade. Global and read-only to the application."""
+
+    __tablename__ = "industry_templates"
+
+    key: Mapped[str] = mapped_column(unique=True)
+    name: Mapped[str]
+    content: Mapped[dict[str, Any]]
+    version: Mapped[int] = mapped_column(server_default=text("1"))
+
+
+class BusinessProfile(Updated, TenantOwned, Base):
+    __tablename__ = "business_profiles"
+    __table_args__ = (UniqueConstraint("tenant_id"),)
+
+    display_name: Mapped[str]
+    legal_name: Mapped[str | None]
+    industry_key: Mapped[str | None]
+    phone: Mapped[str | None]
+    email: Mapped[str | None] = mapped_column(CITEXT)
+    website: Mapped[str | None]
+    address: Mapped[dict[str, Any] | None]
+    timezone: Mapped[str]
+    description: Mapped[str | None]
+    service_areas: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=text("'{}'"))
+    policies: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'"))
+    emergency_procedure: Mapped[str | None]
+    version: Mapped[int] = mapped_column(server_default=text("1"))
+
+
+class BusinessHours(Updated, TenantOwned, Base):
+    """Opening hours in the business's time zone.
+
+    `closes_at` at or before `opens_at` means closing on the next day, so 00:00 to 00:00 is
+    open all day. A weekday with no row is closed.
+    """
+
+    __tablename__ = "business_hours"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "weekday", "opens_at"),
+        CheckConstraint("weekday BETWEEN 0 AND 6", name="weekday"),
+    )
+
+    weekday: Mapped[int] = mapped_column(SmallInteger)  # 0 is Monday, as in Python
+    opens_at: Mapped[time]
+    closes_at: Mapped[time]
+
+
+class BusinessClosure(Updated, TenantOwned, Base):
+    __tablename__ = "business_closures"
+    __table_args__ = (
+        Index(None, "tenant_id", "starts_on"),
+        CheckConstraint("ends_on >= starts_on", name="dates"),
+    )
+
+    starts_on: Mapped[date]
+    ends_on: Mapped[date]
+    reason: Mapped[str | None]
+
+
+class Service(Updated, TenantOwned, Base):
+    """An offering and its approved price: the assistant's only source for prices."""
+
+    __tablename__ = "services"
+    __table_args__ = (
+        Index(None, "tenant_id"),
+        # Two services with one name could carry two prices, leaving the assistant to guess.
+        Index("uq_services_name", "tenant_id", text("lower(name)"), unique=True),
+        one_of("price_type", "fixed", "starting_at", "hourly", "quote_only"),
+        # A price exists exactly when the type promises one.
+        CheckConstraint("(price_type = 'quote_only') = (price_minor IS NULL)", name="price"),
+        CheckConstraint("price_minor >= 0", name="price_not_negative"),
+        CheckConstraint("duration_minutes > 0", name="duration"),
+    )
+
+    name: Mapped[str]
+    description: Mapped[str | None]
+    price_type: Mapped[str]
+    price_minor: Mapped[int | None] = mapped_column(BigInteger)
+    currency: Mapped[str] = mapped_column(CHAR(3), server_default="USD")
+    duration_minutes: Mapped[int | None]
+    is_quotable: Mapped[bool] = mapped_column(server_default=true())
+    active: Mapped[bool] = mapped_column(server_default=true())
+
+
+class Faq(Updated, TenantOwned, Base):
+    __tablename__ = "faqs"
+    __table_args__ = (
+        Index(None, "tenant_id"),
+        Index("ix_faqs_search", "search", postgresql_using="gin"),
+        # A suggested question waits, switched off, until the owner answers it.
+        CheckConstraint("answer <> '' OR NOT active", name="answered"),
+    )
+
+    question: Mapped[str]
+    answer: Mapped[str]
+    search: Mapped[str] = mapped_column(
+        TSVECTOR,
+        Computed(
+            "to_tsvector('english'::regconfig, (question || ' '::text) || answer)",
+            persisted=True,  # PostgreSQL 18 defaults to virtual, which cannot be indexed
+        ),
+        deferred=True,
+    )
+    active: Mapped[bool] = mapped_column(server_default=true())

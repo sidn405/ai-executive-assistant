@@ -1,0 +1,66 @@
+"""FastAPI dependencies shared by all signed-in routes."""
+
+from typing import Annotated
+
+from fastapi import Depends, Request
+
+from app.auth import service
+from app.auth.rate_limit import RateLimiter, network
+from app.config import Settings
+from app.database import Database
+from app.errors import AppError
+
+SESSION_COOKIE = "vea_session"
+SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+
+
+def get_settings(request: Request) -> Settings:
+    settings: Settings = request.app.state.settings
+    return settings
+
+
+def get_database(request: Request) -> Database:
+    database: Database | None = request.app.state.resources.database
+    if database is None:
+        raise AppError(503, "temporarily_unavailable", "The database is not set up.")
+    return database
+
+
+def get_limiter(request: Request) -> RateLimiter:
+    return RateLimiter(request.app.state.resources.redis)
+
+
+def get_device(request: Request) -> service.Device:
+    # `request.client` already accounts for proxies that uvicorn is told to trust.
+    return service.Device(
+        ip_prefix=network(request.client.host if request.client else None),
+        user_agent=request.headers.get("user-agent"),
+    )
+
+
+AppSettings = Annotated[Settings, Depends(get_settings)]
+AppDatabase = Annotated[Database, Depends(get_database)]
+Limiter = Annotated[RateLimiter, Depends(get_limiter)]
+CurrentDevice = Annotated[service.Device, Depends(get_device)]
+
+
+def require_same_origin(request: Request, settings: AppSettings) -> None:
+    """Refuse state changes that another website made the browser send."""
+    if request.method in SAFE_METHODS:
+        return
+    if (
+        request.headers.get("origin") != settings.origin
+        or request.headers.get("x-requested-with") != "vea"
+    ):
+        raise AppError(403, "cross_site_request", "This request did not come from the app.")
+
+
+async def require_user(request: Request, database: AppDatabase) -> service.SignedIn:
+    cookie = request.cookies.get(SESSION_COOKIE)
+    signed_in = await service.authenticate(database, cookie) if cookie else None
+    if signed_in is None:
+        raise AppError(401, "not_signed_in", "Sign in to continue.")
+    return signed_in
+
+
+CurrentUser = Annotated[service.SignedIn, Depends(require_user)]

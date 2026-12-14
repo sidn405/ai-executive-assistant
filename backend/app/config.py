@@ -1,0 +1,92 @@
+"""Application settings, loaded from environment variables."""
+
+from functools import lru_cache
+from pathlib import Path
+from typing import Literal, Self
+
+from pydantic import SecretStr, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=REPO_ROOT / ".env",
+        env_ignore_empty=True,
+        extra="ignore",
+        hide_input_in_errors=True,
+    )
+
+    app_env: Literal["local", "test", "staging", "production"] = "local"
+    public_app_url: str = "http://localhost:5173"
+
+    database_url: SecretStr | None = None
+    redis_url: SecretStr | None = None
+
+    llm_provider: Literal["mock", "anthropic"] = "mock"
+    mail_provider: Literal["mock", "resend"] = "mock"
+    anthropic_api_key: SecretStr | None = None
+    resend_api_key: SecretStr | None = None
+    mail_from: str | None = None
+
+    # Convenient locally. Deployed environments run `python -m app.workers` separately.
+    worker_in_api: bool = False
+    dev_outbox_dir: Path = REPO_ROOT / "var" / "dev-outbox"
+
+    @property
+    def origin(self) -> str:
+        return self.public_app_url.rstrip("/")
+
+    @property
+    def secure_cookies(self) -> bool:
+        return self.public_app_url.startswith("https://")
+
+    @property
+    def dev_outbox_enabled(self) -> bool:
+        """It shows sign-in links, so it exists only on a developer's machine."""
+        return self.mail_provider == "mock" and self.app_env in ("local", "test")
+
+    @property
+    def mocked_providers(self) -> list[str]:
+        providers = {"llm": self.llm_provider, "mail": self.mail_provider}
+        return [name for name, value in providers.items() if value == "mock"]
+
+    @model_validator(mode="after")
+    def check_configuration(self) -> Self:
+        problems: list[str] = []
+        if self.llm_provider == "anthropic" and not self.anthropic_api_key:
+            problems.append("LLM_PROVIDER=anthropic requires ANTHROPIC_API_KEY")
+        if self.mail_provider == "resend" and not self.resend_api_key:
+            problems.append("MAIL_PROVIDER=resend requires RESEND_API_KEY")
+        if self.mail_provider == "resend" and not self.mail_from:
+            problems.append("MAIL_PROVIDER=resend requires MAIL_FROM")
+        if self.app_env == "production":
+            if self.mocked_providers:
+                problems.append(f"mocks are refused in production: {self.mocked_providers}")
+        if self.app_env in ("staging", "production"):
+            # Session cookies are only marked Secure over https.
+            if not self.public_app_url.startswith("https://"):
+                problems.append("PUBLIC_APP_URL must use https")
+            if not self.database_url:
+                problems.append("DATABASE_URL is required")
+            if not self.redis_url:
+                problems.append("REDIS_URL is required")
+        if problems:
+            raise ValueError("; ".join(problems))
+        return self
+
+
+class MigrationSettings(BaseSettings):
+    """Owner credentials. Separate so that the running application never loads them."""
+
+    model_config = SettingsConfigDict(
+        env_file=REPO_ROOT / ".env", extra="ignore", hide_input_in_errors=True
+    )
+
+    migration_database_url: SecretStr
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

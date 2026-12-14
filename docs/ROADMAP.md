@@ -1,0 +1,92 @@
+# Roadmap
+
+| Phase | Status |
+|---|---|
+| Planning | Approved |
+| 1. Foundation | In progress: steps 1.1 to 1.5 complete, 1.6 (Claude integration) next |
+| 2. AI telephone receptionist | Not started |
+| 3. Business management | Not started |
+| 4. Automation and monetization | Not started |
+| 5. Production deployment | Not started |
+
+A phase is complete when every criterion is demonstrated, its tests pass, and the documents match what was built.
+
+## Phase 1: Foundation
+
+Accounts, tenant isolation, business profile, assistant configuration, text assistant, initial dashboard. Details in [PHASE_1.md](PHASE_1.md).
+
+## Phase 2: AI telephone receptionist
+
+Incoming calls, greeting and disclosure, retrieval, customer intake, minimal customer records, summaries, owner notifications, transfers,
+message-taking, answering rules, spam screening, approvals.
+
+- [ ] A real call reaches the assistant and creates a customer record, summary and owner notification
+- [ ] Median response under 1.5 s and p95 under 2.5 s over at least 50 measured turns
+- [ ] Caller can interrupt, and the assistant does not assume unheard speech was heard
+- [ ] Transfer works; an unanswered transfer returns to message-taking
+- [ ] With Claude or the WebSocket deliberately disabled, a caller can still leave a message
+- [ ] Forged or replayed webhooks have no effect
+
+**Needs:** Twilio account and number, a public tunnel, and your approval before any real call or purchase.
+
+## Phase 3: Business management
+
+Full customer records and merging, leads, calendars, appointments, tasks, email, documents, invoices, document upload, vector retrieval, briefings,
+owner voice commands.
+
+- [ ] Fifty simultaneous attempts on one slot produce exactly one booking
+- [ ] Appointments sync with a real Google and a real Outlook calendar
+- [ ] No email leaves without approval or an explicit category rule
+- [ ] Every generated document type previews, downloads and carries the business's branding
+- [ ] Retrieval meets an agreed accuracy on a test set, with no cross-tenant results
+
+**Needs:** Google and Microsoft applications, an embeddings decision. Begin Google verification and 10DLC registration during Phase 2.
+
+## Phase 4: Automation and monetization
+
+Automation engine, outbound calls, Stripe, plan limits, usage, platform administration, remaining industry templates.
+
+- [ ] Replayed triggers run once; a self-triggering automation stops at its depth limit
+- [ ] No outbound call is possible without consent, within-hours and purpose checks
+- [ ] Upgrade, downgrade, cancellation, failed payment and overage work in Stripe test mode
+- [ ] Plans and allowances can be changed without a deployment
+- [ ] Every administrator view of subscriber data is logged with a reason
+
+## Phase 5: Production deployment
+
+Railway, domain, security and load testing, backups, monitoring, full 16-step onboarding, optional MFA for subscribers, data export and deletion.
+
+- [ ] A backup has been restored and verified, with the time recorded
+- [ ] Security review has no open high or critical findings
+- [ ] Target concurrent calls sustained within the latency target
+- [ ] A non-technical tester completes onboarding unaided
+- [ ] Counsel has reviewed call, recording, texting and privacy terms
+
+Carried here from earlier steps:
+
+- Tell uvicorn which proxy to trust (`FORWARDED_ALLOW_IPS`). Until then every visitor behind the proxy shares one address, and so one rate limit
+- Run `python -m app.workers` as its own service with `WORKER_IN_API=false`
+- Check new passwords against a breached-password service. The built-in list covers only the most common ones
+- Delete finished outbox rows on a schedule. Their contents are already erased when they finish
+
+## Requirements map
+
+| Brief section | Phase |
+|---|---|
+| 2 Assistant customization | 1 (voice preview in 2) |
+| 3 Incoming calls, number management | 2 |
+| 3 Outgoing calls | 4 |
+| 4 Email | 3 |
+| 5 Calendar and appointments | 3 |
+| 6 Customer records | 2 minimal, 3 full |
+| 7 Executive assistant and tasks | 1 text chat, 3 actions, briefings and voice |
+| 8 Knowledge base | 1 FAQs, 3 uploads, websites and vectors |
+| 9 Documents and invoices | 3 |
+| 10 Dashboard | 1 foundation, extended every phase |
+| 11 Onboarding | 1 essentials, 5 complete |
+| 12 Industry templates | 1 cleaning and general, 4 the other 15 |
+| 13 Automations | 4 |
+| 14 Billing | 4 |
+| 15 Platform administration | 4 |
+| 16 Security | 1 baseline, every phase, 5 verification |
+| 19 Demonstration | 1 text, 2 telephone, 5 recorded walkthrough |

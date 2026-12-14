@@ -1,0 +1,20 @@
+# Optional: PostgreSQL and Redis in Docker instead of Homebrew. Local development only.
+#   docker compose up -d --wait
+#   PSQL="docker compose exec -T db psql -U postgres" scripts/setup-database.sh
+services:
+  db:
+    image: pgvector/pgvector:pg18
+    environment:
+      # Local-only: published on 127.0.0.1, and the app uses generated role passwords.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-development-only}
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: ["postgres:/var/lib/postgresql"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-h", "127.0.0.1"]
+      interval: 2s
+      retries: 30
+  redis:
+    image: redis:8
+    ports: ["127.0.0.1:6379:6379"]
+volumes:
+  postgres:

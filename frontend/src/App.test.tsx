@@ -1,0 +1,251 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
+import { afterEach, expect, test, vi } from "vitest";
+import { App } from "./App";
+import { allSections } from "./navigation";
+import { parsePrice } from "./services/money";
+
+const account = { id: "1", email: "owner@example.com", full_name: "Test Owner", businesses: [{ id: "b1", name: "Example Co", status: "onboarding", role: "owner" }] };
+const ready = { status: "ready", database: "up", redis: "up", mocked_providers: ["mail"] };
+
+type Answer = () => Response;
+const problem = (status: number, code: string, detail: string): Answer => () =>
+  Response.json({ code, detail }, { status, headers: { "content-type": "application/problem+json" } });
+const done: Answer = () => new Response(null, { status: 204 });
+
+/** Answers by "METHOD /path". Anything unlisted fails the request. */
+function serve(answers: Record<string, Answer>) {
+  const all: Record<string, Answer> = {
+    "GET /auth/me": () => Response.json(account),
+    "GET /health/ready": () => Response.json(ready),
+    ...answers,
+  };
+  const fetch = vi.fn(async (url: string, init?: RequestInit) => {
+    const answer = all[`${init?.method ?? "GET"} ${url.replace("/api/v1", "")}`];
+    if (!answer) throw new TypeError("network error");
+    return answer();
+  });
+  vi.stubGlobal("fetch", fetch);
+  return fetch;
+}
+
+const signedOut = { "GET /auth/me": problem(401, "not_signed_in", "Sign in to continue.") };
+
+function open(path: string) {
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter initialEntries={[path]}><App /></MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+async function fill(values: Record<string, string>, button: string) {
+  for (const [label, value] of Object.entries(values)) {
+    fireEvent.change(await screen.findByLabelText(label), { target: { value } });
+  }
+  fireEvent.click(screen.getByRole("button", { name: button }));
+}
+
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+test("shows dependency status from a 503 answer", async () => {
+  const body = { status: "not_ready", database: "down", redis: "not_configured", mocked_providers: ["llm"] };
+  serve({ "GET /health/ready": () => Response.json(body, { status: 503 }) });
+  open("/");
+  expect(await screen.findByText("Not reachable")).toBeTruthy();
+  expect(screen.getByText("Not set up")).toBeTruthy();
+  expect(screen.getByText(/Development mocks in use: Claude/)).toBeTruthy();
+});
+
+test("says so when the API does not answer", async () => {
+  serve({ "GET /auth/me": () => new Response("", { status: 502 }) });
+  open("/");
+  expect(await screen.findByText(/isn’t answering properly/)).toBeTruthy();
+});
+
+test("unbuilt sections say so and show no figures", async () => {
+  serve({});
+  open("/calls");
+  expect(await screen.findByRole("heading", { level: 1, name: "Call History" })).toBeTruthy();
+  expect(screen.getByText("Not built yet. Planned for phase 2.")).toBeTruthy();
+});
+
+test("signed-out visitors are asked to sign in, then reach the page they wanted", async () => {
+  let signedIn = false;
+  const fetch = serve({
+    "GET /auth/me": () => signedIn ? Response.json(account) : problem(401, "not_signed_in", "")(),
+    "POST /auth/login": () => { signedIn = true; return done(); },
+  });
+  open("/calls");
+  await fill({ Email: "owner@example.com", Password: "correct horse battery" }, "Sign in");
+  expect(await screen.findByRole("heading", { level: 1, name: "Call History" })).toBeTruthy();
+  const login = fetch.mock.calls.find(([url]) => url.endsWith("/auth/login"));
+  expect(login?.[1]?.headers).toMatchObject({ "X-Requested-With": "vea" });
+});
+
+test("shows why sign-in failed and offers a new confirmation link", async () => {
+  serve({
+    ...signedOut,
+    "POST /auth/login": problem(403, "email_not_verified", "Confirm your email address first."),
+    "POST /auth/resend-verification": done,
+  });
+  open("/login");
+  await fill({ Email: "owner@example.com", Password: "correct horse battery" }, "Sign in");
+  expect(await screen.findByText("Confirm your email address first.")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Send a new confirmation link" }));
+  expect(await screen.findByRole("heading", { name: "Check your email" })).toBeTruthy();
+});
+
+test("registering leads to the check-your-email page", async () => {
+  serve({ ...signedOut, "POST /auth/register": done });
+  open("/register");
+  await fill({ "Your name": "Test Owner", Email: "owner@example.com", Password: "correct horse battery" }, "Create account");
+  expect(await screen.findByRole("heading", { name: "Check your email" })).toBeTruthy();
+  expect(await screen.findByRole("link", { name: "Open the test outbox" })).toBeTruthy();
+});
+
+test("a used or incomplete link explains what to do next", async () => {
+  serve({ ...signedOut, "POST /auth/reset-password": problem(400, "invalid_link", "") });
+  open("/reset-password#a-token-from-an-email");
+  await fill({ "New password": "another fine phrase" }, "Change password");
+  expect(await screen.findByRole("link", { name: "Request a new link" })).toBeTruthy();
+  cleanup();
+  open("/verify-email");
+  expect(await screen.findByRole("heading", { name: "This link doesn’t work" })).toBeTruthy();
+});
+
+test("signing out returns to the sign-in page", async () => {
+  serve({ "POST /auth/logout": done });
+  open("/settings");
+  fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+  await waitFor(() => expect(screen.getByRole("heading", { name: "Sign in" })).toBeTruthy());
+  expect(screen.queryByText("owner@example.com")).toBeNull();
+});
+
+// Business setup
+
+const profile = {
+  display_name: "Example Co", legal_name: null, industry_key: "general", phone: null, email: null, website: null,
+  address: {}, timezone: "America/Chicago", description: null, service_areas: [], policies: {}, emergency_procedure: null,
+  hours: [], closures: [], version: 3,
+};
+const service = {
+  id: "s1", name: "Deep clean", description: null, price_type: "quote_only", price_minor: null, currency: "USD",
+  duration_minutes: null, is_quotable: true, active: false,
+};
+const templates = [{ key: "general", name: "General business", summary: "Common questions.", services: [], questions: ["Where?"] }];
+
+function sent(fetch: ReturnType<typeof serve>, method: string, path: string) {
+  const call = fetch.mock.calls.find(([url, init]) => url === `/api/v1${path}` && init?.method === method);
+  return call && { headers: call[1]?.headers, body: JSON.parse(String(call[1]?.body)) as unknown };
+}
+
+test("someone without a business is asked to create one first", async () => {
+  let created = false;
+  const fetch = serve({
+    "GET /auth/me": () => Response.json(created ? account : { ...account, businesses: [] }),
+    "GET /industry-templates": () => Response.json(templates),
+    "GET /business-profile": () => Response.json(profile),
+    "POST /tenants": () => { created = true; return Response.json({ id: "b1" }, { status: 201 }); },
+  });
+  open("/");
+  await fill({ "Business name": "Example Co", "Time zone": "America/Chicago" }, "Create business");
+  expect(await screen.findByRole("heading", { level: 1, name: "Settings" })).toBeTruthy();
+  expect(sent(fetch, "POST", "/tenants")?.body).toEqual({ name: "Example Co", industry_key: "general", timezone: "America/Chicago" });
+});
+
+test("a price is sent in cents for the selected business", async () => {
+  const fetch = serve({
+    "GET /services": () => Response.json([service]),
+    "PATCH /services/s1": () => Response.json(service),
+  });
+  open("/knowledge");
+  expect(await screen.findByText("Quote only")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Edit Deep clean" }));
+  await fill({ Pricing: "fixed", "Price in US dollars": "ask me" }, "Save changes");
+  expect(await screen.findByText(/Enter a price such as/)).toBeTruthy();
+  expect(sent(fetch, "PATCH", "/services/s1")).toBeUndefined();
+  await fill({ "Price in US dollars": "1,219.9" }, "Save changes");
+  await waitFor(() => expect(sent(fetch, "PATCH", "/services/s1")).toMatchObject({
+    headers: { "X-Tenant-Id": "b1" }, body: { price_type: "fixed", price_minor: 121990 },
+  }));
+});
+
+test("prices are read exactly or not at all", () => {
+  expect(["120", "$120.50", "0.29", "1,000", " 19.9 "].map(parsePrice)).toEqual([12000, 12050, 29, 100000, 1990]);
+  expect(["", "free", "-5", "1.234", "1,00", "1e3", "12,5"].map(parsePrice)).toEqual(Array(7).fill(undefined));
+});
+
+test("members see hours but cannot edit them", async () => {
+  serve({
+    "GET /auth/me": () => Response.json({ ...account, businesses: [{ ...account.businesses[0], role: "member" }] }),
+    "GET /business-profile": () => Response.json(profile),
+  });
+  open("/settings/hours");
+  expect(await screen.findByText(/Only an owner or admin/)).toBeTruthy();
+  expect(screen.getAllByText("Closed")).toHaveLength(7);
+  expect(screen.queryByRole("button", { name: /Add|Save/ })).toBeNull();
+});
+
+test("hours are saved against the version that was opened", async () => {
+  const fetch = serve({
+    "GET /business-profile": () => Response.json(profile),
+    "PATCH /business-profile": problem(409, "changed_elsewhere", "Someone else saved changes first."),
+  });
+  open("/settings/hours");
+  fireEvent.click(await screen.findByRole("button", { name: "Add Monday hours" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  expect(await screen.findByText("Someone else saved changes first.")).toBeTruthy();
+  expect(sent(fetch, "PATCH", "/business-profile")?.body).toEqual({
+    version: 3, hours: [{ weekday: 0, opens_at: "09:00", closes_at: "17:00" }], closures: [],
+  });
+});
+
+// Assistant
+
+const assistant = {
+  name: "Ava", personality: "friendly", language: "en-US", communication_style: null, greeting: "Hi!",
+  difficult_customer_instructions: null, voice_gender: "female", voice_accent: "british", speaking_rate: 1,
+  opening: "This is Ava, an AI assistant. Hi!", version: 4,
+};
+
+test("switching language drops an accent that language doesn’t have", async () => {
+  const fetch = serve({
+    "GET /assistant": () => Response.json(assistant),
+    "PATCH /assistant": () => Response.json({ ...assistant, language: "es-US", voice_accent: null, opening: "Le atiende Ava.", version: 5 }),
+  });
+  open("/assistant");
+  expect(await screen.findByText("This is Ava, an AI assistant. Hi!")).toBeTruthy();
+  await fill({ Language: "es-US" }, "Save changes");
+  expect(await screen.findByText("Le atiende Ava.")).toBeTruthy();
+  expect(screen.getByText("Saved")).toBeTruthy();
+  expect(sent(fetch, "PATCH", "/assistant")?.body).toMatchObject({ version: 4, language: "es-US", voice_accent: null, speaking_rate: 1 });
+});
+
+test("a permission offers only the choices its risk allows", async () => {
+  const permissions = [
+    { key: "search_faqs", label: "Use your answers", risk: "read", mode: "allow", modes: ["allow", "deny"] },
+    { key: "book", label: "Accept bookings", risk: "commitment", mode: "ask", modes: ["ask", "deny"] },
+  ];
+  const fetch = serve({
+    "GET /assistant/permissions": () => Response.json(permissions),
+    "PUT /assistant/permissions": () => Response.json([{ ...permissions[0], mode: "deny" }, permissions[1]]),
+  });
+  open("/assistant/permissions");
+  const booking = await screen.findByLabelText<HTMLSelectElement>("Accept bookings");
+  expect([...booking.options].map((o) => o.text)).toEqual(["Ask me first", "Never"]);
+  fireEvent.change(screen.getByLabelText("Use your answers"), { target: { value: "deny" } });
+  expect(await screen.findByText("Saved")).toBeTruthy();
+  expect(sent(fetch, "PUT", "/assistant/permissions")?.body).toEqual({ permissions: { search_faqs: "deny", book: "ask" } });
+});
+
+test("only the owner sees permissions", async () => {
+  serve({ "GET /auth/me": () => Response.json({ ...account, businesses: [{ ...account.businesses[0], role: "admin" }] }) });
+  open("/assistant/permissions");
+  expect(await screen.findByText(/Only the owner can see/)).toBeTruthy();
+});
+
+test("has all 18 sections from the brief, each with its own path", () => {
+  expect(new Set(allSections.map((s) => s.path)).size).toBe(18);
+});

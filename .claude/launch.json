@@ -1,0 +1,18 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "api",
+      "runtimeExecutable": "/bin/sh",
+      "runtimeArgs": ["-c", "export PATH=$HOME/.local/bin:$PATH; cd backend && exec uv run uvicorn app.main:create_app --factory --port 8000 --reload --no-access-log"],
+      "port": 8000
+    },
+    {
+      "name": "web",
+      "runtimeExecutable": "/bin/sh",
+      "runtimeArgs": ["-c", "export PATH=$HOME/.local/bin:$PATH; cd frontend && exec npm run dev -- --host 127.0.0.1"],
+      "port": 5173,
+      "url": "http://localhost:5173"
+    }
+  ]
+}

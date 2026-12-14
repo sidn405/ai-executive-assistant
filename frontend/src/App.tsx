@@ -1,0 +1,80 @@
+import { Link, Route, Routes } from "react-router";
+import { AppLayout } from "./layouts/AppLayout";
+import { AuthLayout } from "./layouts/AuthLayout";
+import { RequireAccount } from "./layouts/RequireAccount";
+import { RequireBusiness } from "./layouts/RequireBusiness";
+import { Tabs } from "./layouts/Tabs";
+import { allSections } from "./navigation";
+import { CreateBusiness } from "./pages/CreateBusiness";
+import { Dashboard } from "./pages/Dashboard";
+import { DevOutbox } from "./pages/DevOutbox";
+import { NotBuiltYet } from "./pages/NotBuiltYet";
+import { AssistantSettings } from "./pages/assistant/AssistantSettings";
+import { Permissions } from "./pages/assistant/Permissions";
+import { Faqs } from "./pages/knowledge/Faqs";
+import { Services } from "./pages/knowledge/Services";
+import { Account } from "./pages/settings/Account";
+import { BusinessDetails } from "./pages/settings/BusinessDetails";
+import { Hours } from "./pages/settings/Hours";
+import { ResetPassword, VerifyEmail } from "./pages/auth/EmailLink";
+import { ForgotPassword } from "./pages/auth/ForgotPassword";
+import { Login } from "./pages/auth/Login";
+import { Register } from "./pages/auth/Register";
+
+const built = new Set(["/", "/assistant", "/knowledge", "/settings"]);
+
+const assistantTabs = [
+  { path: "/assistant", label: "Personality and voice" },
+  { path: "/assistant/permissions", label: "Permissions" },
+];
+const settingsTabs = [
+  { path: "/settings", label: "Account" },
+  { path: "/settings/business", label: "Business details" },
+  { path: "/settings/hours", label: "Hours" },
+];
+const knowledgeTabs = [
+  { path: "/knowledge", label: "Services and prices" },
+  { path: "/knowledge/faqs", label: "Common questions" },
+];
+
+export function App() {
+  return (
+    <Routes>
+      <Route element={<AuthLayout />}>
+        <Route path="/login" element={<Login />} />
+        <Route path="/register" element={<Register />} />
+        <Route path="/verify-email" element={<VerifyEmail />} />
+        <Route path="/forgot-password" element={<ForgotPassword />} />
+        <Route path="/reset-password" element={<ResetPassword />} />
+      </Route>
+      {import.meta.env.DEV && <Route path="/dev/outbox" element={<DevOutbox />} />}
+      <Route element={<RequireAccount />}>
+        <Route element={<AuthLayout />}><Route path="/new-business" element={<CreateBusiness />} /></Route>
+      <Route element={<RequireBusiness />}><Route element={<AppLayout />}>
+        <Route index element={<Dashboard />} />
+        <Route path="/assistant" element={<Tabs title="My AI Assistant" tabs={assistantTabs} />}>
+          <Route index element={<AssistantSettings />} />
+          <Route path="permissions" element={<Permissions />} />
+        </Route>
+        <Route path="/settings" element={<Tabs title="Settings" tabs={settingsTabs} />}>
+          <Route index element={<Account />} />
+          <Route path="business" element={<BusinessDetails />} />
+          <Route path="hours" element={<Hours />} />
+        </Route>
+        <Route path="/knowledge" element={<Tabs title="Knowledge Base" tabs={knowledgeTabs} />}>
+          <Route index element={<Services />} />
+          <Route path="faqs" element={<Faqs />} />
+        </Route>
+        {allSections.filter((s) => !built.has(s.path)).map((section) => (
+          <Route key={section.path} path={section.path} element={<NotBuiltYet section={section} />} />
+        ))}
+        <Route path="*" element={
+          <>
+            <h1 className="text-2xl font-semibold">Page not found</h1>
+            <Link to="/" className="mt-3 inline-block text-accent underline">Go to the dashboard</Link>
+          </>
+        } />
+      </Route></Route></Route>
+    </Routes>
+  );
+}

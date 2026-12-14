@@ -1,0 +1,135 @@
+# Database Schema and Tenant Isolation
+
+PostgreSQL 18 with `pgvector`. SQLAlchemy 2 (async) models, Alembic migrations.
+
+## 1. Isolation strategy
+
+One database and one schema. Every business-owned table has a `tenant_id`, and PostgreSQL enforces separation.
+
+**Roles**
+
+| Role | Used by | Rights |
+|---|---|---|
+| `vea_owner` | Migrations only | Owns tables |
+| `vea_app` | API and worker | Read and write rows; not an owner, no `BYPASSRLS`, no DDL |
+| `vea_platform` | Platform admin routes (Phase 4) | Audited functions and aggregate views only |
+
+**Policy on every tenant table**
+
+```sql
+ALTER TABLE services ENABLE ROW LEVEL SECURITY;
+ALTER TABLE services FORCE ROW LEVEL SECURITY;
+CREATE POLICY tenant_isolation ON services
+  USING      (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid)
+  WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid);
+```
+
+With no tenant set the comparison is `NULL`, so the query returns no rows. The default is closed.
+
+**Setting the context**
+
+```sql
+SELECT set_config('app.tenant_id', :tenant_id, true);  -- true = this transaction only
+```
+
+`app/database.py` is the only module that opens sessions, through `tenant_session`, `user_session` and `system_session` (no business, no user: sign-in and the worker). It must be transaction-scoped. A session-level setting would survive in the connection pool and reach the next request.
+
+**Relationships cannot cross tenants.** Foreign key checks bypass RLS, so a tenant table that has children gets `UNIQUE (tenant_id, id)`
+and the children reference both columns:
+
+```sql
+FOREIGN KEY (tenant_id, customer_id) REFERENCES customers (tenant_id, id)
+```
+
+**Outside RLS.** These lookups happen before a tenant is known:
+
+| Need | Approach |
+|---|---|
+| Login, sessions, email tokens | Global tables holding no business data, reached only through the auth service |
+| List my businesses | Read-only policies on `memberships` and `tenants` show a user their own, and only while no tenant is set |
+| Dialled number to tenant | Narrow `SECURITY DEFINER` function returning only a tenant ID |
+| Worker claiming jobs | `SECURITY DEFINER` functions `claim_outbox_events` and `finish_outbox_event`; the job then runs in tenant context. A test lists every such function |
+
+**Other stores.** Redis keys start with `t:{tenant_id}:`. File keys start with `{tenant_id}/`. Vector searches run inside RLS.
+
+**Adding a tenant table**
+
+1. Add the model using `TenantOwned`.
+2. `uv run alembic revision --autogenerate --rev-id 000N -m "..."`, then call `protect_tenant_table("name")` in that migration. Autogenerate does not see policies.
+3. Add one example row to `ROWS` in `tests/test_tenant_isolation.py`. The tests fail until steps 2 and 3 are done.
+
+Migrations run as `vea_owner`, which is also bound by RLS. A migration that changes tenant data must set the tenant context.
+
+**Required tests**
+
+1. Every table with a `tenant_id` column has RLS enabled, forced, and a policy. The test reads the catalog, so a new table without a policy fails CI.
+2. For each tenant table, tenant A cannot select, insert, update or delete tenant B's rows.
+3. Queries without context return nothing.
+4. Context does not leak between requests sharing one pooled connection.
+5. A child row cannot reference another tenant's parent.
+6. `vea_app` is not a superuser, an owner, or `BYPASSRLS`.
+
+## 2. Conventions
+
+- Primary key `id uuid DEFAULT uuidv7()`: time-ordered and not guessable by counting.
+- `created_at`, `updated_at` as `timestamptz`; local time zone stored on the business.
+- Money as `bigint` minor units plus `char(3)` currency. Never floating point.
+- Phone numbers in E.164. Emails in `citext`.
+- Status values are `text` with a `CHECK`, which migrates more easily than enums.
+- Indexes on tenant tables lead with `tenant_id`.
+
+## 3. Phase 1 tables
+
+Migration `0001` creates `users`, `tenants`, `memberships`, the business tables, the assistant tables and `audit_log`.
+`0002` adds `user_sessions`, `email_tokens` and `outbox_events`. `0004` gives every business exactly one assistant.
+`0003` adds `industry_templates` with its two
+rows. The rest arrive with the step that uses them: conversations, messages and usage in 1.6.
+
+### Global
+
+| Table | Columns beyond id and timestamps |
+|---|---|
+| `users` | `email` citext unique, `password_hash`, `full_name`, `email_verified_at`, `status` |
+| `user_sessions` | `user_id`, `token_hash` unique, `expires_at`, `last_seen_at`, `revoked_at`, `ip_prefix`, `user_agent` |
+| `email_tokens` | `user_id`, `purpose` (verify, reset), `token_hash` unique, `expires_at`, `consumed_at` |
+| `tenants` | `name`, `status` (onboarding, active, suspended, deleting), `is_demo`. RLS on `id` |
+| `industry_templates` | `key` unique, `name`, `content` jsonb (summary, greeting, services, question texts), `version`. Read-only to `vea_app`; changed by migration. Holds no prices or answers |
+
+### Tenant-owned (RLS)
+
+| Table | Columns beyond id, tenant_id and timestamps |
+|---|---|
+| `memberships` | `user_id`, `role`, `status`; unique (`tenant_id`, `user_id`) |
+| `business_profiles` | `legal_name`, `display_name`, `industry_key`, `phone`, `email`, `website`, `address` jsonb, `timezone`, `description`, `service_areas` text[], `policies` jsonb, `emergency_procedure`, `version`; one per tenant |
+| `business_hours` | `weekday` (0 is Monday), `opens_at`, `closes_at`; several rows per day allowed. Closing at or before opening means the next day, so 00:00 to 00:00 is open all day |
+| `business_closures` | `starts_on`, `ends_on`, `reason` |
+| `services` | `name`, `description`, `price_type` (fixed, starting_at, hourly, quote_only), `price_minor`, `currency`, `duration_minutes`, `is_quotable`, `active`. A `CHECK` requires a price unless `quote_only`; unique (`tenant_id`, `lower(name)`) so one name never has two prices |
+| `faqs` | `question`, `answer`, `search` tsvector, `active`. A `CHECK` refuses an active question with no answer |
+| `assistants` | `name`, `voice_gender`, `voice_accent`, `speaking_rate`, `personality`, `language`, `communication_style`, `greeting`, `difficult_customer_instructions`, `active` (not used yet), `version`; one per tenant, created with the business |
+| `assistant_permissions` | `assistant_id`, `tool_key`, `mode` (allow, ask, deny); unique per tool |
+| `conversations` | `channel` (dashboard, phone, sms, email), `user_id`, `title`, `status` |
+| `messages` | `conversation_id`, `sequence`, `role`, `content` jsonb (provider blocks kept intact), `stop_reason`; unique (`conversation_id`, `sequence`) |
+| `usage_events` | `provider`, `metric`, `quantity`, `unit_cost_micros`, `cost_micros`, `source_type`, `source_id`, `occurred_at`; append-only |
+| `outbox_events` | `kind`, `payload`, `dedupe_key`, `status`, `attempts`, `available_at`, `locked_until`, `last_error`; unique (`tenant_id`, `kind`, `dedupe_key`). `tenant_id` is null for account email only; a separate insert-only policy lets `vea_app` add those rows, and only the claim function reads them |
+| `audit_log` | `actor_type`, `actor_id`, `action`, `target_type`, `target_id`, `changes` jsonb, `request_id`; `vea_app` may insert and read only |
+
+## 4. Later tables
+
+| Phase | Tables |
+|---|---|
+| 2 | `phone_numbers`, `answering_rules`, `calls`, `call_turns`, `call_summaries`, `consent_records`, `webhook_events`, `customers`, `customer_contacts`, `service_requests`, `approval_requests`, `notifications` |
+| 3 | `integrations`, `appointments`, `tasks`, `email_threads`, `emails`, `knowledge_sources`, `knowledge_chunks`, `documents`, `document_templates`, `invoices`, `invoice_lines`, `files` |
+| 4 | `automations`, `automation_runs`, `outbound_call_requests`, `opt_outs`, `plans`, `plan_features`, `subscriptions`, `usage_counters`, `promo_codes`, `feature_flags`, `support_requests`, `platform_admins`, `platform_access_log` |
+
+Key future constraints:
+
+- **No double booking:** an exclusion constraint on `appointments` over tenant, resource and time range, including buffers. The database decides, even when two calls race.
+- **No duplicate customers:** unique normalised phone and email per tenant in `customer_contacts`; merging keeps an audit record.
+- **Webhooks run once:** unique (`provider`, `provider_event_id`).
+- **Revenue and lead value stay apart:** paid amounts come only from invoices. `estimated_value_minor` on leads is never added to them.
+
+## 5. Retention and deletion
+
+Retention is set per tenant by data type. Account deletion moves the tenant to `deleting`, revokes integrations,
+allows a grace period, then purges by `tenant_id` across tables, files and Redis. Backups age out on their own schedule,
+which the privacy policy must state.

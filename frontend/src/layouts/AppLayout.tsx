@@ -1,0 +1,78 @@
+import { LogOut, Menu, Moon, Sun, X } from "lucide-react";
+import { useState } from "react";
+import { NavLink, Outlet } from "react-router";
+import { useAccount } from "../hooks/useAccount";
+import { useSelectBusiness } from "../hooks/useBusiness";
+import { useSignOut } from "../hooks/useSignOut";
+import { useTheme } from "../hooks/useTheme";
+import { navigation } from "../navigation";
+
+export function AppLayout() {
+  const [open, setOpen] = useState(false);
+  const [theme, toggleTheme] = useTheme();
+  const { data: account } = useAccount();
+  const { businesses, selected, select } = useSelectBusiness();
+  const logout = useSignOut();
+
+  return (
+    <div className="min-h-dvh lg:grid lg:grid-cols-[16rem_1fr]">
+      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:z-10 focus:bg-surface focus:p-3">
+        Skip to content
+      </a>
+      <div className="border-line bg-surface lg:sticky lg:top-0 lg:h-dvh lg:overflow-y-auto lg:border-r">
+        <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-3">
+          <span className="font-semibold">Executive Assistant</span>
+          <div className="flex">
+            <button type="button" onClick={toggleTheme} className="grid size-11 place-items-center rounded-md text-muted hover:text-ink"
+              aria-label={theme === "dark" ? "Use light theme" : "Use dark theme"}>
+              {theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
+            </button>
+            <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-controls="navigation"
+              className="grid size-11 place-items-center rounded-md lg:hidden" aria-label={open ? "Close menu" : "Open menu"}>
+              {open ? <X size={20} /> : <Menu size={20} />}
+            </button>
+          </div>
+        </div>
+        <nav id="navigation" aria-label="Main" className={`${open ? "block" : "hidden"} px-2 py-4 lg:block`}>
+          {businesses.length > 1 && (
+            <div className="mb-5 px-3">
+              <label htmlFor="business" className="mb-1 block text-xs font-medium text-muted">Business</label>
+              <select id="business" value={selected?.id} onChange={(event) => select(event.target.value)}
+                className="min-h-11 w-full rounded-md border border-line bg-canvas px-2 text-sm">
+                {businesses.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+              </select>
+            </div>
+          )}
+          {businesses.length === 1 && <p className="mb-5 truncate px-3 text-sm font-medium">{selected?.name}</p>}
+          {navigation.map(({ group, sections }) => (
+            <div key={group} className="mb-5">
+              <h2 className="px-3 pb-1 text-xs font-medium text-muted">{group}</h2>
+              <ul>
+                {sections.map(({ path, label }) => (
+                  <li key={path}>
+                    <NavLink to={path} end={path === "/"} onClick={() => setOpen(false)}
+                      className={({ isActive }) =>
+                        `block rounded-md px-3 py-2 text-sm ${isActive ? "bg-canvas font-medium text-accent" : "hover:bg-canvas"}`}>
+                      {label}
+                    </NavLink>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+          <div className="border-t border-line px-3 pt-4">
+            <p className="truncate text-sm text-muted" title={account?.email}>{account?.email}</p>
+            <button type="button" onClick={() => logout.mutate()} disabled={logout.isPending}
+              className="flex min-h-11 items-center gap-2 text-sm font-medium hover:text-accent">
+              <LogOut size={16} aria-hidden /> Sign out
+            </button>
+            {logout.error && <p role="alert" className="text-sm text-bad">{logout.error.message}</p>}
+          </div>
+        </nav>
+      </div>
+      <main id="main" className="px-4 py-8 sm:px-8 lg:px-12">
+        <Outlet />
+      </main>
+    </div>
+  );
+}

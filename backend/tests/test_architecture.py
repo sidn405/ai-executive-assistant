@@ -1,0 +1,66 @@
+"""Vendor SDKs may only be imported by their own adapter."""
+
+import ast
+from pathlib import Path
+
+APP = Path(__file__).resolve().parents[1] / "app"
+VENDORS = {
+    "anthropic": "anthropic",
+    "resend": "resend",
+    "twilio": "twilio",
+    "stripe": "stripe",
+    "boto3": "aws",
+    "googleapiclient": "google",
+    "msgraph": "microsoft",
+}
+
+
+def vendor_imports(source: str) -> set[str]:
+    found: set[str] = set()
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Import):
+            found |= {alias.name.split(".")[0] for alias in node.names}
+        elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
+            found.add(node.module.split(".")[0])
+    return found & VENDORS.keys()
+
+
+def test_detector_finds_vendor_imports() -> None:
+    assert vendor_imports("from anthropic import AsyncAnthropic") == {"anthropic"}
+    assert vendor_imports("from app.integrations.anthropic import x") == set()
+
+
+def test_vendor_sdks_stay_inside_their_adapters() -> None:
+    violations = [
+        f"{path.relative_to(APP)} imports {vendor}"
+        for path in APP.rglob("*.py")
+        for vendor in vendor_imports(path.read_text())
+        if path.relative_to(APP).parts[:2] != ("integrations", VENDORS[vendor])
+    ]
+    assert violations == []
+
+
+def test_only_the_database_module_opens_sessions() -> None:
+    """Anything else could run a query without tenant context."""
+    openers = {"create_async_engine", "async_sessionmaker", "create_engine", "sessionmaker"}
+    violations = [
+        str(path.relative_to(APP))
+        for path in APP.rglob("*.py")
+        if path != APP / "database.py"
+        for node in ast.walk(ast.parse(path.read_text()))
+        if (isinstance(node, ast.alias) and node.name in openers)
+        or (isinstance(node, ast.Attribute) and node.attr in openers | {"_engine", "_sessions"})
+    ]
+    assert violations == []
+
+
+def test_routes_reach_business_data_only_through_the_membership_check() -> None:
+    """`tenant_session` trusts its caller, so each new use is a security decision."""
+    users = {
+        str(path.relative_to(APP))
+        for path in APP.rglob("*.py")
+        for node in ast.walk(ast.parse(path.read_text()))
+        if isinstance(node, ast.Attribute) and node.attr == "tenant_session"
+    }
+    # services/business.py creates a business, when there is no membership to check yet.
+    assert users == {"auth/tenancy.py", "services/business.py"}

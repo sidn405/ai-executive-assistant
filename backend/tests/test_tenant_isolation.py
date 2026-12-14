@@ -1,0 +1,433 @@
+"""The six isolation requirements in docs/DATABASE.md, run against real PostgreSQL."""
+
+import asyncio
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import date, time
+from typing import Any
+from uuid import UUID, uuid4
+
+import pytest
+from sqlalchemy import Table, delete, func, insert, select, text, update
+from sqlalchemy.exc import DBAPIError, IntegrityError, InvalidRequestError
+from sqlalchemy.ext.asyncio import AsyncConnection
+
+from app.database import Database
+from app.models import (
+    Assistant,
+    AssistantPermission,
+    Base,
+    Membership,
+    OutboxEvent,
+    Service,
+    Tenant,
+    User,
+)
+from app.services.outbox import enqueue_account_email
+
+TENANT_SETTING = "NULLIF(current_setting('app.tenant_id'::text, true), ''::text)::uuid"
+# Tables without row-level security. Adding one here is a security decision.
+GLOBAL_TABLES = {"users", "user_sessions", "email_tokens", "industry_templates", "alembic_version"}
+# Policies beyond `tenant_isolation`. Adding one here is a security decision.
+EXTRA_POLICIES = {
+    ("memberships", "own_memberships", "SELECT", "public"),
+    ("tenants", "own_tenants", "SELECT", "public"),
+    ("outbox_events", "account_email", "INSERT", "vea_app"),
+    ("outbox_events", "worker", "ALL", "vea_owner"),  # not available to the application role
+}
+# Functions that run with the owner's rights. Adding one here is a security decision.
+OWNER_FUNCTIONS = {"claim_outbox_events", "finish_outbox_event"}
+TENANT_TABLES = sorted(
+    (t for t in Base.metadata.tables.values() if t.name not in GLOBAL_TABLES),
+    key=lambda t: t.name,
+)
+
+
+@dataclass(frozen=True)
+class Business:
+    tenant_id: UUID
+    user_id: UUID
+    assistant_id: UUID
+
+
+# One valid row per table. A new tenant table without an entry here fails the tests.
+ROWS: dict[str, Callable[[Business], dict[str, Any]]] = {
+    "tenants": lambda b: {"id": b.tenant_id, "name": "Example"},
+    "memberships": lambda b: {"user_id": b.user_id, "role": "owner"},
+    "business_profiles": lambda b: {"display_name": "Example", "timezone": "America/Chicago"},
+    "business_hours": lambda b: {"weekday": 0, "opens_at": time(9), "closes_at": time(17)},
+    "business_closures": lambda b: {"starts_on": date(2027, 1, 1), "ends_on": date(2027, 1, 1)},
+    "services": lambda b: {"name": "Standard", "price_type": "fixed", "price_minor": 12000},
+    "faqs": lambda b: {"question": "Do you deliver?", "answer": "Yes."},
+    "assistants": lambda b: {"id": b.assistant_id, "name": "Ava"},
+    "assistant_permissions": lambda b: {
+        "assistant_id": b.assistant_id,
+        "tool_key": "list_services",
+        "mode": "allow",
+    },
+    "audit_log": lambda b: {"actor_type": "system", "action": "example"},
+    "outbox_events": lambda b: {"kind": "example", "payload": {}, "dedupe_key": "1"},
+}
+
+
+def tenant_column(table: Table) -> Any:
+    return table.c.id if table.name == "tenants" else table.c.tenant_id
+
+
+def row(table: Table, business: Business) -> dict[str, Any]:
+    values = ROWS[table.name](business)
+    return values if table.name == "tenants" else values | {"tenant_id": business.tenant_id}
+
+
+async def create_business(database: Database) -> Business:
+    """A business with one row in every tenant table, written as the application role."""
+    business = Business(tenant_id=uuid4(), user_id=uuid4(), assistant_id=uuid4())
+    async with database.tenant_session(business.tenant_id) as session:
+        await session.execute(
+            insert(User).values(
+                id=business.user_id,
+                email=f"{business.user_id}@example.com",
+                password_hash="not-a-real-hash",
+                full_name="Test Person",
+            )
+        )
+        for table in Base.metadata.sorted_tables:
+            if table.name not in GLOBAL_TABLES:
+                await session.execute(insert(table).values(row(table, business)))
+    return business
+
+
+def is_rls_violation(error: DBAPIError) -> bool:
+    return "violates row-level security policy" in str(error.orig)
+
+
+def is_permission_denied(error: DBAPIError) -> bool:
+    return "permission denied" in str(error.orig)
+
+
+# 1. Every tenant table is protected, according to the database itself.
+
+
+async def test_every_table_is_protected_or_explicitly_global(owner: AsyncConnection) -> None:
+    rows = await owner.execute(
+        text(
+            "SELECT relname, relrowsecurity AND relforcerowsecurity FROM pg_class "
+            "WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'p')"
+        )
+    )
+    unprotected = {name for name, protected in rows if not protected}
+    assert unprotected == GLOBAL_TABLES
+
+
+async def test_global_tables_hold_no_tenant_id(owner: AsyncConnection) -> None:
+    rows = await owner.execute(
+        text(
+            "SELECT table_name FROM information_schema.columns "
+            "WHERE table_schema = 'public' AND column_name = 'tenant_id'"
+        )
+    )
+    assert GLOBAL_TABLES.isdisjoint(rows.scalars())
+
+
+async def test_every_tenant_table_has_the_standard_policy(owner: AsyncConnection) -> None:
+    rows = (
+        await owner.execute(
+            text(
+                "SELECT tablename, policyname, cmd, roles::text[], qual, with_check "
+                "FROM pg_policies WHERE schemaname = 'public'"
+            )
+        )
+    ).all()
+    standard = {r.tablename: r for r in rows if r.policyname == "tenant_isolation"}
+    assert standard.keys() == {t.name for t in TENANT_TABLES}
+    for table in TENANT_TABLES:
+        policy = standard[table.name]
+        expected = f"({tenant_column(table).name} = ({TENANT_SETTING}))"
+        assert policy.cmd == "ALL"
+        assert normalise(policy.qual) == normalise(expected)
+        assert normalise(policy.with_check) == normalise(expected)
+
+    extra = [r for r in rows if r.policyname != "tenant_isolation"]
+    assert {(r.tablename, r.policyname, r.cmd, *r.roles) for r in extra} == EXTRA_POLICIES
+
+
+async def test_owner_functions_are_listed_and_locked_down(owner: AsyncConnection) -> None:
+    rows = (
+        await owner.execute(
+            text(
+                "SELECT p.proname, p.proconfig, "
+                "has_function_privilege('public', p.oid, 'EXECUTE') AS open_to_all "
+                "FROM pg_proc p WHERE p.prosecdef "
+                "AND p.pronamespace = 'public'::regnamespace"
+            )
+        )
+    ).all()
+    assert {r.proname for r in rows} == OWNER_FUNCTIONS
+    for function in rows:
+        # A caller-controlled search_path could swap in other tables.
+        assert function.proconfig == ['search_path=""']
+        assert not function.open_to_all
+
+
+async def test_queued_account_email_cannot_be_read_back(database: Database) -> None:
+    async with database.system_session() as session:
+        await enqueue_account_email(session, "private@example.com", "reset")
+        assert (await session.execute(select(OutboxEvent.id))).all() == []
+    business = await create_business(database)
+    with pytest.raises(DBAPIError) as caught:
+        # Work with no tenant is for account email only, never from inside a business.
+        async with database.tenant_session(business.tenant_id) as session:
+            await enqueue_account_email(session, "private@example.com", "reset")
+    assert is_rls_violation(caught.value)
+
+
+def normalise(expression: str) -> str:
+    return expression.replace("(", "").replace(")", "").replace(" ", "")
+
+
+# 2. One business cannot touch another's rows.
+
+
+@pytest.mark.parametrize("table", TENANT_TABLES, ids=lambda t: t.name)
+async def test_other_tenants_rows_are_out_of_reach(database: Database, table: Table) -> None:
+    mine, theirs = await create_business(database), await create_business(database)
+    column = tenant_column(table)
+
+    async with database.tenant_session(mine.tenant_id) as session:
+        # No WHERE clause: this is the mistake the policy exists to contain.
+        visible = set((await session.execute(select(column))).scalars())
+    assert visible == {mine.tenant_id}
+
+    for statement in (
+        update(table).where(column == theirs.tenant_id).values(created_at=func.now()),
+        delete(table).where(column == theirs.tenant_id),
+    ):
+        try:
+            async with database.tenant_session(mine.tenant_id) as session:
+                result = await session.execute(statement.returning(table.c.id))
+                assert result.all() == []
+        except DBAPIError as error:
+            assert is_permission_denied(error)  # the role lacks the right entirely
+
+    with pytest.raises(DBAPIError) as caught:
+        async with database.tenant_session(mine.tenant_id) as session:
+            values = row(table, theirs)
+            if table.name == "tenants":
+                values["id"] = uuid4()
+            await session.execute(insert(table).values(values))
+    assert is_rls_violation(caught.value)
+
+    async with database.tenant_session(theirs.tenant_id) as session:
+        assert await session.scalar(select(func.count()).select_from(table)) == 1
+
+
+async def test_a_row_cannot_be_moved_to_another_tenant(database: Database) -> None:
+    mine, theirs = await create_business(database), await create_business(database)
+    with pytest.raises(DBAPIError) as caught:
+        async with database.tenant_session(mine.tenant_id) as session:
+            await session.execute(update(Service).values(tenant_id=theirs.tenant_id))
+    assert is_rls_violation(caught.value)
+
+
+# 3. Without context there is nothing to see.
+
+
+@pytest.mark.parametrize("table", TENANT_TABLES, ids=lambda t: t.name)
+async def test_no_context_means_no_rows(database: Database, table: Table) -> None:
+    business = await create_business(database)
+    async with database._engine.connect() as connection:  # deliberately bypasses the helper
+        assert (await connection.execute(select(table.c.id))).all() == []
+    with pytest.raises(DBAPIError) as caught:
+        async with database._engine.begin() as connection:
+            await connection.execute(insert(table).values(row(table, business)))
+    assert is_rls_violation(caught.value)
+
+
+async def test_a_user_lists_only_their_own_businesses(database: Database) -> None:
+    mine, theirs = await create_business(database), await create_business(database)
+    async with database.user_session(mine.user_id) as session:
+        assert list(await session.scalars(select(Tenant.id))) == [mine.tenant_id]
+        assert list(await session.scalars(select(Membership.tenant_id))) == [mine.tenant_id]
+        assert list(await session.scalars(select(Service.id))) == []
+
+    # Belonging to a second business does not mix it into the first one's context.
+    async with database.tenant_session(theirs.tenant_id) as session:
+        session.add(Membership(tenant_id=theirs.tenant_id, user_id=mine.user_id, role="member"))
+    async with database.user_session(mine.user_id) as session:
+        assert set(await session.scalars(select(Tenant.id))) == {mine.tenant_id, theirs.tenant_id}
+    async with database.tenant_session(mine.tenant_id, user_id=mine.user_id) as session:
+        assert list(await session.scalars(select(Tenant.id))) == [mine.tenant_id]
+        assert list(await session.scalars(select(Membership.tenant_id))) == [mine.tenant_id]
+
+
+async def test_a_disabled_member_no_longer_sees_the_business(database: Database) -> None:
+    business = await create_business(database)
+    async with database.tenant_session(business.tenant_id) as session:
+        await session.execute(update(Membership).values(status="disabled"))
+    async with database.user_session(business.user_id) as session:
+        assert list(await session.scalars(select(Tenant.id))) == []
+
+
+# 4. Context never outlives its transaction on a shared connection.
+
+
+async def test_context_does_not_leak_through_the_pool(database: Database) -> None:
+    business = await create_business(database)
+    backend = select(func.pg_backend_pid())
+    context = select(
+        func.current_setting("app.tenant_id", True), func.current_setting("app.user_id", True)
+    )
+
+    async with database.tenant_session(business.tenant_id, user_id=business.user_id) as session:
+        first = await session.scalar(backend)
+        assert (await session.execute(context)).one() == (
+            str(business.tenant_id),
+            str(business.user_id),
+        )
+    async with database._engine.connect() as connection:
+        assert await connection.scalar(backend) == first  # really the same connection
+        assert not any((await connection.execute(context)).one())
+
+    with pytest.raises(RuntimeError, match="request failed"):
+        async with database.tenant_session(business.tenant_id, user_id=business.user_id):
+            raise RuntimeError("request failed")
+    async with database._engine.connect() as connection:
+        assert await connection.scalar(backend) == first
+        assert not any((await connection.execute(context)).one())
+
+
+async def test_concurrent_requests_keep_their_own_context(database: Database) -> None:
+    businesses = [await create_business(database) for _ in range(4)]
+
+    async def visible(business: Business) -> bool:
+        async with database.tenant_session(business.tenant_id) as session:
+            rows = await session.scalars(select(Service.tenant_id))
+            return list(rows) == [business.tenant_id]
+
+    assert all(await asyncio.gather(*(visible(b) for b in businesses * 10)))
+
+
+async def test_no_work_is_possible_after_a_manual_commit(database: Database) -> None:
+    business = await create_business(database)
+    with pytest.raises(InvalidRequestError):
+        async with database.tenant_session(business.tenant_id) as session:
+            await session.commit()
+            await session.execute(select(Service))
+
+
+async def test_errors_do_not_contain_row_values(database: Database) -> None:
+    business = await create_business(database)
+    with pytest.raises(IntegrityError) as caught:
+        async with database.tenant_session(business.tenant_id) as session:
+            session.add(
+                Service(tenant_id=business.tenant_id, name="private-name", price_type="fixed")
+            )
+    assert "private-name" not in str(caught.value)
+
+
+# 5. Relationships cannot cross tenants.
+
+
+async def test_a_child_cannot_reference_another_tenants_parent(database: Database) -> None:
+    mine, theirs = await create_business(database), await create_business(database)
+    with pytest.raises(IntegrityError, match="foreign key"):
+        async with database.tenant_session(mine.tenant_id) as session:
+            session.add(
+                AssistantPermission(
+                    tenant_id=mine.tenant_id,
+                    assistant_id=theirs.assistant_id,
+                    tool_key="get_business_info",
+                    mode="allow",
+                )
+            )
+
+
+async def test_foreign_keys_between_tenant_tables_include_the_tenant(
+    owner: AsyncConnection,
+) -> None:
+    rows = await owner.execute(
+        text(
+            "SELECT c.conname, p.relname AS parent, "
+            "  ARRAY(SELECT a.attname::text FROM unnest(c.conkey) k "
+            "    JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = k) AS columns "
+            "FROM pg_constraint c JOIN pg_class p ON p.oid = c.confrelid "
+            "WHERE c.contype = 'f' AND c.connamespace = 'public'::regnamespace"
+        )
+    )
+    parents = {t.name for t in TENANT_TABLES}
+    checked = [r for r in rows if r.parent in parents]
+    assert checked
+    assert [r.conname for r in checked if "tenant_id" not in r.columns] == []
+
+
+# 6. The application role is restricted.
+
+
+async def test_application_role_is_restricted(database: Database) -> None:
+    async with database._engine.connect() as connection:
+        role = (
+            await connection.execute(
+                text(
+                    "SELECT rolname, rolsuper, rolbypassrls, rolcreaterole, rolcreatedb, "
+                    "rolreplication FROM pg_roles WHERE rolname = current_user"
+                )
+            )
+        ).one()
+        assert role.rolname == "vea_app"
+        assert not any(role[1:])
+        memberships = "SELECT count(*) FROM pg_auth_members WHERE member = current_user::regrole"
+        assert await connection.scalar(text(memberships)) == 0
+        owned = "SELECT count(*) FROM pg_class WHERE relowner = current_user::regrole"
+        assert await connection.scalar(text(owned)) == 0
+        can_create = "SELECT has_schema_privilege('public', 'CREATE')"
+        assert await connection.scalar(text(can_create)) is False
+
+
+async def test_application_role_has_only_the_expected_rights(database: Database) -> None:
+    read_write = {"SELECT", "INSERT", "UPDATE"}
+    expected = {t.name: read_write | {"DELETE"} for t in TENANT_TABLES}
+    expected |= {"tenants": read_write, "users": read_write}
+    expected |= {"audit_log": {"SELECT", "INSERT"}, "outbox_events": {"SELECT", "INSERT"}}
+    expected |= {"user_sessions": expected["services"], "email_tokens": expected["services"]}
+    expected |= {"industry_templates": {"SELECT"}}
+    async with database._engine.connect() as connection:
+        rows = await connection.execute(
+            text(
+                "SELECT table_name, privilege_type FROM information_schema.role_table_grants "
+                "WHERE grantee IN ('vea_app', 'PUBLIC') AND table_schema = 'public'"
+            )
+        )
+        actual: dict[str, set[str]] = {}
+        for name, privilege in rows:
+            actual.setdefault(name, set()).add(privilege)
+    assert actual == expected
+
+
+# Rules the assistant will rely on.
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        {"price_type": "fixed", "price_minor": None},
+        {"price_type": "quote_only", "price_minor": 100},
+        {"price_type": "fixed", "price_minor": -1},
+        {"price_type": "negotiable", "price_minor": 100},
+    ],
+)
+async def test_ambiguous_prices_are_refused(database: Database, values: dict[str, Any]) -> None:
+    business = await create_business(database)
+    with pytest.raises(IntegrityError, match="ck_services_price"):
+        async with database.tenant_session(business.tenant_id) as session:
+            session.add(Service(tenant_id=business.tenant_id, name="Example", **values))
+
+
+async def test_generated_ids_and_defaults(database: Database) -> None:
+    tenant_id = uuid4()
+    async with database.tenant_session(tenant_id) as session:
+        await session.execute(insert(Tenant).values(id=tenant_id, name="Example"))
+        assistant = Assistant(tenant_id=tenant_id, name="Ava")
+        session.add(assistant)
+        await session.flush()
+        assert assistant.id.version == 7
+        assert assistant.personality == "professional"
