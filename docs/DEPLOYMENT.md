@@ -29,9 +29,9 @@ and must finish before an `app` version that needs a new table serves requests.
 
 Health check path: `/api/v1/health/ready`.
 
-Both `app` and `release` currently deploy from the `railway-staging` branch on every push, at the same time. Point them at
-`main` once it is merged. Connect a service with `railway service source connect`: setting the repository through
-`railway environment edit` deploys once but ignores later pushes. Railway names the environment "production"; the app itself runs as `staging`.
+Both `app` and `release` are set to deploy from the `railway-staging` branch, at the same time. Point them at
+`main` once it is merged. Pushes deploy automatically only when Railway's
+GitHub app has access to this repository. Without it, run `railway redeploy --from-source --service <name>` for each service. Railway names the environment "production"; the app itself runs as `staging`.
 
 ## Email on staging
 
