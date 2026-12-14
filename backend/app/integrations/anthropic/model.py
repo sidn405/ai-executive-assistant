@@ -70,7 +70,8 @@ class ClaudeModel:
         self._client, self._model, self._effort = client, model, effort
 
     @classmethod
-    def connect(cls, api_key: str, *, model: str, effort: Effort) -> "ClaudeModel":
+    def connect(cls, api_key: str | None, *, model: str, effort: Effort) -> "ClaudeModel":
+        """Without a key, the SDK looks for one, or for a developer's own sign-in."""
         timeout = anthropic.Timeout(60, connect=5)
         client = anthropic.AsyncAnthropic(api_key=api_key, timeout=timeout)
         return cls(client, model=model, effort=effort)

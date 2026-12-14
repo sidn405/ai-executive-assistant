@@ -29,7 +29,7 @@ Docker is not required locally. `docker-compose.yml` offers PostgreSQL and Redis
 because this Mac has no Docker. Application images are written in Phase 5, where they can be built and run.
 
 Added during step 1.1: `jsdom`, for frontend tests. TypeScript is held at 5.x because the lint and API type tools do not support 7 yet.
-Playwright is not installed until step 1.8.
+Playwright was added in step 1.8, with its headless Chromium only.
 
 ## Progress
 
@@ -42,7 +42,7 @@ Playwright is not installed until step 1.8.
 | 1.5 | Complete. English and Spanish. Voice choices are stored for Phase 2 and have no effect yet. Only the five read-only tools exist, so the approval rules for commitments and payments are tested with stand-in tools |
 | 1.6 | Complete. Automated tests use simulated responses. On 14 December 2026 the owner tried the test site with the real Claude API: it gave saved prices and hours and declined a discount. Timeouts, refusals and limits have not been seen against the real API |
 | 1.7 | Complete. Checked at 375, 768 and 1440 px, in both themes, and by keyboard. Sections from later phases stay in the menu, marked "Later" |
-| 1.8 | Not started |
+| 1.8 | Built. The browser run-through passes with the labelled mock. **Still to do:** run the checks on Claude, which cost money and need the owner's approval |
 
 ## Steps
 
@@ -74,8 +74,18 @@ Each step ends with passing tests and a working application.
 7. Register a second business. Every attempt to reach the first one's records returns `404`.
 8. Reset the password. Other sessions stop working.
 
-Steps 3 to 6 depend on model behaviour. They run as a small evaluation against the real API when a key is available, separately
-from the mocked automated tests. A mock passing them proves nothing about Claude.
+`frontend/e2e` runs steps 1 to 4, 7 and 8 in a browser, against the built site, the real API and PostgreSQL. Claude and email are
+the labelled mocks. It also opens every page at 375, 768 and 1440 px in both themes.
+
+Steps 3 to 6 depend on model behaviour, so `backend/evals` asks the real Claude, separately from the automated tests. A mock passing
+them proves nothing about Claude. **Each run costs money**, estimated at under $0.50 for the 11 questions, and it refuses to start without a limit:
+
+```bash
+cd backend && uv run pytest evals --max-cost-usd 1
+```
+
+It uses `ANTHROPIC_API_KEY` from `.env`, or the sign-in left by `ant auth login`. Replies are saved to `var/evals/latest.md`. Read them:
+the checks catch wrong prices and false confirmations, not poor wording. `--repeats 3` asks everything three times, at three times the cost.
 
 ## Demonstration business
 
@@ -83,7 +93,9 @@ Bright Harbor Cleaning, an invented home and office cleaning company. Time zone 
 business, so the demonstration is fictional and does not use the owner's own business, name or prices.
 
 - Invented prices: standard home clean $120, deep clean $220. Office cleaning is `quote_only`, to show the assistant declining to guess.
-- Customers are synthetic: `example.com` addresses and 555-01xx numbers.
+- Contact details are synthetic: `example.com` addresses and 555-01xx numbers. Example customers arrive with customer records in Phase 2.
+- Anyone signed in can add it from **Settings > Account > Add another business**. It is marked as a demo on every page.
+- "Are you insured?" is deliberately unanswered, so there is something the assistant has to check.
 - The assistant may explain services. It may not agree a discount, promise a result or an arrival time, or accept a booking without the owner's approval.
 
 ## Risks

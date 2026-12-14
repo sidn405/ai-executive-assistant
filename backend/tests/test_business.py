@@ -35,7 +35,13 @@ WRITES: list[tuple[str, str, dict[str, Any] | None]] = [
 async def test_creating_a_business_makes_its_creator_the_owner(shop: Shop) -> None:
     me = await shop.get("auth/me")
     assert me["businesses"] == [
-        {"id": shop.id, "name": "Example Co", "status": "onboarding", "role": "owner"}
+        {
+            "id": shop.id,
+            "name": "Example Co",
+            "status": "onboarding",
+            "role": "owner",
+            "is_demo": False,
+        }
     ]
     profile = await shop.get("business-profile")
     assert profile["display_name"] == "Example Co"

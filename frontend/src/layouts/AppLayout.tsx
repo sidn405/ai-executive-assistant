@@ -41,7 +41,7 @@ export function AppLayout() {
               <label htmlFor="business" className="mb-1 block text-xs font-medium text-muted">Business</label>
               <select id="business" value={selected?.id} onChange={(event) => select(event.target.value)}
                 className="min-h-11 w-full rounded-md border border-line bg-canvas px-2 text-sm">
-                {businesses.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                {businesses.map((b) => <option key={b.id} value={b.id}>{b.name}{b.is_demo && " (demo)"}</option>)}
               </select>
             </div>
           )}
@@ -75,6 +75,9 @@ export function AppLayout() {
         </nav>
       </div>
       <main id="main" className="px-4 py-8 sm:px-8 lg:px-12">
+        {selected?.is_demo && (
+          <p className="mb-6 w-fit rounded-md border border-warn px-3 py-1.5 text-sm text-warn"><strong>Demo.</strong> This business, its prices and its contact details are made up.</p>
+        )}
         <Outlet />
       </main>
     </div>

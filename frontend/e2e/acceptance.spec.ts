@@ -1,0 +1,160 @@
+/**
+ * The acceptance script in docs/PHASE_1.md, in a real browser. The assistant is the labelled mock, so this proves
+ * that the parts work together. What Claude itself says is checked by backend/evals.
+ */
+import { randomInt, randomUUID } from "node:crypto";
+import { expect, test, type Browser, type Page } from "@playwright/test";
+
+// The server believes this header only in tests. Without it, repeated runs would hit the sign-up limit.
+const address = () => `10.${randomInt(256)}.${randomInt(256)}.${randomInt(1, 255)}`;
+test.use({ extraHTTPHeaders: { "X-Test-IP": address() } });
+const newPage = async (browser: Browser) => (await browser.newContext({ extraHTTPHeaders: { "X-Test-IP": address() } })).newPage();
+
+/** Opens the newest link sent to this address. */
+async function openEmailedLink(page: Page, email: string, subject: RegExp) {
+  let link: string | undefined;
+  await expect(async () => {
+    const messages = await (await page.request.get("/api/v1/dev/outbox")).json() as { to: string; subject: string; text: string }[];
+    link = messages.find((m) => m.to === email && subject.test(m.subject))?.text.match(/http\S+#\S+/)?.[0];
+    expect(link).toBeTruthy();
+  }).toPass({ timeout: 15_000 });
+  await page.goto(link ?? "");
+}
+
+async function signUp(page: Page) {
+  const person = { email: `${randomUUID()}@example.com`, password: randomUUID() };
+  await page.goto("/register");
+  await page.getByLabel("Your name").fill("Test Owner");
+  await page.getByLabel("Email").fill(person.email);
+  await page.getByLabel("Password").fill(person.password);
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
+  await openEmailedLink(page, person.email, /confirm/i);
+  await page.getByLabel("Password").fill(person.password);
+  await page.getByRole("button").click();
+  await expect(page.getByRole("heading", { name: "Set up your business" })).toBeVisible();
+  return person;
+}
+
+async function createBusiness(page: Page, name: string) {
+  await page.getByLabel("Business name").fill(name);
+  await page.getByLabel("Starting point").selectOption({ label: "Cleaning services" });
+  await page.getByRole("button", { name: "Create business" }).click();
+  await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
+}
+
+const addDemo = async (page: Page) => {
+  await page.getByRole("button", { name: "Add the demo business" }).click();
+  await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+};
+
+async function ask(page: Page, question: string) {
+  await page.getByLabel("Your message").fill(question);
+  await page.getByRole("button", { name: "Send" }).click();
+  const log = page.getByRole("log");
+  await expect(log).toHaveAttribute("aria-busy", "false");
+  await expect(log.getByText(question, { exact: true })).toBeVisible();
+  return (await log.innerText()).split(question).at(-1) ?? "";
+}
+
+test("an owner signs up, sets a price and hears it back, and nothing is made up", async ({ page }) => {
+  await signUp(page);
+  await createBusiness(page, "Harbor Test Cleaning");
+
+  await page.getByRole("link", { name: "My AI Assistant" }).click();
+  await page.getByLabel("Assistant’s name").fill("Robin");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText(/This is Robin, an AI assistant/)).toBeVisible();
+
+  await page.getByRole("link", { name: "Knowledge Base" }).click();
+  await page.getByRole("button", { name: "Edit Standard home clean" }).click();
+  await page.getByLabel("Pricing").selectOption({ label: "Fixed price" });
+  await page.getByLabel("Price in US dollars").fill("120");
+  await page.getByLabel("We offer this service").check();
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText("$120.00")).toBeVisible();
+
+  await page.getByRole("link", { name: "My AI Assistant" }).click();
+  await page.getByRole("link", { name: "Try it" }).click();
+  await expect(page.getByText("Practice mode.")).toBeVisible();
+  const price = await ask(page, "How much is a standard home clean?");
+  expect(price).toContain("[MOCK]");
+  expect(price).toContain("120.00 USD");
+  expect(await ask(page, "How much is office cleaning?")).not.toMatch(/\d/);
+
+  await page.reload();
+  await expect(page.getByRole("log").getByText(/120\.00 USD/)).toBeVisible();
+  await page.getByRole("link", { name: "Dashboard" }).click();
+  await expect(page.getByText("From 1 service switched on")).toBeVisible();
+  await expect(page.getByRole("link", { name: /How much is a standard home clean/ })).toBeVisible();
+});
+
+test("one business cannot reach another’s records", async ({ page, browser }) => {
+  await signUp(page);
+  await addDemo(page);
+  const other = await newPage(browser);
+  await signUp(other);
+  await createBusiness(other, "Second Company");
+
+  const get = async (from: Page, path: string, business: string) =>
+    from.request.get(`/api/v1${path}`, { headers: { "X-Tenant-Id": business } });
+  const idOf = async (who: Page) => ((await (await who.request.get("/api/v1/auth/me")).json()) as { businesses: { id: string }[] }).businesses[0]?.id ?? "";
+  const [first, second] = [await idOf(page), await idOf(other)];
+  for (const path of ["/business-profile", "/services", "/faqs", "/assistant", "/assistant/permissions", "/conversations", "/dashboard/summary"]) {
+    expect((await get(page, path, first)).status(), path).toBe(200);
+    expect((await get(other, path, first)).status(), path).toBe(404);
+  }
+  const services = await (await get(page, "/services", first)).json() as { id: string }[];
+  const change = await other.request.patch(`/api/v1/services/${services[0]?.id}`, {
+    headers: { "X-Tenant-Id": second, "X-Requested-With": "vea", Origin: new URL(other.url()).origin }, data: { name: "Taken over" },
+  });
+  expect(change.status()).toBe(404);
+});
+
+test("resetting the password signs out other devices", async ({ page, browser }) => {
+  const { email } = await signUp(page);
+  await addDemo(page);
+  const elsewhere = await newPage(browser);
+  await elsewhere.goto("/forgot-password");
+  await elsewhere.getByLabel("Email").fill(email);
+  await elsewhere.getByRole("button").click();
+  await openEmailedLink(elsewhere, email, /reset|password/i);
+  const password = randomUUID();
+  await elsewhere.getByLabel("New password").fill(password);
+  await elsewhere.getByRole("button", { name: "Change password" }).click();
+  await expect(elsewhere.getByRole("button", { name: /Sign in/ }).or(elsewhere.getByRole("link", { name: /Sign in/ })).first()).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill(password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+});
+
+test("every page fits a phone, a tablet and a desktop in both themes", async ({ page }) => {
+  test.slow();
+  const problems: string[] = [];
+  page.on("pageerror", (error) => problems.push(error.message));
+  page.on("console", (message) => { if (message.type() === "error" && !message.text().includes("401")) problems.push(message.text()); });
+  await signUp(page);
+  await addDemo(page);
+  await page.goto("/assistant/chat");
+  await ask(page, "Do you bring your own supplies, and could somebody come every second Thursday afternoon from January?");
+  const pages = ["/", "/assistant", "/assistant/permissions", "/assistant/chat", "/knowledge", "/knowledge/faqs",
+    "/settings", "/settings/business", "/settings/hours", "/calls", "/new-business"];
+  for (const theme of ["light", "dark"]) {
+    await page.evaluate((value) => localStorage.setItem("vea-theme", value), theme);
+    for (const path of pages) {
+      await page.goto(path);
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      await expect(page.getByText("Loading…")).toHaveCount(0);
+      expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe(theme);
+      for (const width of [375, 768, 1440]) {
+        await page.setViewportSize({ width, height: 900 });
+        expect(await page.evaluate(() => document.documentElement.scrollWidth), `${path} at ${width} px, ${theme}`).toBe(width);
+      }
+    }
+  }
+  expect(problems).toEqual([]);
+});

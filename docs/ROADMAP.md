@@ -3,7 +3,7 @@
 | Phase | Status |
 |---|---|
 | Planning | Approved |
-| 1. Foundation | In progress: steps 1.1 to 1.7 complete, 1.8 (demonstration and acceptance) next |
+| 1. Foundation | In progress: all steps built. The checks on the real Claude API have not been run |
 | 2. AI telephone receptionist | Not started |
 | 3. Business management | Not started |
 | 4. Automation and monetization | Not started |
@@ -14,6 +14,9 @@ A phase is complete when every criterion is demonstrated, its tests pass, and th
 ## Phase 1: Foundation
 
 Accounts, tenant isolation, business profile, assistant configuration, text assistant, initial dashboard. Details in [PHASE_1.md](PHASE_1.md).
+
+Known limits: colleagues cannot be invited, businesses and conversations cannot be deleted, prices are in US dollars only, and the audit
+trail is recorded but has no page. None is scheduled yet except deletion, which production needs (Phase 5).
 
 ## Phase 2: AI telephone receptionist
 

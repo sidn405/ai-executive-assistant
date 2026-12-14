@@ -105,7 +105,7 @@ function Readiness({ data: { knowledge, recent_conversations } }: { data: Dashbo
       {knowledge.suggestions > 0 && (
         <p className="mt-3 text-sm text-muted">
           {knowledge.suggestions === 1 ? "1 service or question is" : `${knowledge.suggestions} services and questions are`} switched off.
-          The assistant doesn’t use those.
+          The assistant doesn’t use {knowledge.suggestions === 1 ? "it" : "them"}.
         </p>
       )}
       {!canEdit && <p className="mt-3 text-sm text-muted">Only an owner or admin can change these settings.</p>}
