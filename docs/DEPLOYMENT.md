@@ -31,7 +31,8 @@ Health check path: `/api/v1/health/ready`.
 
 Both `app` and `release` are set to deploy from the `railway-staging` branch, at the same time. Point them at
 `main` once it is merged. Pushes deploy automatically only when Railway's
-GitHub app has access to this repository. Without it, run `railway redeploy --from-source --service <name>` for each service. Railway names the environment "production"; the app itself runs as `staging`.
+GitHub app has access to this repository. Without it, run `railway redeploy --from-source --service <name>` for each service. A pushed
+documentation change also redeploys both. Railway names the environment "production"; the app itself runs as `staging`.
 
 ## Email on staging
 
