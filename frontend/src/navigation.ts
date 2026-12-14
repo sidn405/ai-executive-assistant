@@ -1,32 +1,40 @@
+import {
+  Bot, BookOpen, Calendar, ChartColumn, CheckSquare, CreditCard, FileText, LayoutDashboard, Mail, MessageSquare, Phone,
+  PhoneCall, Plug, Receipt, Settings, UserPlus, Users, Workflow, type LucideIcon,
+} from "lucide-react";
+
+/** The phase being built. Sections from later ones are marked as such in the menu. */
+export const currentPhase = 1;
+
 /** Phase in which each section becomes usable. See docs/ROADMAP.md. */
-export interface Section { path: string; label: string; phase: number }
+export interface Section { path: string; label: string; phase: number; icon: LucideIcon }
 
 export const navigation: { group: string; sections: Section[] }[] = [
   { group: "Overview", sections: [
-    { path: "/", label: "Dashboard", phase: 1 },
-    { path: "/assistant", label: "My AI Assistant", phase: 1 },
-    { path: "/reports", label: "Reports and Analytics", phase: 4 },
+    { path: "/", label: "Dashboard", phase: 1, icon: LayoutDashboard },
+    { path: "/assistant", label: "My AI Assistant", phase: 1, icon: Bot },
+    { path: "/reports", label: "Reports and Analytics", phase: 4, icon: ChartColumn },
   ] },
   { group: "Communication", sections: [
-    { path: "/receptionist", label: "Telephone Receptionist", phase: 2 },
-    { path: "/calls", label: "Call History", phase: 2 },
-    { path: "/messages", label: "Messages", phase: 2 },
-    { path: "/email", label: "Email Inbox", phase: 3 },
+    { path: "/receptionist", label: "Telephone Receptionist", phase: 2, icon: PhoneCall },
+    { path: "/calls", label: "Call History", phase: 2, icon: Phone },
+    { path: "/messages", label: "Messages", phase: 2, icon: MessageSquare },
+    { path: "/email", label: "Email Inbox", phase: 3, icon: Mail },
   ] },
   { group: "Business", sections: [
-    { path: "/calendar", label: "Calendar", phase: 3 },
-    { path: "/customers", label: "Customers", phase: 2 },
-    { path: "/leads", label: "Leads", phase: 3 },
-    { path: "/tasks", label: "Tasks and Reminders", phase: 3 },
-    { path: "/documents", label: "Documents", phase: 3 },
-    { path: "/invoices", label: "Invoices", phase: 3 },
+    { path: "/calendar", label: "Calendar", phase: 3, icon: Calendar },
+    { path: "/customers", label: "Customers", phase: 2, icon: Users },
+    { path: "/leads", label: "Leads", phase: 3, icon: UserPlus },
+    { path: "/tasks", label: "Tasks and Reminders", phase: 3, icon: CheckSquare },
+    { path: "/documents", label: "Documents", phase: 3, icon: FileText },
+    { path: "/invoices", label: "Invoices", phase: 3, icon: Receipt },
   ] },
   { group: "Setup", sections: [
-    { path: "/knowledge", label: "Knowledge Base", phase: 1 },
-    { path: "/automations", label: "Automations", phase: 4 },
-    { path: "/integrations", label: "Integrations", phase: 3 },
-    { path: "/billing", label: "Subscription and Billing", phase: 4 },
-    { path: "/settings", label: "Settings", phase: 1 },
+    { path: "/knowledge", label: "Knowledge Base", phase: 1, icon: BookOpen },
+    { path: "/automations", label: "Automations", phase: 4, icon: Workflow },
+    { path: "/integrations", label: "Integrations", phase: 3, icon: Plug },
+    { path: "/billing", label: "Subscription and Billing", phase: 4, icon: CreditCard },
+    { path: "/settings", label: "Settings", phase: 1, icon: Settings },
   ] },
 ];
 

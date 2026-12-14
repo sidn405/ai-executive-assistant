@@ -9,6 +9,13 @@ import { parsePrice } from "./services/money";
 const account = { id: "1", email: "owner@example.com", full_name: "Test Owner", businesses: [{ id: "b1", name: "Example Co", status: "onboarding", role: "owner" }] };
 const ready = { status: "ready", database: "up", redis: "up", mocked_providers: ["mail"] };
 
+const summary = {
+  opening: "closed", conversations_today: 2, spending: { used_micros: 4000, limit_micros: 1_000_000 },
+  knowledge: { services: 3, prices: 1, answers: 0, suggestions: 4, has_hours: true, has_contact: false },
+  recent_conversations: [{ id: "c9", title: "How much is a clean?", updated_at: "2027-01-01T00:00:00Z" }],
+  not_available: [{ metric: "calls_today", phase: 2 }, { metric: "revenue", phase: 3 }, { metric: "estimated_lead_value", phase: 3 }],
+};
+
 type Answer = () => Response;
 const problem = (status: number, code: string, detail: string): Answer => () =>
   Response.json({ code, detail }, { status, headers: { "content-type": "application/problem+json" } });
@@ -17,6 +24,7 @@ const done: Answer = () => new Response(null, { status: 204 });
 /** Answers by "METHOD /path". Anything unlisted fails the request. */
 function serve(answers: Record<string, Answer>) {
   const all: Record<string, Answer> = {
+    "GET /dashboard/summary": () => Response.json(summary),
     "GET /auth/me": () => Response.json(account),
     "GET /health/ready": () => Response.json(ready),
     ...answers,
@@ -56,6 +64,43 @@ test("shows dependency status from a 503 answer", async () => {
   expect(await screen.findByText("Not reachable")).toBeTruthy();
   expect(screen.getByText("Not set up")).toBeTruthy();
   expect(screen.getByText(/Development mocks in use: Claude/)).toBeTruthy();
+});
+
+test("the dashboard shows real figures and gives none for what isn’t built", async () => {
+  serve({});
+  open("/");
+  expect(await screen.findByText("Closed now")).toBeTruthy();
+  expect(screen.getByText("From 3 services switched on")).toBeTruthy();
+  expect(screen.getByText("Under $0.01")).toBeTruthy(); // not rounded down to nothing
+  expect(screen.getByText("4 of 6 done")).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Answer a common question, to do" }).getAttribute("href")).toBe("/knowledge/faqs");
+  expect(screen.getByRole("link", { name: /How much is a clean/ }).getAttribute("href")).toBe("/assistant/chat?c=c9");
+  const later = screen.getByRole("region", { name: "Not built yet" });
+  expect(later.textContent).toContain("Calls today");
+  expect(later.textContent?.replace(/Phase \d/g, "")).not.toMatch(/\d/);
+});
+
+test("members see no cost, and a failed dashboard can be retried", async () => {
+  let works = false;
+  serve({ "GET /dashboard/summary": () => works ? Response.json({ ...summary, spending: null }) : problem(500, "internal_error", "Something went wrong.")() });
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter initialEntries={["/"]}><App /></MemoryRouter>
+    </QueryClientProvider>,
+  );
+  expect(await screen.findByText("Something went wrong.")).toBeTruthy();
+  works = true;
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  expect(await screen.findByText("Closed now")).toBeTruthy();
+  expect(screen.queryByText("Assistant cost today")).toBeNull();
+});
+
+test("Escape closes the menu and returns to its button", async () => {
+  serve({});
+  open("/calls");
+  fireEvent.click(await screen.findByRole("button", { name: "Open menu" }));
+  fireEvent.keyDown(screen.getByRole("link", { name: "Dashboard" }), { key: "Escape" });
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Open menu" }));
 });
 
 test("says so when the API does not answer", async () => {
@@ -284,7 +329,7 @@ test("a streamed reply shows its text and what was looked up", async () => {
   const fetch = serve({
     ...chat,
     "POST /conversations/c1/messages": events(
-      ["message.start", {}], ["tool.started", { label: "Share prices" }], ["tool.finished", { label: "Share prices" }],
+      ["message.start", {}], ["text.delta", { text: "Let me check." }], ["text.withdrawn", {}], ["tool.started", { label: "Share prices" }], ["tool.finished", { label: "Share prices" }],
       ["text.delta", { text: "It is " }], ["text.delta", { text: "$120." }], ["message.end", { cut_short: false }],
     ),
   });

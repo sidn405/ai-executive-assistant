@@ -1,25 +1,27 @@
 import { LogOut, Menu, Moon, Sun, X } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { NavLink, Outlet } from "react-router";
 import { useAccount } from "../hooks/useAccount";
 import { useSelectBusiness } from "../hooks/useBusiness";
 import { useSignOut } from "../hooks/useSignOut";
 import { useTheme } from "../hooks/useTheme";
-import { navigation } from "../navigation";
+import { currentPhase, navigation } from "../navigation";
 
 export function AppLayout() {
   const [open, setOpen] = useState(false);
+  const menu = useRef<HTMLButtonElement>(null);
   const [theme, toggleTheme] = useTheme();
   const { data: account } = useAccount();
   const { businesses, selected, select } = useSelectBusiness();
   const logout = useSignOut();
 
   return (
-    <div className="min-h-dvh lg:grid lg:grid-cols-[16rem_1fr]">
+    <div className="min-h-dvh lg:grid lg:grid-cols-[17.5rem_minmax(0,1fr)]">
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:z-10 focus:bg-surface focus:p-3">
         Skip to content
       </a>
-      <div className="border-line bg-surface lg:sticky lg:top-0 lg:h-dvh lg:overflow-y-auto lg:border-r">
+      <div onKeyDown={(event) => { if (event.key === "Escape" && open) { setOpen(false); menu.current?.focus(); } }}
+        className="border-line bg-surface lg:sticky lg:top-0 lg:h-dvh lg:overflow-y-auto lg:border-r">
         <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-3">
           <span className="font-semibold">Executive Assistant</span>
           <div className="flex">
@@ -27,7 +29,7 @@ export function AppLayout() {
               aria-label={theme === "dark" ? "Use light theme" : "Use dark theme"}>
               {theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
             </button>
-            <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-controls="navigation"
+            <button ref={menu} type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-controls="navigation"
               className="grid size-11 place-items-center rounded-md lg:hidden" aria-label={open ? "Close menu" : "Open menu"}>
               {open ? <X size={20} /> : <Menu size={20} />}
             </button>
@@ -48,12 +50,14 @@ export function AppLayout() {
             <div key={group} className="mb-5">
               <h2 className="px-3 pb-1 text-xs font-medium text-muted">{group}</h2>
               <ul>
-                {sections.map(({ path, label }) => (
+                {sections.map(({ path, label, phase, icon: Icon }) => (
                   <li key={path}>
                     <NavLink to={path} end={path === "/"} onClick={() => setOpen(false)}
                       className={({ isActive }) =>
-                        `block rounded-md px-3 py-2 text-sm ${isActive ? "bg-canvas font-medium text-accent" : "hover:bg-canvas"}`}>
-                      {label}
+                        `flex min-h-11 items-center gap-3 rounded-md px-3 text-sm lg:min-h-9 ${isActive ? "bg-canvas font-medium text-accent" : "hover:bg-canvas"}`}>
+                      <Icon size={16} aria-hidden className="shrink-0" />
+                      <span className="min-w-0 flex-1">{label}</span>
+                      {phase > currentPhase && <span className="text-xs text-muted">Later</span>}
                     </NavLink>
                   </li>
                 ))}

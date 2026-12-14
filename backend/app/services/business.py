@@ -106,7 +106,7 @@ async def create(
             session.add(Faq(tenant_id=tenant_id, question=question, answer="", active=False))
             await session.flush()
         audit.record(
-            Access(session, tenant_id, user_id, request_id),
+            Access(session, tenant_id, user_id, request_id, "owner"),
             "business.create",
             target=tenant_id,
             changes={"template": template.key, "template_version": template.version},

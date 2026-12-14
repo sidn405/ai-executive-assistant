@@ -404,6 +404,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/dashboard/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Summary */
+        get: operations["get_summary_api_v1_dashboard_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/dev/outbox": {
         parameters: {
             query?: never;
@@ -569,6 +586,82 @@ export interface components {
              */
             id: string;
         };
+        /** DashboardSummary */
+        DashboardSummary: {
+            /**
+             * Opening
+             * @enum {string}
+             */
+            opening: "open" | "closed" | "not_set";
+            knowledge: components["schemas"]["Knowledge"];
+            /**
+             * Conversations Today
+             * @description The reader's own, in the business's time zone
+             */
+            conversations_today: number;
+            /** Recent Conversations */
+            recent_conversations: components["schemas"]["Conversation"][];
+            /** @description Null for members */
+            spending: components["schemas"]["Spending"] | null;
+            /**
+             * Not Available
+             * @default [
+             *       {
+             *         "metric": "calls_today",
+             *         "phase": 2
+             *       },
+             *       {
+             *         "metric": "calls_answered",
+             *         "phase": 2
+             *       },
+             *       {
+             *         "metric": "calls_missed",
+             *         "phase": 2
+             *       },
+             *       {
+             *         "metric": "new_prospects",
+             *         "phase": 2
+             *       },
+             *       {
+             *         "metric": "awaiting_approval",
+             *         "phase": 2
+             *       },
+             *       {
+             *         "metric": "phone_minutes",
+             *         "phase": 2
+             *       },
+             *       {
+             *         "metric": "appointments",
+             *         "phase": 3
+             *       },
+             *       {
+             *         "metric": "important_emails",
+             *         "phase": 3
+             *       },
+             *       {
+             *         "metric": "pending_tasks",
+             *         "phase": 3
+             *       },
+             *       {
+             *         "metric": "outstanding_invoices",
+             *         "phase": 3
+             *       },
+             *       {
+             *         "metric": "revenue",
+             *         "phase": 3
+             *       },
+             *       {
+             *         "metric": "estimated_lead_value",
+             *         "phase": 3
+             *       },
+             *       {
+             *         "metric": "time_saved",
+             *         "phase": 4
+             *       }
+             *     ]
+             */
+            not_available: components["schemas"]["NotAvailable"][];
+        };
         /** DevMessage */
         DevMessage: {
             /** Id */
@@ -635,6 +728,27 @@ export interface components {
              * Format: time
              */
             closes_at: string;
+        };
+        /** Knowledge */
+        Knowledge: {
+            /** Services */
+            services: number;
+            /**
+             * Prices
+             * @description Services whose price the assistant may give
+             */
+            prices: number;
+            /** Answers */
+            answers: number;
+            /**
+             * Suggestions
+             * @description Services and questions that are switched off
+             */
+            suggestions: number;
+            /** Has Hours */
+            has_hours: boolean;
+            /** Has Contact */
+            has_contact: boolean;
         };
         /** Line */
         Line: {
@@ -720,6 +834,16 @@ export interface components {
              * @default true
              */
             active: boolean;
+        };
+        /** NotAvailable */
+        NotAvailable: {
+            /**
+             * Metric
+             * @enum {string}
+             */
+            metric: "calls_today" | "calls_answered" | "calls_missed" | "new_prospects" | "awaiting_approval" | "phone_minutes" | "appointments" | "important_emails" | "pending_tasks" | "outstanding_invoices" | "revenue" | "estimated_lead_value" | "time_saved";
+            /** Phase */
+            phase: number;
         };
         /** Permission */
         Permission: {
@@ -925,6 +1049,16 @@ export interface components {
             ip_prefix: string | null;
             /** Current */
             current: boolean;
+        };
+        /** Spending */
+        Spending: {
+            /**
+             * Used Micros
+             * @description Millionths of a US dollar, for the current UTC day
+             */
+            used_micros: number;
+            /** Limit Micros */
+            limit_micros: number;
         };
         /** SuggestedService */
         SuggestedService: {
@@ -1935,6 +2069,37 @@ export interface operations {
                 };
                 content: {
                     "text/event-stream": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_summary_api_v1_dashboard_summary_get: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardSummary"];
                 };
             };
             /** @description Validation Error */

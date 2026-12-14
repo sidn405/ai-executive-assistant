@@ -3,7 +3,7 @@
 | Phase | Status |
 |---|---|
 | Planning | Approved |
-| 1. Foundation | In progress: steps 1.1 to 1.6 complete, 1.7 (dashboard) next |
+| 1. Foundation | In progress: steps 1.1 to 1.7 complete, 1.8 (demonstration and acceptance) next |
 | 2. AI telephone receptionist | Not started |
 | 3. Business management | Not started |
 | 4. Automation and monetization | Not started |

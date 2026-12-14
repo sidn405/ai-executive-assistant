@@ -135,10 +135,8 @@ async def _converse(turn: Turn, emit: Emit) -> str:
     said: list[Block] = [
         {"role": "user", "content": [{"type": "text", "text": turn.question}]},
     ]
-    spoke = False
     for _ in range(MAX_MODEL_CALLS):
-        reply, has_text = await _call_model(turn, said, emit, follows_text=spoke)
-        spoke = spoke or has_text
+        reply, has_text = await _call_model(turn, said, emit)
         uses = [block for block in reply.content if block["type"] == "tool_use"]
         if reply.stop == "refusal":
             # Whatever was written before it is withdrawn, and any tool call may be incomplete.
@@ -149,6 +147,8 @@ async def _converse(turn: Turn, emit: Emit) -> str:
             )
         said.append({"role": "assistant", "content": reply.content})
         if reply.stop == "tool_use" and uses:
+            if has_text:  # a remark such as "Let me check", not part of the answer
+                emit(Event("text.withdrawn", {}))
             said.append({"role": "user", "content": [await _use(turn, use, emit) for use in uses]})
             continue
         if uses or not has_text:  # cut off in the middle of a tool call, or nothing to show
@@ -161,9 +161,7 @@ async def _converse(turn: Turn, emit: Emit) -> str:
     raise ModelError("unavailable", may_have_cost=True)
 
 
-async def _call_model(
-    turn: Turn, said: Sequence[Block], emit: Emit, *, follows_text: bool
-) -> tuple[ModelReply, bool]:
+async def _call_model(turn: Turn, said: Sequence[Block], emit: Emit) -> tuple[ModelReply, bool]:
     request = ModelRequest(
         turn.instructions.platform,
         turn.instructions.business,
@@ -191,8 +189,6 @@ async def _call_model(
             if isinstance(event, ModelReply):
                 reply = event
             elif isinstance(event, TextDelta) and event.text:
-                if follows_text and not has_text:
-                    emit(Event("text.delta", {"text": "\n\n"}))
                 has_text = True
                 emit(Event("text.delta", {"text": event.text}))
     except ModelError as error:

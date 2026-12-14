@@ -7,6 +7,12 @@ export function parsePrice(text: string): number | undefined {
   return Number(match[1].replaceAll(",", "") + (match[2] ?? "").padEnd(2, "0"));
 }
 
+/** A running cost. Never rounds a real cost down to nothing. */
+export function formatCost(micros: number) {
+  if (micros > 0 && micros < 10_000) return "Under $0.01";
+  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(micros / 1_000_000);
+}
+
 export function formatPrice({ price_type, price_minor, currency }: Pick<Service, "price_type" | "price_minor" | "currency">) {
   if (price_type === "quote_only" || price_minor === null) return "Quote only";
   const amount = new Intl.NumberFormat("en-US", { style: "currency", currency }).format(price_minor / 100);

@@ -6,7 +6,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Request
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from app.api.fields import Input, LongText
 from app.auth.dependencies import AppSettings, Limiter
@@ -21,6 +21,8 @@ router = APIRouter(prefix="/conversations", tags=["conversations"])
 
 
 class Conversation(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: UUID
     title: str | None
     updated_at: datetime

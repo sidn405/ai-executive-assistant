@@ -32,7 +32,7 @@ async def save(shop: Shop, **changes: Any) -> Response:
 async def instructions(database: Database, shop: Shop) -> Instructions:
     tenant_id = UUID(shop.id)
     async with database.tenant_session(tenant_id) as session:
-        return await get_instructions(Access(session, tenant_id, tenant_id, None))
+        return await get_instructions(Access(session, tenant_id, tenant_id, None, "owner"))
 
 
 def settings_in(text: Instructions) -> dict[str, str]:

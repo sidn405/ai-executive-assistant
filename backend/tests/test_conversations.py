@@ -3,6 +3,7 @@
 import asyncio
 import json
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
@@ -119,6 +120,19 @@ async def test_provider_blocks_return_unchanged(auth: Auth, shop: Shop) -> None:
         "lookups": ["Describe your services"],
         "cut_short": False,
     }
+
+
+async def test_a_remark_before_a_lookup_is_not_part_of_the_answer(auth: Auth, shop: Shop) -> None:
+    lookup = uses("list_services")
+    lookup = replace(lookup, content=[*says("Let me check first.").content, *lookup.content])
+    model = use_model(auth, lookup, says("It is $125."), says("Yes."))
+    chat = await new_chat(shop)
+    reply = await ask(shop, chat)
+    assert reply.names[1:4] == ["text.delta", "text.withdrawn", "tool.started"]
+    assert reply.events[-2] == ("text.delta", {"text": "It is $125."})
+    assert (await shop.get(f"conversations/{chat}/messages"))[1]["text"] == "It is $125."
+    await ask(shop, chat)
+    assert model.requests[2].messages[1]["content"] == lookup.content  # the provider needs it whole
 
 
 async def test_null_characters_from_the_model_do_not_lose_the_reply(auth: Auth, shop: Shop) -> None:
