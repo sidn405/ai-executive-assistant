@@ -63,4 +63,5 @@ def test_routes_reach_business_data_only_through_the_membership_check() -> None:
         if isinstance(node, ast.Attribute) and node.attr == "tenant_session"
     }
     # services/business.py creates a business, when there is no membership to check yet.
-    assert users == {"auth/tenancy.py", "services/business.py"}
+    # services/calls.py answers a call, for the business that owns the signed, dialled number.
+    assert users == {"auth/tenancy.py", "services/business.py", "services/calls.py"}

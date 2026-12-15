@@ -34,6 +34,7 @@ GLOBAL_TABLES = {
     "industry_templates",
     "platform_spend",  # one total per day, with nothing about any business
     "alembic_version",
+    "webhook_events",  # provider ids only, written before the business is known
 }
 # Policies beyond `tenant_isolation`. Adding one here is a security decision.
 EXTRA_POLICIES = {
@@ -41,9 +42,10 @@ EXTRA_POLICIES = {
     ("tenants", "own_tenants", "SELECT", "public"),
     ("outbox_events", "account_email", "INSERT", "vea_app"),
     ("outbox_events", "worker", "ALL", "vea_owner"),  # not available to the application role
+    ("phone_numbers", "number_lookup", "SELECT", "vea_owner"),  # for tenant_for_number only
 }
 # Functions that run with the owner's rights. Adding one here is a security decision.
-OWNER_FUNCTIONS = {"claim_outbox_events", "finish_outbox_event"}
+OWNER_FUNCTIONS = {"claim_outbox_events", "finish_outbox_event", "tenant_for_number"}
 TENANT_TABLES = sorted(
     (t for t in Base.metadata.tables.values() if t.name not in GLOBAL_TABLES),
     key=lambda t: t.name,
@@ -91,6 +93,8 @@ ROWS: dict[str, Callable[[Business], dict[str, Any]]] = {
     },
     "tenant_spend": lambda b: {"day": date(2027, 1, 1), "cost_micros": 40},
     "outbox_events": lambda b: {"kind": "example", "payload": {}, "dedupe_key": "1"},
+    # Random, because a number can be active for only one business at a time.
+    "phone_numbers": lambda b: {"e164": f"+1312555{b.tenant_id.int % 10_000:04d}"},
 }
 
 
@@ -417,7 +421,8 @@ async def test_application_role_has_only_the_expected_rights(database: Database)
     expected |= {"user_sessions": expected["services"], "email_tokens": expected["services"]}
     expected |= {"industry_templates": {"SELECT"}}
     expected |= {"conversations": read_write, "tenant_spend": read_write}
-    expected |= {"platform_spend": read_write}
+    expected |= {"platform_spend": read_write, "phone_numbers": read_write}
+    expected |= {"webhook_events": {"SELECT", "INSERT"}}
     expected |= {"messages": {"SELECT", "INSERT"}, "usage_events": {"SELECT", "INSERT"}}
     async with database._engine.connect() as connection:
         rows = await connection.execute(

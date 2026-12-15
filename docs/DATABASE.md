@@ -47,7 +47,7 @@ FOREIGN KEY (tenant_id, customer_id) REFERENCES customers (tenant_id, id)
 |---|---|
 | Login, sessions, email tokens | Global tables holding no business data, reached only through the auth service |
 | List my businesses | Read-only policies on `memberships` and `tenants` show a user their own, and only while no tenant is set |
-| Dialled number to tenant | Narrow `SECURITY DEFINER` function returning only a tenant ID |
+| Dialled number to tenant | `tenant_for_number`, a `SECURITY DEFINER` function returning only a tenant ID, and only after the provider's signature is checked. `services/calls.py` then opens that business's data |
 | Worker claiming jobs | `SECURITY DEFINER` functions `claim_outbox_events` and `finish_outbox_event`; the job then runs in tenant context. A test lists every such function |
 
 **Other stores.** Redis keys start with `t:{tenant_id}:`. File keys start with `{tenant_id}/`. Vector searches run inside RLS.
@@ -83,7 +83,7 @@ Migrations run as `vea_owner`, which is also bound by RLS. A migration that chan
 Migration `0001` creates `users`, `tenants`, `memberships`, the business tables, the assistant tables and `audit_log`.
 `0002` adds `user_sessions`, `email_tokens` and `outbox_events`. `0004` gives every business exactly one assistant.
 `0003` adds `industry_templates` with its two
-rows. `0005` adds conversations, messages, usage and the daily spending totals.
+rows. `0005` adds conversations, messages, usage and the daily spending totals. `0006` (Phase 2) adds `phone_numbers`, `webhook_events` and `tenant_for_number`.
 
 ### Global
 
@@ -95,6 +95,7 @@ rows. `0005` adds conversations, messages, usage and the daily spending totals.
 | `tenants` | `name`, `status` (onboarding, active, suspended, deleting), `is_demo`. RLS on `id` |
 | `industry_templates` | `key` unique, `name`, `content` jsonb (summary, greeting, services, question texts), `version`. Read-only to `vea_app`; changed by migration. Holds no prices or answers |
 | `platform_spend` | `day` (UTC) unique, `cost_micros` across all businesses. Says nothing about any one of them |
+| `webhook_events` | `provider`, `event_key` (e.g. `voice:` and the call id); unique together. Written before the business is known, so it holds only the provider's id. `vea_app` may insert and read only |
 
 ### Tenant-owned (RLS)
 
@@ -113,13 +114,14 @@ rows. `0005` adds conversations, messages, usage and the daily spending totals.
 | `usage_events` | `provider`, `model`, `metric`, `quantity`, `unit_cost_micros`, `cost_micros`, `source_type`, `source_id`, `occurred_at`; append-only |
 | `tenant_spend` | `day` (UTC), `cost_micros`, including amounts held for calls in progress; unique per day |
 | `outbox_events` | `kind`, `payload`, `dedupe_key`, `status`, `attempts`, `available_at`, `locked_until`, `last_error`; unique (`tenant_id`, `kind`, `dedupe_key`). `tenant_id` is null for account email only; a separate insert-only policy lets `vea_app` add those rows, and only the claim function reads them |
+| `phone_numbers` | `e164`, `provider`, `provider_sid`, `label`, `status` (active, released). A partial unique index allows each number to be active for one business only. Released, never deleted. `tenant_for_number` reads it through a `SELECT` policy for `vea_owner` |
 | `audit_log` | `actor_type`, `actor_id`, `action`, `target_type`, `target_id`, `changes` jsonb, `request_id`; `vea_app` may insert and read only |
 
 ## 4. Later tables
 
 | Phase | Tables |
 |---|---|
-| 2 | `phone_numbers`, `answering_rules`, `calls`, `call_turns`, `call_summaries`, `consent_records`, `webhook_events`, `customers`, `customer_contacts`, `service_requests`, `approval_requests`, `notifications` |
+| 2 | `answering_rules`, `calls`, `call_turns`, `call_summaries`, `consent_records`, `webhook_events`, `customers`, `customer_contacts`, `service_requests`, `approval_requests`, `notifications` |
 | 3 | `integrations`, `appointments`, `tasks`, `email_threads`, `emails`, `knowledge_sources`, `knowledge_chunks`, `documents`, `document_templates`, `invoices`, `invoice_lines`, `files` |
 | 4 | `automations`, `automation_runs`, `outbound_call_requests`, `opt_outs`, `plans`, `plan_features`, `subscriptions`, `usage_counters`, `promo_codes`, `feature_flags`, `support_requests`, `platform_admins`, `platform_access_log` |
 

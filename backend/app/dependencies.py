@@ -9,7 +9,8 @@ from app.config import Settings
 from app.database import Database
 from app.integrations.anthropic.model import ClaudeModel
 from app.integrations.mock.model import MockModel
-from app.integrations.ports import LanguageModel
+from app.integrations.ports import CallProvider, LanguageModel
+from app.integrations.twilio.calls import TwilioCalls
 
 # How long replies in progress may take to finish when the server stops.
 DRAIN_SECONDS = 8
@@ -27,11 +28,20 @@ def build_model(settings: Settings) -> LanguageModel:
     )
 
 
+def build_calls(settings: Settings) -> CallProvider:
+    if settings.telephony_provider == "mock":
+        return TwilioCalls.mock()
+    if not (settings.twilio_account_sid and settings.twilio_auth_token):
+        raise ValueError("TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN are required")
+    return TwilioCalls(settings.twilio_account_sid, settings.twilio_auth_token.get_secret_value())
+
+
 @dataclass
 class Resources:
     database: Database | None
     redis: Redis | None
     model: LanguageModel
+    calls: CallProvider
     running: set[asyncio.Task[None]] = field(default_factory=set)  # replies being written
 
     @classmethod
@@ -46,7 +56,12 @@ class Resources:
             if settings.redis_url
             else None
         )
-        return cls(database=database, redis=redis, model=build_model(settings))
+        return cls(
+            database=database,
+            redis=redis,
+            model=build_model(settings),
+            calls=build_calls(settings),
+        )
 
     async def close(self) -> None:
         if self.running:

@@ -43,6 +43,12 @@ From [COSTS.md](COSTS.md), checked 12 December 2026.
 The existing spending limits for Claude ($1 per business and $5 for the site each day) still apply to calls.
 Text messages, if you want them later: 10DLC sole-proprietor registration is about $19 once, then $2 a month.
 
+## Progress
+
+| Step | State |
+|---|---|
+| 2.1 | Complete. `twilio` 9.14 added. Tested with the labelled mock, which signs with a key made up at start-up, so the real Twilio cannot reach it. Five deliberate faults were each caught. Numbers can only be assigned in the database until step 2.7 adds the settings page |
+
 ## Steps
 
 Each step ends with passing tests and a working application. Nothing in steps 2.1 to 2.6 touches a real phone or costs money.
