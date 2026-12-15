@@ -28,6 +28,9 @@ class MockModel:
         return 0
 
     async def stream(self, request: ModelRequest) -> AsyncIterator[TextDelta | ModelReply]:
+        if any(tool.name == SUMMARY_TOOL for tool in request.tools):
+            yield ModelReply([practice_summary(request)], "tool_use")
+            return
         call = self._next_lookup(request)
         if call:
             name, arguments = call
@@ -72,6 +75,26 @@ class MockModel:
                 "I have no lookup for that, so Claude would say it needs to check with the owner."
             )
         return f"Your records say:\n{readable(results[-1])}"
+
+
+SUMMARY_TOOL = "record_call_summary"
+
+
+def practice_summary(request: ModelRequest) -> Block:
+    """Nothing is understood: it only repeats the caller's first words, so it is never mistaken
+    for a summary by Claude."""
+    said = re.search(r"Caller: (.*)", request.messages[-1]["content"][0]["text"])
+    first = said.group(1)[:200] if said else ""
+    summary: Block = {
+        "caller_name": None,
+        "reason": "[MOCK] Not summarised: practice summary, not Claude.",
+        "summary": f'[MOCK] Practice summary, not Claude. The caller began: "{first}"',
+        "message": None,
+        "answers": [],
+        "owner_decisions": [],
+        "urgent": False,
+    }
+    return {"type": "tool_use", "id": f"mock_{uuid4().hex}", "name": SUMMARY_TOOL, "input": summary}
 
 
 def words(text: str) -> set[str]:

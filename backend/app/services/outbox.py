@@ -1,14 +1,20 @@
 """Saving background work. `app.workers.outbox` carries it out."""
 
+from datetime import timedelta
 from typing import Any, Literal
-from uuid import uuid4
+from uuid import UUID, uuid4
 
-from sqlalchemy import insert
+from sqlalchemy import func, insert
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import OutboxEvent
 
 ACCOUNT_EMAIL = "account_email"
+CALL_SUMMARY = "call_summary"
+CALL_EMAIL = "call_email"
+# The caller's last words can still be being stored when Twilio reports the end of the call.
+SUMMARY_DELAY = timedelta(seconds=15)
 AccountEmailPurpose = Literal["verify", "reset", "password_changed"]
 
 
@@ -21,6 +27,27 @@ async def enqueue_account_email(
     its answer nor its timing reveals whether the account exists.
     """
     await _add(session, ACCOUNT_EMAIL, {"email": email, "purpose": purpose})
+
+
+async def enqueue_for_call(
+    session: AsyncSession,
+    tenant_id: UUID,
+    kind: str,
+    call_id: UUID,
+    delay: timedelta = timedelta(0),
+) -> None:
+    """One job of this kind per call, however often it is asked for."""
+    await session.execute(
+        pg_insert(OutboxEvent)
+        .values(
+            tenant_id=tenant_id,
+            kind=kind,
+            payload={"call_id": str(call_id)},
+            dedupe_key=str(call_id),
+            available_at=func.now() + delay,
+        )
+        .on_conflict_do_nothing(index_elements=["tenant_id", "kind", "dedupe_key"])
+    )
 
 
 async def _add(session: AsyncSession, kind: str, payload: dict[str, Any]) -> None:

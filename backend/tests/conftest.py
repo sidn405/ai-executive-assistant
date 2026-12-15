@@ -5,13 +5,14 @@ import pytest
 from alembic import command
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import NullPool
+from sqlalchemy import NullPool, text
 from sqlalchemy.ext.asyncio import AsyncConnection, create_async_engine
 
 from app.config import Settings
 from app.database import Database
 from app.integrations.mock.mailer import DevOutboxMailer
 from app.main import create_app
+from app.services.spending import Limits
 from app.workers.outbox import OutboxWorker
 from tests.browser import ORIGIN, Auth
 from tests.database import TestDatabaseSettings, alembic_config
@@ -71,6 +72,17 @@ async def owner(migrated: TestDatabaseSettings) -> AsyncIterator[AsyncConnection
 
 @pytest.fixture
 async def auth(migrated: TestDatabaseSettings, tmp_path: Path) -> AsyncIterator[Auth]:
+    # Call jobs wait before they run, so an earlier test's can still be queued. Without this, this
+    # test's worker would run them with this test's scripted model.
+    engine = create_async_engine(migrated.owner_url, poolclass=NullPool)
+    async with engine.begin() as connection:
+        await connection.execute(
+            text(
+                "UPDATE outbox_events SET status = 'done', payload = '{}' "
+                "WHERE status IN ('pending', 'processing') AND kind LIKE 'call\\_%'"
+            )
+        )
+    await engine.dispose()
     settings = Settings(
         _env_file=None,
         app_env="test",
@@ -80,7 +92,14 @@ async def auth(migrated: TestDatabaseSettings, tmp_path: Path) -> AsyncIterator[
     )
     app = create_app(settings)
     async with app.router.lifespan_context(app):
-        worker = OutboxWorker(app.state.resources.database, DevOutboxMailer(tmp_path), ORIGIN)
+        resources = app.state.resources
+        worker = OutboxWorker(
+            resources.database,
+            DevOutboxMailer(tmp_path),
+            ORIGIN,
+            lambda: resources.model,
+            Limits.from_settings(settings),
+        )
         yield Auth(app, worker, tmp_path)
 
 

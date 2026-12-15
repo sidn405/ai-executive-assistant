@@ -19,9 +19,12 @@ from app.auth.tokens import hash_token
 from app.config import Settings
 from app.database import Database
 from app.main import create_app
+from app.services.spending import Limits
 from app.workers.outbox import OutboxWorker
 from tests.browser import NEW_PASSWORD, ORIGIN, PASSWORD, Auth, login, new_email, register
 from tests.database import TestDatabaseSettings
+
+LIMITS = Limits(10**6, 10**6)
 
 
 def outcome(response: Response) -> tuple[int, object]:
@@ -423,7 +426,9 @@ class FlakyMailer:
     def __init__(self, failures: int, succeed: Callable[[str], None]) -> None:
         self.failures, self._succeed = failures, succeed
 
-    async def send(self, *, to: str, subject: str, text: str) -> None:
+    async def send(
+        self, *, to: str, subject: str, text: str, idempotency_key: str | None = None
+    ) -> None:
         if self.failures:
             self.failures -= 1
             raise ConnectionError(f"could not reach {to}")
@@ -445,7 +450,12 @@ async def outbox_row(owner: AsyncConnection, email: str) -> tuple[str, int, str 
 
 
 async def make_due(owner: AsyncConnection) -> None:
-    await owner.execute(text("UPDATE outbox_events SET available_at = now(), locked_until = now()"))
+    await owner.execute(
+        text(
+            "UPDATE outbox_events SET available_at = now(), locked_until = now() "
+            "WHERE kind = 'account_email'"
+        )
+    )
     await owner.commit()
 
 
@@ -453,7 +463,10 @@ async def test_failed_mail_is_retried(auth: Auth, owner: AsyncConnection) -> Non
     await auth.emails("nobody")  # clear work left by other tests
     email, sent = new_email(), list[str]()
     await register(auth.browser(), email)
-    worker = OutboxWorker(auth.app.state.resources.database, FlakyMailer(1, sent.append), ORIGIN)
+    resources = auth.app.state.resources
+    worker = OutboxWorker(
+        resources.database, FlakyMailer(1, sent.append), ORIGIN, lambda: resources.model, LIMITS
+    )
     assert await worker.run_once() == 1
     assert await outbox_row(owner, email) == ("pending", 1, "ConnectionError")
     assert await worker.run_once() == 0  # waits before trying again
@@ -466,7 +479,10 @@ async def test_mail_is_abandoned_after_the_last_attempt(auth: Auth, owner: Async
     await auth.emails("nobody")
     email, sent = new_email(), list[str]()
     await register(auth.browser(), email)
-    worker = OutboxWorker(auth.app.state.resources.database, FlakyMailer(99, sent.append), ORIGIN)
+    resources = auth.app.state.resources
+    worker = OutboxWorker(
+        resources.database, FlakyMailer(99, sent.append), ORIGIN, lambda: resources.model, LIMITS
+    )
     attempts = 0
     while await worker.run_once():
         attempts += 1

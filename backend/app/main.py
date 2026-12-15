@@ -21,6 +21,7 @@ from app.auth.dependencies import require_same_origin
 from app.config import Settings, get_settings
 from app.dependencies import Resources
 from app.errors import register_error_handlers
+from app.services.spending import Limits
 from app.utils.logging import configure_logging
 from app.utils.middleware import RequestContextMiddleware
 from app.web import serve_frontend
@@ -36,7 +37,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         resources = app.state.resources = Resources.from_settings(settings)
         worker: asyncio.Task[None] | None = None
         if settings.worker_in_api and resources.database:
-            outbox = OutboxWorker(resources.database, build_mailer(settings), settings.origin)
+            outbox = OutboxWorker(
+                resources.database,
+                build_mailer(settings),
+                settings.origin,
+                lambda: resources.model,
+                Limits.from_settings(settings),
+            )
             worker = asyncio.create_task(outbox.run())
         try:
             yield

@@ -84,7 +84,7 @@ Migrations run as `vea_owner`, which is also bound by RLS. A migration that chan
 Migration `0001` creates `users`, `tenants`, `memberships`, the business tables, the assistant tables and `audit_log`.
 `0002` adds `user_sessions`, `email_tokens` and `outbox_events`. `0004` gives every business exactly one assistant.
 `0003` adds `industry_templates` with its two
-rows. `0005` adds conversations, messages, usage and the daily spending totals. `0006` (Phase 2) adds `phone_numbers`, `webhook_events` and `tenant_for_number`. `0007` adds `customers`, `customer_contacts`, `calls`, the two call settings and `erase_expired_call_transcripts`.
+rows. `0005` adds conversations, messages, usage and the daily spending totals. `0006` (Phase 2) adds `phone_numbers`, `webhook_events` and `tenant_for_number`. `0007` adds `customers`, `customer_contacts`, `calls`, the two call settings and `erase_expired_call_transcripts`. `0008` adds `call_summaries`, `approval_requests` and `calls.owner_notified_at`.
 
 ### Global
 
@@ -118,6 +118,8 @@ rows. `0005` adds conversations, messages, usage and the daily spending totals. 
 | `customers` | `display_name` (unknown until given), `source` (phone, manual). Phase 3 adds the full record and merging |
 | `customer_contacts` | `customer_id`, `kind` (phone, email), `value` (E.164 or lower-case email); unique (`tenant_id`, `kind`, `value`), so one number is one customer per business. A new number takes an advisory lock, so two calls at once make one customer |
 | `calls` | `phone_number_id`, `customer_id` (none if the number was withheld), `conversation_id` (what was said), `provider_call_id` unique per tenant, `direction`, `from_number`, `status` (ringing, in_progress, completed, failed), `ended_at`, `duration_seconds`, `transcript_expires_at`, `transcript_erased_at`. Kept when the transcript is erased |
+| `call_summaries` | One per call, never changed: `source` (claude, mock, silent for a caller who said nothing, unavailable when Claude failed three times or the spending limit was reached), `caller_name`, `reason`, `summary`, `message`, `answers` jsonb, `urgent`. Kept when the transcript is erased: it is the caller's message to the business |
+| `approval_requests` | What only the owner can decide, from a call's summary: `kind` (booking, quote, callback, price_exception, other), `details`, `status` (pending, approved, declined), `decided_by`, `decided_at`. Deciding comes with the dashboard pages |
 | `phone_numbers` | `e164`, `provider`, `provider_sid`, `label`, `status` (active, released). A partial unique index allows each number to be active for one business only. Released, never deleted. `tenant_for_number` reads it through a `SELECT` policy for `vea_owner` |
 | `audit_log` | `actor_type`, `actor_id`, `action`, `target_type`, `target_id`, `changes` jsonb, `request_id`; `vea_app` may insert and read only |
 
@@ -125,7 +127,7 @@ rows. `0005` adds conversations, messages, usage and the daily spending totals. 
 
 | Phase | Tables |
 |---|---|
-| 2 | `answering_rules`, `call_summaries`, `consent_records`, `service_requests`, `approval_requests`, `notifications` |
+| 2 | `answering_rules`, `consent_records`, `service_requests`, `approval_requests`, `notifications` |
 | 3 | `integrations`, `appointments`, `tasks`, `email_threads`, `emails`, `knowledge_sources`, `knowledge_chunks`, `documents`, `document_templates`, `invoices`, `invoice_lines`, `files` |
 | 4 | `automations`, `automation_runs`, `outbound_call_requests`, `opt_outs`, `plans`, `plan_features`, `subscriptions`, `usage_counters`, `promo_codes`, `feature_flags`, `support_requests`, `platform_admins`, `platform_access_log` |
 

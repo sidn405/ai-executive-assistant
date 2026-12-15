@@ -69,6 +69,7 @@ class Business:
     conversation_id: UUID
     phone_number_id: UUID
     customer_id: UUID
+    call_id: UUID
 
 
 # One valid row per table. A new tenant table without an entry here fails the tests.
@@ -115,7 +116,10 @@ ROWS: dict[str, Callable[[Business], dict[str, Any]]] = {
         "kind": "phone",
         "value": "+13125550100",
     },
+    "call_summaries": lambda b: {"call_id": b.call_id, "source": "silent", "summary": "Hung up."},
+    "approval_requests": lambda b: {"call_id": b.call_id, "kind": "booking", "details": "Friday"},
     "calls": lambda b: {
+        "id": b.call_id,
         "phone_number_id": b.phone_number_id,
         "customer_id": b.customer_id,
         "conversation_id": b.conversation_id,
@@ -143,6 +147,7 @@ async def create_business(database: Database) -> Business:
         conversation_id=uuid4(),
         phone_number_id=uuid4(),
         customer_id=uuid4(),
+        call_id=uuid4(),
     )
     async with database.tenant_session(business.tenant_id) as session:
         await session.execute(
@@ -454,6 +459,7 @@ async def test_application_role_has_only_the_expected_rights(database: Database)
     expected |= {"industry_templates": {"SELECT"}}
     expected |= {"conversations": read_write, "tenant_spend": read_write}
     expected |= {"platform_spend": read_write, "phone_numbers": read_write, "calls": read_write}
+    expected |= {"call_summaries": {"SELECT", "INSERT"}, "approval_requests": read_write}
     expected |= {"webhook_events": {"SELECT", "INSERT"}}
     expected |= {"messages": {"SELECT", "INSERT"}, "usage_events": {"SELECT", "INSERT"}}
     async with database._engine.connect() as connection:

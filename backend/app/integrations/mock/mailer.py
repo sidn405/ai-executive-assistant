@@ -3,6 +3,7 @@
 import asyncio
 import json
 from datetime import UTC, datetime
+from hashlib import sha256
 from pathlib import Path
 from uuid import uuid4
 
@@ -11,10 +12,16 @@ class DevOutboxMailer:
     def __init__(self, directory: Path) -> None:
         self._directory = directory
 
-    async def send(self, *, to: str, subject: str, text: str) -> None:
+    async def send(
+        self, *, to: str, subject: str, text: str, idempotency_key: str | None = None
+    ) -> None:
+        """Like Resend, a repeat with the same key is not sent again."""
         now = datetime.now(UTC)
+        suffix = sha256(idempotency_key.encode()).hexdigest()[:16] if idempotency_key else None
+        if suffix and any(self._directory.glob(f"*-{suffix}.json")):
+            return
         message = {
-            "id": f"{now:%Y%m%dT%H%M%S%f}-{uuid4().hex[:8]}",
+            "id": f"{now:%Y%m%dT%H%M%S%f}-{suffix or uuid4().hex[:8]}",
             "sent_at": now.isoformat(),
             "to": to,
             "subject": f"[MOCK] {subject}",

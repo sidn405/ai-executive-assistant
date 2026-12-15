@@ -132,6 +132,8 @@ class CallProvider(Protocol):
 
 
 class TransactionalMailer(Protocol):
-    async def send(self, *, to: str, subject: str, text: str) -> None:
+    async def send(
+        self, *, to: str, subject: str, text: str, idempotency_key: str | None = None
+    ) -> None:
         """Deliver one email, or raise so that the outbox retries it."""
         ...

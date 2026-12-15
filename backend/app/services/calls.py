@@ -31,6 +31,7 @@ from app.models import (
     WebhookEvent,
 )
 from app.models.telephony import E164
+from app.services import outbox
 
 log = structlog.get_logger()
 
@@ -188,7 +189,7 @@ async def call_ended(
     if tenant_id is None:
         return
     async with database.tenant_session(tenant_id) as session:
-        await session.execute(
+        ended: UUID | None = await session.scalar(
             update(Call)
             .where(Call.provider_call_id == call_id, Call.ended_at.is_(None))
             .values(
@@ -196,7 +197,12 @@ async def call_ended(
                 ended_at=func.now(),
                 duration_seconds=seconds,
             )
+            .returning(Call.id)
         )
+        if ended:  # in the same transaction, so a call is never closed without its summary
+            await outbox.enqueue_for_call(
+                session, tenant_id, outbox.CALL_SUMMARY, ended, outbox.SUMMARY_DELAY
+            )
 
 
 def trouble(business: Business | None) -> tuple[str, str]:
