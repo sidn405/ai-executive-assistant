@@ -257,14 +257,22 @@ def test_ranks_are_merged_fairly() -> None:
     assert knowledge_documents.merge_ranks([[], []]) == []
 
 
-def test_embeddings_are_off_unless_set_and_mocks_are_refused_in_production() -> None:
-    assert Settings().embeddings_provider == "off"
-    assert build_embedder(Settings()) is None
-    assert isinstance(build_embedder(Settings(embeddings_provider="mock")), MockEmbedder)
+def test_embeddings_are_off_unless_set_and_mocks_are_refused_in_production(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The defaults alone: neither a .env file (CI copies .env.example) nor the environment.
+    for name in ("EMBEDDINGS_PROVIDER", "VOYAGE_API_KEY"):
+        monkeypatch.delenv(name, raising=False)
+    assert Settings(_env_file=None).embeddings_provider == "off"
+    assert build_embedder(Settings(_env_file=None)) is None
+    assert isinstance(
+        build_embedder(Settings(_env_file=None, embeddings_provider="mock")), MockEmbedder
+    )
     with pytest.raises(ValueError, match="VOYAGE_API_KEY"):
-        Settings(embeddings_provider="voyage")
+        Settings(_env_file=None, embeddings_provider="voyage")
     with pytest.raises(ValueError, match="embeddings"):
         Settings(
+            _env_file=None,
             app_env="production",
             embeddings_provider="mock",
             llm_provider="anthropic",
