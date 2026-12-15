@@ -38,6 +38,7 @@ Roles: `owner` > `admin` > `member`. Platform administrators are separate and ha
 | `GET`, `POST /services`; `PATCH`, `DELETE /services/{id}` | Member / admin | Offerings and approved prices. Names are unique within a business |
 | `GET`, `POST /faqs`; `PATCH`, `DELETE /faqs/{id}` | Member / admin | Approved answers. One without an answer cannot be active |
 | `GET`, `PATCH /assistant` | Member / admin | Name, personality, language, greeting, voice preferences. `opening` is the greeting as customers get it |
+| `GET`, `PATCH /answering-rules` | Owner | Transfers to the owner's phone, after-hours behaviour, spam screening and blocked numbers. `version` is 0 until the first save. Phone numbers are normalised to E.164; `transfer_when` other than `never` needs `transfer_number` (`422 transfer_number_needed`). Owner only, to read as well: the number is the owner's own phone |
 | `GET`, `PUT /assistant/permissions` | Owner | Allow, ask or deny per tool. `modes` lists the choices its risk class leaves open. `PUT` replaces all; a tool left out returns to its default |
 | `GET /industry-templates` | User | Suggested defaults |
 | `GET`, `POST /conversations` | Member | Your own text conversations: the latest 50 that have a reply. Colleagues do not see each other's |
@@ -61,7 +62,8 @@ Provider webhooks sit outside the browser routes: no cookie, no `Origin` check. 
 | Endpoint | Caller | Notes |
 |---|---|---|
 | `POST /webhooks/twilio/voice` | Twilio, signed | A call to one of our numbers. Replies with TwiML. The signature is checked against `PUBLIC_APP_URL` plus the path, so that setting must be the address Twilio was given. A forged or wrongly signed request gets `403` and changes nothing; a repeat of the same `CallSid` gets the same reply and is recorded once. Replies with `<Connect><ConversationRelay>`: Twilio speaks the greeting, with its AI disclosure, then opens the live conversation below. Unknown, released and suspended numbers hear that the number is not in service |
-| `POST /webhooks/twilio/connect-action` | Twilio, signed | The live conversation ended. `SessionStatus=failed` gets an apology in the assistant's language, then the call ends. Step 2.6 turns this into message-taking |
+| `POST /webhooks/twilio/connect-action` | Twilio, signed | The live conversation ended. `SessionStatus=failed` gets an apology in the assistant's language, then the call ends. Step 2.6 turns this into message-taking. When our server ended it with `HandoffData` `{"kind": "transfer"}`, and the call was marked as asking for a transfer, and the answering rules still allow one now, the reply is `<Dial>` to the owner's phone for 20 seconds; otherwise the assistant takes the call back. Blocked numbers hear a short refusal at `/voice` and are not recorded |
+| `POST /webhooks/twilio/dial-action` | Twilio, signed | The owner's phone was rung. `DialCallStatus=completed` (they talked) or a caller who hung up (`CallStatus=completed`) ends the call. Otherwise a new `<Connect><ConversationRelay>` says nobody could come to the phone, and the assistant carries on in the same conversation to take a message |
 | `WSS /webhooks/twilio/relay` | Twilio, signed | The live conversation. The opening request's `X-Twilio-Signature` is checked before the connection is accepted: Twilio's documents do not say which form of the address it signs, so both the `wss://` and `https://` forms are accepted. **To confirm at step 2.7.** Then `setup` must name our account and a business's number, or the connection closes with 1008 |
 
 ## Later phases

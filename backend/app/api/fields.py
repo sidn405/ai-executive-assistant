@@ -34,7 +34,7 @@ def _blank_is_none(value: Any) -> Any:
     return None if isinstance(value, str) and not value.strip() else value
 
 
-def _phone(value: str) -> str:
+def phone(value: str) -> str:
     digits = re.sub(r"[\s().-]", "", value)
     if re.fullmatch(r"[2-9]\d{9}", digits):
         digits = f"+1{digits}"
@@ -98,7 +98,7 @@ OptionalName = Annotated[Name | None, BeforeValidator(_blank_is_none)]
 OptionalText = Annotated[LongText | None, BeforeValidator(_blank_is_none)]
 OptionalEmail = Annotated[Email | None, BeforeValidator(_blank_is_none)]
 OptionalPhone = Annotated[
-    Annotated[str, AfterValidator(_phone)] | None, BeforeValidator(_blank_is_none)
+    Annotated[str, AfterValidator(phone)] | None, BeforeValidator(_blank_is_none)
 ]
 OptionalWebsite = Annotated[
     Annotated[

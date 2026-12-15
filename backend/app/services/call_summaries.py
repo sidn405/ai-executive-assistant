@@ -191,6 +191,10 @@ async def _save(line: CallerLine, call_id: UUID, summary: Summary, source: str) 
             return  # another attempt got there first
         call = await session.get(Call, call_id)
         assert call is not None  # noqa: S101 - the summary's foreign key needs it
+        if call.screened_as_spam:
+            # Kept for the record, so the owner can check the screening, but no email.
+            log.info("call_summarised", source=source, spam=True)
+            return
         session.add_all(
             ApprovalRequest(
                 tenant_id=access.tenant_id,
@@ -269,6 +273,10 @@ def _email(
         lines.append(f"Length: {call.duration_seconds // 60} min {call.duration_seconds % 60} s")
     if call.status == "failed":
         lines.append("The call ended early because of a technical problem.")
+    if call.transfer_status == "answered":
+        lines.append("The assistant put the caller through to you, and you answered.")
+    elif call.transfer_status in ("requested", "unanswered"):
+        lines.append("The assistant tried to put the caller through to you, but nobody answered.")
     lines += ["", summary.summary]
     if summary.message:
         lines += ["", "Message for you:", summary.message]

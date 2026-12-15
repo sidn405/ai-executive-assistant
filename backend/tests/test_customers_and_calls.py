@@ -165,7 +165,8 @@ async def test_a_failed_conversation_is_recorded_as_failed(
     failed = line.params(number, CallSid=params["CallSid"], SessionStatus="failed")
     await line.post(failed, path=ACTION)
     [call] = await rows(line, demo, Call)
-    assert call.status == "failed" and call.duration_seconds is None
+    assert call.status == "failed"
+    assert call.duration_seconds is not None  # from the first ring, without a figure from Twilio
 
 
 async def test_the_chat_is_not_given_the_phone_rules(auth: Auth, demo: Shop) -> None:

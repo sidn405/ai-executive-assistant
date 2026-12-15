@@ -6,10 +6,11 @@ from sqlalchemy import (
     ForeignKey,
     ForeignKeyConstraint,
     Index,
+    Text,
     UniqueConstraint,
     text,
 )
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, TenantOwned, Updated, one_of
@@ -59,6 +60,9 @@ class Call(Updated, TenantOwned, Base):
         ),
         one_of("direction", "inbound"),
         one_of("status", "ringing", "in_progress", "completed", "failed"),
+        CheckConstraint(
+            "transfer_status IN ('requested', 'answered', 'unanswered')", name="transfer_status"
+        ),
         CheckConstraint(text(f"from_number IS NULL OR from_number ~ '{E164}'"), name="from_number"),
         Index("ix_calls_tenant_id_created_at", "tenant_id", "created_at"),
         Index(
@@ -80,6 +84,9 @@ class Call(Updated, TenantOwned, Base):
     transcript_expires_at: Mapped[datetime]
     transcript_erased_at: Mapped[datetime | None]
     owner_notified_at: Mapped[datetime | None]  # set with the email, so a retry sends none
+    # requested when the assistant hands the call over; then answered or unanswered.
+    transfer_status: Mapped[str | None]
+    screened_as_spam: Mapped[bool] = mapped_column(server_default=text("false"))
 
 
 class CallSummary(TenantOwned, Base):
@@ -123,6 +130,34 @@ class ApprovalRequest(Updated, TenantOwned, Base):
     status: Mapped[str] = mapped_column(server_default="pending")
     decided_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
     decided_at: Mapped[datetime | None]
+
+
+class AnsweringRules(Updated, TenantOwned, Base):
+    """How calls are handled: transfers to the owner, after hours, spam and blocked numbers.
+
+    One per business, created on the first save. Until then the defaults below apply.
+    """
+
+    __tablename__ = "answering_rules"
+    __table_args__ = (
+        UniqueConstraint("tenant_id"),
+        CheckConstraint(
+            text(f"transfer_number IS NULL OR transfer_number ~ '{E164}'"), name="transfer_number"
+        ),
+        CheckConstraint(
+            "transfer_when = 'never' OR transfer_number IS NOT NULL", name="transfer_needs_number"
+        ),
+        CheckConstraint("cardinality(blocked_numbers) <= 200", name="blocked_numbers"),
+        one_of("transfer_when", "never", "open_hours", "always"),
+        one_of("after_hours", "answer", "message_only"),
+    )
+
+    transfer_number: Mapped[str | None]  # the owner's own phone
+    transfer_when: Mapped[str] = mapped_column(server_default="never")
+    after_hours: Mapped[str] = mapped_column(server_default="answer")
+    screen_spam: Mapped[bool] = mapped_column(server_default=text("true"))
+    blocked_numbers: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default="{}")
+    version: Mapped[int] = mapped_column(server_default=text("1"))
 
 
 class WebhookEvent(Base):

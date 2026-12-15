@@ -55,6 +55,12 @@ class TwilioCalls:
         response.hangup()
         return str(response)
 
+    def transfer(self, *, number: str, action_url: str, ring_seconds: int) -> str:
+        # Without callerId, the owner's phone shows the caller's own number.
+        response = VoiceResponse()
+        response.dial(number, action=action_url, timeout=ring_seconds)
+        return str(response)
+
     def say_and_hang_up(self, text: str, *, language: str) -> str:
         response = VoiceResponse()
         response.say(text, language=language)

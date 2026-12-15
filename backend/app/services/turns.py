@@ -60,6 +60,7 @@ class Turn:
     history: Sequence[Block]
     question: str
     notes: Sequence[str] = ()  # our own remarks sent after the question, such as an interruption
+    channel: Channel = "dashboard"
 
 
 async def prepare(
@@ -80,10 +81,11 @@ async def prepare(
             limits,
             conversation_id,
             await assistant.get_instructions(access, channel),
-            await toolbox.offered(access),
+            await toolbox.offered(access, channel),
             history,
             question,
             notes,
+            channel,
         )
 
 
@@ -208,8 +210,10 @@ async def _use(turn: Turn, use: Block, emit: Emit) -> Block:
     label = conversations.lookup_label(use["name"])
     emit(Event("tool.started", {"label": label}))
     async with turn.business.open("member") as access:
-        outcome = await toolbox.run(access, use["name"], use["input"])
+        outcome = await toolbox.run(access, use["name"], use["input"], turn.channel)
     emit(Event("tool.finished", {"label": label}))
+    if outcome.action:
+        emit(Event("call.action", {"kind": outcome.action.kind, "reason": outcome.action.reason}))
     return {
         "type": "tool_result",
         "tool_use_id": use["id"],

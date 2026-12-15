@@ -12,7 +12,7 @@ from app.agents.tools import TOOLS, Mode, Tool, effective_mode
 from app.auth.tenancy import Access
 from app.errors import AppError
 from app.models import Assistant, AssistantPermission, BusinessProfile
-from app.services import audit
+from app.services import answering, audit
 
 DEFAULT_NAME = "Ava"
 # Voice accents that make sense for each language. Phase 2 matches them to real voices.
@@ -34,7 +34,31 @@ async def get_settings(access: Access) -> Settings:
 
 
 async def get_instructions(access: Access, channel: Channel = "dashboard") -> Instructions:
-    return assemble(*await _load(access), channel)
+    handling = await call_handling(access) if channel == "phone" else None
+    return assemble(*await _load(access), channel, handling)
+
+
+async def call_handling(access: Access) -> dict[str, str]:
+    """What the answering rules mean for a call at this moment."""
+
+    rules = await answering.get_rules(access)
+    open_now = await answering.open_now(access)
+    closed = open_now is False
+    handling = {
+        "open_now": "unknown: no opening hours set"
+        if open_now is None
+        else "yes"
+        if open_now
+        else "no",
+        "transfers_available_now": "yes" if rules.transfers_now(open_now) else "no",
+        "spam_screening": "on" if rules.screen_spam else "off",
+    }
+    if closed and rules.after_hours == "message_only":
+        handling["now"] = (
+            "The business is closed. Say so, give the opening hours if asked, and take a "
+            "message. Do not answer other questions."
+        )
+    return handling
 
 
 async def update_settings(access: Access, *, version: int, values: dict[str, Any]) -> Settings:

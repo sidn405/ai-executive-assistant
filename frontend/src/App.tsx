@@ -16,6 +16,7 @@ import { Faqs } from "./pages/knowledge/Faqs";
 import { Services } from "./pages/knowledge/Services";
 import { Account } from "./pages/settings/Account";
 import { BusinessDetails } from "./pages/settings/BusinessDetails";
+import { Calls } from "./pages/settings/Calls";
 import { Hours } from "./pages/settings/Hours";
 import { ResetPassword, VerifyEmail } from "./pages/auth/EmailLink";
 import { ForgotPassword } from "./pages/auth/ForgotPassword";
@@ -31,6 +32,7 @@ const settingsTabs = [
   { path: "/settings", label: "Account" },
   { path: "/settings/business", label: "Business details" },
   { path: "/settings/hours", label: "Hours" },
+  { path: "/settings/calls", label: "Calls" },
 ];
 const knowledgeTabs = [
   { path: "/knowledge", label: "Services and prices" },
@@ -61,6 +63,7 @@ export function App() {
           <Route index element={<Account />} />
           <Route path="business" element={<BusinessDetails />} />
           <Route path="hours" element={<Hours />} />
+          <Route path="calls" element={<Calls />} />
         </Route>
         <Route path="/knowledge" element={<Tabs title="Knowledge Base" tabs={knowledgeTabs} />}>
           <Route index element={<Services />} />
