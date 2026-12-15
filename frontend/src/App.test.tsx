@@ -165,11 +165,79 @@ test("a call shows its summary, transcript and decisions, and a decision is reco
   expect(sent(fetch, "POST", "/approvals/a1/decision")?.body).toEqual({ decision: "approved" });
 });
 
-test("customers are listed with their calls", async () => {
-  serve({ "GET /customers": () => Response.json([{ id: "p1", display_name: "Dana Reyes", source: "phone", phones: ["+13125550177"], calls: 2, first_seen_at: "2027-01-01T00:00:00Z", last_call_at: "2027-01-04T15:00:00Z" }]) });
+const dana = {
+  id: "p1", display_name: "Dana Reyes", source: "phone", address: null, merged_into_id: null, calls: 2,
+  contacts: [{ id: "x1", kind: "phone", value: "+13125550177" }], first_seen_at: "2027-01-01T00:00:00Z", last_call_at: "2027-01-04T15:00:00Z",
+};
+const sam = { ...dana, id: "p2", display_name: "Sam Okafor", source: "manual", calls: 0, last_call_at: null, contacts: [{ id: "x2", kind: "email", value: "sam@example.org" }] };
+
+test("customers are listed and searched", async () => {
+  const fetch = serve({ "GET /customers": () => Response.json([dana, sam]), "GET /customers?q=okafor": () => Response.json([sam]) });
   open("/customers");
   expect(await screen.findByText("Dana Reyes")).toBeTruthy();
   expect(screen.getByText(/2 calls/)).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("Search"), { target: { value: "okafor" } });
+  await waitFor(() => expect(screen.queryByText("Dana Reyes")).toBeNull());
+  expect(screen.getByText("Sam Okafor")).toBeTruthy();
+  expect(fetch.mock.calls.some(([url]) => String(url).endsWith("/customers?q=okafor"))).toBe(true);
+});
+
+test("an owner adds a customer and lands on their record", async () => {
+  const fetch = serve({
+    "GET /customers": () => Response.json([]),
+    "POST /customers": () => Response.json(sam, { status: 201 }),
+    "GET /customers/p2": () => Response.json(sam),
+    "GET /customers/p2/notes": () => Response.json([]),
+    "GET /calls?customer_id=p2": () => Response.json([]),
+  });
+  open("/customers");
+  fireEvent.click(await screen.findByRole("button", { name: "Add a customer" }));
+  await fill({ Name: "Sam Okafor", "Email (optional)": "sam@example.org" }, "Add customer");
+  expect(await screen.findByRole("heading", { name: "Notes" })).toBeTruthy();
+  expect(sent(fetch, "POST", "/customers")?.body).toEqual({ display_name: "Sam Okafor", phone: "", email: "sam@example.org", address: "" });
+});
+
+test("a customer's record keeps notes and explains a number that belongs to someone else", async () => {
+  let notes: unknown[] = [];
+  const fetch = serve({
+    "GET /customers/p1": () => Response.json(dana),
+    "GET /customers/p1/notes": () => Response.json(notes),
+    "POST /customers/p1/notes": () => { notes = [{ id: "n1", body: "Gate code is on the fridge.", written_at: "2027-01-05T10:00:00Z", written_by: "Ana Owner" }]; return Response.json(notes, { status: 201 }); },
+    "POST /customers/p1/contacts": problem(409, "contact_taken", "Another customer has this phone number. If they are the same person, merge the two."),
+    "GET /calls?customer_id=p1": () => Response.json([aCall]),
+  });
+  open("/customers/p1");
+  expect(await screen.findByText("+13125550177")).toBeTruthy();
+  expect(screen.getByText(/The assistant never sees notes/)).toBeTruthy();
+  await fill({ "New note": "Gate code is on the fridge." }, "Add note");
+  expect(await screen.findByText("Gate code is on the fridge.")).toBeTruthy();
+  expect(sent(fetch, "POST", "/customers/p1/notes")?.body).toEqual({ body: "Gate code is on the fridge." });
+  await fill({ "Number or address": "+13125550142" }, "Add");
+  expect(await screen.findByText(/merge the two/)).toBeTruthy();
+});
+
+test("merging asks first, then sends the duplicate", async () => {
+  const fetch = serve({
+    "GET /customers/p1": () => Response.json(dana),
+    "GET /customers/p1/notes": () => Response.json([]),
+    "GET /calls?customer_id=p1": () => Response.json([]),
+    "GET /customers?q=sam": () => Response.json([dana, sam]),
+    "POST /customers/p1/merge": () => Response.json(dana),
+  });
+  open("/customers/p1");
+  fireEvent.change(await screen.findByLabelText("Find the duplicate"), { target: { value: "sam" } });
+  fireEvent.click(await screen.findByRole("button", { name: "Choose" }));  // Dana herself is not offered
+  expect(screen.getByText(/can’t be undone/)).toBeTruthy();
+  expect(sent(fetch, "POST", "/customers/p1/merge")).toBeUndefined();
+  fireEvent.click(screen.getByRole("button", { name: "Merge" }));
+  expect(await screen.findByText("Merged.")).toBeTruthy();
+  expect(sent(fetch, "POST", "/customers/p1/merge")?.body).toEqual({ other_id: "p2" });
+});
+
+test("a merged record leads to the one it became", async () => {
+  serve({ "GET /customers/p2": () => Response.json({ ...sam, merged_into_id: "p1", contacts: [] }) });
+  open("/customers/p2");
+  expect((await screen.findByRole("link", { name: "Open the customer it became" })).getAttribute("href")).toBe("/customers/p1");
 });
 
 test("messages show what is waiting and what callers left", async () => {

@@ -45,6 +45,12 @@ Each step ends with passing tests, a working site and updated documents. Steps 3
 | 3.9 | **Briefings and voice commands.** A morning email with today's appointments, tasks, calls and decisions; the owner's PIN-protected phone line | The briefing has only stored figures; a wrong PIN gets nothing |
 | 3.10 | **Dashboard and acceptance.** The remaining Phase 3 pages and figures, and the acceptance script below | The script passes |
 
+## Progress
+
+| Step | State |
+|---|---|
+| 3.1 | Built. Adding and editing customers, phone numbers and email, an address, notes, search, and merging duplicates. A merge moves contacts, calls, requests and notes, waits for any call arriving from the duplicate's number, and is audited. Notes stay out of the assistant and out of the audit log. Eleven deliberate faults were each caught, one only after a test was added for a call arriving during a merge |
+
 ## Acceptance script
 
 1. A caller asks for a deep clean on Friday. The assistant offers free times, holds one and says the owner will confirm.

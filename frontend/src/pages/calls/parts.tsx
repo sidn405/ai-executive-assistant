@@ -86,7 +86,7 @@ export function Decisions({ approvals, invalidate }: { approvals: Approval[]; in
               canEdit && (
                 <span className="flex shrink-0 gap-2">
                   <button type="button" disabled={decide.isPending} onClick={() => decide.mutate({ id: a.id, decision: "approved" })}
-                    className="rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50">Approve</button>
+                    className="rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-surface disabled:opacity-50">Approve</button>
                   <button type="button" disabled={decide.isPending} onClick={() => decide.mutate({ id: a.id, decision: "declined" })}
                     className="rounded-md border border-line px-3 py-1.5 text-sm font-medium disabled:opacity-50">Decline</button>
                 </span>
