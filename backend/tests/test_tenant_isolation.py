@@ -94,7 +94,7 @@ ROWS: dict[str, Callable[[Business], dict[str, Any]]] = {
     "tenant_spend": lambda b: {"day": date(2027, 1, 1), "cost_micros": 40},
     "outbox_events": lambda b: {"kind": "example", "payload": {}, "dedupe_key": "1"},
     # Random, because a number can be active for only one business at a time.
-    "phone_numbers": lambda b: {"e164": f"+1312555{b.tenant_id.int % 10_000:04d}"},
+    "phone_numbers": lambda b: {"e164": f"+1999{b.tenant_id.int % 10**10:010d}"},
 }
 
 

@@ -28,11 +28,32 @@ class TwilioCalls:
             raise RuntimeError("Only the mock reveals its signing key")
         return self._token
 
-    def is_genuine(self, url: str, params: Mapping[str, str], signature: str) -> bool:
-        if not signature or not self._validator.validate(url, dict(params), signature):
-            return False
-        # A signature from another Twilio account would need that account's token, but check anyway.
-        return secrets.compare_digest(params.get("AccountSid", ""), self._account_sid)
+    def is_signed(self, url: str, params: Mapping[str, str], signature: str) -> bool:
+        return bool(signature) and bool(self._validator.validate(url, dict(params), signature))
+
+    def is_ours(self, account_id: str) -> bool:
+        # Another account's signature would need its token, but check anyway.
+        return secrets.compare_digest(account_id, self._account_sid)
+
+    def connect(self, *, greeting: str, language: str, relay_url: str, action_url: str) -> str:
+        """ConversationRelay turns speech into text for us, and our text back into speech."""
+        response = VoiceResponse()
+        connect = response.connect(action=action_url)
+        connect.conversation_relay(
+            url=relay_url,
+            welcome_greeting=greeting,
+            language=language,
+            interruptible="any",
+            welcome_greeting_interruptible="any",
+            # Without this, a dropped connection ends the call.
+            application_reconnect="true",
+        )
+        return str(response)
+
+    def hang_up(self) -> str:
+        response = VoiceResponse()
+        response.hangup()
+        return str(response)
 
     def say_and_hang_up(self, text: str, *, language: str) -> str:
         response = VoiceResponse()

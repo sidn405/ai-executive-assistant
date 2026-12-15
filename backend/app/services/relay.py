@@ -1,0 +1,192 @@
+"""One live call: what the caller says goes to the assistant, and its reply goes back as speech.
+
+The reply is spoken while it is written. When the caller talks over it, the rest is dropped, and
+the next question carries a note of what they actually heard, so the assistant does not assume
+they heard it all. Conversation state lives in Redis for the length of the call, so a dropped
+connection can carry on where it left off.
+"""
+
+import asyncio
+import json
+from collections.abc import Awaitable, Callable
+from dataclasses import asdict, dataclass
+from uuid import UUID
+
+import structlog
+from redis.asyncio import Redis
+
+from app.database import Database
+from app.errors import AppError
+from app.integrations.ports import CallProvider, LanguageModel, Started
+from app.services import calls, spending, turns
+
+log = structlog.get_logger()
+
+STATE_SECONDS = 4 * 60 * 60
+NOTE = "[Note from the phone system, not from the caller] "
+SORRY = {
+    "en": "Sorry, I couldn't get that answer just now. Could you say that again?",
+    "es": "Lo siento, no pude obtener esa respuesta. ¿Podría repetirlo?",
+}
+
+Speak = Callable[[str, bool], Awaitable[None]]  # text, and whether the reply is finished
+
+
+@dataclass
+class State:
+    conversation_id: str
+    note: str | None = None
+    replied: bool = False  # whether any reply has been stored, as against only the greeting
+
+
+class LiveCall:
+    def __init__(
+        self,
+        *,
+        database: Database,
+        redis: Redis,
+        model: LanguageModel,
+        limits: spending.Limits,
+        provider: CallProvider,
+        speak: Speak,
+    ) -> None:
+        self._database, self._redis, self._model = database, redis, model
+        self._limits, self._provider, self._speak = limits, provider, speak
+        self._business: calls.Business | None = None
+        self._line: calls.CallerLine | None = None
+        self._key = ""
+        self._state = State("")
+        self._reply: asyncio.Task[None] | None = None
+        self._asked: str | None = None  # the question being answered, until its reply is stored
+
+    @property
+    def started(self) -> bool:
+        return self._line is not None
+
+    async def start(self, event: Started) -> bool:
+        """False if the call must not go on: another account, or no business for the number."""
+        if not self._provider.is_ours(event.account_sid):
+            log.warning("call_refused", reason="account")
+            return False
+        business = await calls.find(self._database, event.dialled)
+        if business is None:
+            log.info("call_refused", reason="number")
+            return False
+        self._business, self._line = business, calls.CallerLine(self._database, business.tenant_id)
+        self._key = f"t:{business.tenant_id}:call:{event.session_id}"
+        saved = await self._redis.get(self._key)
+        if saved:
+            self._state = State(**json.loads(saved))
+        else:
+            self._state = State(str(await calls.start_conversation(self._line)))
+            await self._save()
+        log.info(
+            "call_connected",
+            tenant_id=business.tenant_id,
+            reconnected=event.reconnected,
+            resumed=bool(saved),
+        )
+        return True
+
+    async def said(self, text: str) -> None:
+        """The caller finished saying something."""
+        if not text.strip():
+            return
+        unanswered = await self._stop_reply()
+        notes = [n for n in (self._state.note, self._unheard(unanswered)) if n]
+        if self._line is None:
+            raise RuntimeError("said() before start()")
+        try:
+            turn = await turns.prepare(
+                self._line,
+                self._model,
+                self._limits,
+                UUID(self._state.conversation_id),
+                text,
+                notes,
+            )
+        except AppError as error:
+            log.warning("call_turn_refused", code=error.code)
+            await self._speak(SORRY[self._language], True)
+            return
+        self._state.note = None
+        await self._save()
+        self._asked = text
+        self._reply = asyncio.create_task(self._answer(turn))
+        self._reply.add_done_callback(_report)
+
+    async def interrupted(self, heard: str) -> None:
+        """The caller talked over the reply. Only `heard` reached them."""
+        unanswered = await self._stop_reply()
+        if unanswered is not None:
+            note = (
+                f'Before this, the caller said: "{unanswered}". You began to reply but were '
+                f'interrupted. They heard only: "{heard}".'
+            )
+        elif self._state.replied:
+            note = f'The caller interrupted your last reply. They heard only: "{heard}".'
+        else:
+            note = f'The caller interrupted the greeting. They heard only: "{heard}".'
+        self._state.note = f"{NOTE}{note} Do not assume they heard the rest."
+        await self._save()
+
+    async def close(self) -> None:
+        """The connection ended. State is kept, in case the provider reconnects."""
+        await self._stop_reply()
+
+    @property
+    def _language(self) -> str:
+        return (self._business.language if self._business else "en-US").split("-")[0]
+
+    def _unheard(self, question: str | None) -> str | None:
+        if question is None:
+            return None
+        return (
+            f'{NOTE}Before this, the caller said: "{question}". '
+            "Your reply to it did not reach them."
+        )
+
+    async def _answer(self, turn: turns.Turn) -> None:
+        queue: asyncio.Queue[turns.Event | None] = asyncio.Queue()
+
+        async def work() -> None:
+            try:
+                await turns.run(turn, queue.put_nowait)
+            finally:
+                queue.put_nowait(None)
+
+        runner = asyncio.create_task(work())
+        try:
+            while (event := await queue.get()) is not None:
+                if event.name == "text.delta":
+                    await self._speak(str(event.data["text"]), False)
+                elif event.name == "message.end":
+                    self._asked = None
+                    if not self._state.replied:
+                        self._state.replied = True
+                        await self._save()
+                    await self._speak("", True)
+                elif event.name == "error":
+                    self._asked = None
+                    await self._speak(SORRY[self._language], True)
+        finally:
+            if not runner.done():
+                runner.cancel()
+            await asyncio.wait([runner])  # lets the turn free the conversation
+
+    async def _stop_reply(self) -> str | None:
+        """Stops a reply in progress. Returns its question if the reply was never stored."""
+        unanswered, self._asked = self._asked, None
+        if self._reply and not self._reply.done():
+            self._reply.cancel()
+            await asyncio.wait([self._reply])
+        self._reply = None
+        return unanswered
+
+    async def _save(self) -> None:
+        await self._redis.set(self._key, json.dumps(asdict(self._state)), ex=STATE_SECONDS)
+
+
+def _report(task: asyncio.Task[None]) -> None:
+    if not task.cancelled() and (error := task.exception()):
+        log.warning("call_reply_failed", error_type=type(error).__name__)

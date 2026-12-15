@@ -75,17 +75,59 @@ class LanguageModel(Protocol):
     async def close(self) -> None: ...
 
 
+# What happens on a live call, whatever the provider calls it.
+
+
+@dataclass(frozen=True)
+class Started:
+    session_id: str
+    call_sid: str
+    account_sid: str
+    dialled: str
+    reconnected: bool
+
+
+@dataclass(frozen=True)
+class Said:
+    text: str
+
+
+@dataclass(frozen=True)
+class Interrupted:
+    heard: str  # what the caller had heard of the reply when they started talking
+
+
+@dataclass(frozen=True)
+class Other:
+    kind: str  # dtmf, info, error, a partial prompt, or anything Twilio adds later
+
+
+CallEvent = Started | Said | Interrupted | Other
+
+
 class CallProvider(Protocol):
     """A telephone service that sends us signed requests and takes instructions in reply."""
 
     name: str
 
-    def is_genuine(self, url: str, params: Mapping[str, str], signature: str) -> bool:
-        """True only if the request was signed by our account at the provider."""
+    def is_signed(self, url: str, params: Mapping[str, str], signature: str) -> bool:
+        """True only if the provider signed exactly this address and these fields."""
+        ...
+
+    def is_ours(self, account_id: str) -> bool:
+        """True if the request names our own account at the provider."""
+        ...
+
+    def connect(self, *, greeting: str, language: str, relay_url: str, action_url: str) -> str:
+        """The reply that greets the caller and opens a live conversation at `relay_url`."""
         ...
 
     def say_and_hang_up(self, text: str, *, language: str) -> str:
         """The reply that reads `text` aloud to the caller and ends the call."""
+        ...
+
+    def hang_up(self) -> str:
+        """The reply that ends the call."""
         ...
 
 
