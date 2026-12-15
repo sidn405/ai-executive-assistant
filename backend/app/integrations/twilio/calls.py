@@ -1,18 +1,33 @@
 """Twilio Programmable Voice. The only module that imports Twilio's SDK."""
 
+import asyncio
 import secrets
 from collections.abc import Mapping
 
 from twilio.request_validator import RequestValidator
+from twilio.rest import Client
 from twilio.twiml.voice_response import VoiceResponse
+
+from app.integrations.ports import Voice
+from app.integrations.twilio.voices import twilio_voice
 
 
 class TwilioCalls:
-    def __init__(self, account_sid: str, auth_token: str, *, name: str = "twilio") -> None:
+    def __init__(
+        self,
+        account_sid: str,
+        auth_token: str,
+        *,
+        name: str = "twilio",
+        api_key: tuple[str, str] | None = None,
+    ) -> None:
         self.name = name
         self._account_sid = account_sid
         self._token = auth_token
         self._validator = RequestValidator(auth_token)
+        # Managing numbers uses a restricted API key when there is one; signatures always need
+        # the auth token.
+        self._api_key = api_key
 
     @classmethod
     def mock(cls) -> "TwilioCalls":
@@ -35,11 +50,16 @@ class TwilioCalls:
         # Another account's signature would need its token, but check anyway.
         return secrets.compare_digest(account_id, self._account_sid)
 
-    def connect(self, *, greeting: str, language: str, relay_url: str, action_url: str) -> str:
+    def connect(
+        self, *, greeting: str, language: str, voice: Voice, relay_url: str, action_url: str
+    ) -> str:
         """ConversationRelay turns speech into text for us, and our text back into speech."""
         response = VoiceResponse()
         connect = response.connect(action=action_url)
+        chosen = twilio_voice(language, voice)
         connect.conversation_relay(
+            tts_provider=chosen[0] if chosen else None,
+            voice=chosen[1] if chosen else None,
             url=relay_url,
             welcome_greeting=greeting,
             language=language,
@@ -74,6 +94,25 @@ class TwilioCalls:
         response = VoiceResponse()
         response.dial(number, action=action_url, timeout=ring_seconds)
         return str(response)
+
+    async def point_number(self, e164: str, *, voice_url: str, fallback_url: str | None) -> str:
+        if self.name == "mock":
+            return "PN-MOCK-" + e164.removeprefix("+")  # labelled: nothing was changed at Twilio
+        return await asyncio.to_thread(self._point, e164, voice_url, fallback_url)
+
+    def _point(self, e164: str, voice_url: str, fallback_url: str | None) -> str:
+        username, password = self._api_key or (self._account_sid, self._token)
+        client = Client(username, password, self._account_sid)
+        found = client.incoming_phone_numbers.list(phone_number=e164, limit=2)
+        if len(found) != 1:
+            raise LookupError("The Twilio account has no such number")
+        number = found[0].update(
+            voice_url=voice_url,
+            voice_method="POST",
+            voice_fallback_url=fallback_url or "",
+            voice_fallback_method="POST",
+        )
+        return str(number.sid)
 
     def say_and_hang_up(self, text: str, *, language: str) -> str:
         response = VoiceResponse()

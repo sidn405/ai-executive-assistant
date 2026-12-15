@@ -38,6 +38,7 @@ Roles: `owner` > `admin` > `member`. Platform administrators are separate and ha
 | `GET`, `POST /services`; `PATCH`, `DELETE /services/{id}` | Member / admin | Offerings and approved prices. Names are unique within a business |
 | `GET`, `POST /faqs`; `PATCH`, `DELETE /faqs/{id}` | Member / admin | Approved answers. One without an answer cannot be active |
 | `GET`, `PATCH /assistant` | Member / admin | Name, personality, language, greeting, voice preferences. `opening` is the greeting as customers get it |
+| `GET /phone-numbers` | Admin | The business's active numbers. Numbers are connected by the site's operator with `python -m app.operator connect-number`, which points the number at this site at Twilio, and is audited as `platform_admin` with a reason and the number's last four digits |
 | `GET`, `PATCH /answering-rules` | Owner | Transfers to the owner's phone, after-hours behaviour, spam screening and blocked numbers. `version` is 0 until the first save. Phone numbers are normalised to E.164; `transfer_when` other than `never` needs `transfer_number` (`422 transfer_number_needed`). Owner only, to read as well: the number is the owner's own phone |
 | `GET`, `PUT /assistant/permissions` | Owner | Allow, ask or deny per tool. `modes` lists the choices its risk class leaves open. `PUT` replaces all; a tool left out returns to its default |
 | `GET /industry-templates` | User | Suggested defaults |
@@ -71,6 +72,6 @@ Provider webhooks sit outside the browser routes: no cookie, no `Origin` check. 
 
 | Phase | Resources |
 |---|---|
-| 2 | `/webhooks/twilio/status`, `/calls`, `/phone-numbers`, `/customers`, `/notifications`, `/approvals` |
+| 2 | `/webhooks/twilio/status`, `/calls`, `/customers`, `/notifications`, `/approvals` |
 | 3 | `/leads`, `/appointments`, `/tasks`, `/emails`, `/integrations/{provider}/connect` and `/callback`, `/knowledge/documents`, `/documents`, `/invoices` |
 | 4 | `/automations`, `/outbound-calls`, `/billing/checkout`, `/billing/portal`, `/webhooks/stripe`, `/usage`, `/platform-admin/*` |

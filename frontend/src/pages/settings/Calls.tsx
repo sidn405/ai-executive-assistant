@@ -4,7 +4,7 @@ import { Link } from "react-router";
 import { Checkbox, Field, FormError, SaveBar, Select, TextArea } from "../../components/Form";
 import { Loading } from "../../components/Status";
 import { useBusiness } from "../../hooks/useBusiness";
-import type { AnsweringRules, AnsweringChanges } from "../../services/api";
+import type { AnsweringRules, AnsweringChanges, PhoneNumber } from "../../services/api";
 
 const heading = "mt-8 mb-4 text-lg font-medium";
 
@@ -13,7 +13,30 @@ export function Calls() {
   if (business.role !== "owner") {
     return <p className="text-muted">Only the owner can see and change how calls are handled.</p>;
   }
-  return <CallRules />;
+  return <><PhoneNumbers /><CallRules /></>;
+}
+
+function PhoneNumbers() {
+  const { api, key, business } = useBusiness();
+  const numbers = useQuery({ queryKey: [...key, "phone-numbers"], queryFn: () => api.get<PhoneNumber[]>("/phone-numbers") });
+  if (!numbers.data) return <Loading error={numbers.error} retry={numbers.refetch} />;
+  return (
+    <section aria-label="Phone numbers" className="mb-8">
+      <h2 className="mb-4 text-lg font-medium">Your number</h2>
+      {numbers.data.length === 0 ? (
+        <p className="text-muted">
+          No number is connected yet, so calls can’t reach the assistant. The site’s operator connects one,
+          using your business ID: <code className="select-all text-ink">{business.id}</code>
+        </p>
+      ) : (
+        <ul className="space-y-1">
+          {numbers.data.map((n) => (
+            <li key={n.e164}><span className="font-medium">{n.e164}</span>{n.label && <span className="text-muted"> · {n.label}</span>}</li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
 }
 
 function CallRules() {
@@ -46,7 +69,7 @@ function CallRules() {
     // A new version rebuilds the form, showing values as the server stored them.
     <form key={data.version} onSubmit={submit} onChange={() => { if (save.isSuccess) save.reset(); }}>
       <p className="mb-6 text-muted">
-        Phone calls aren’t connected yet. These rules are kept for then. Opening hours are under{" "}
+        Opening hours are under{" "}
         <Link to="/settings/hours" className="font-medium text-accent underline">Hours</Link>.
       </p>
 

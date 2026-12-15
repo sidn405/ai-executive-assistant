@@ -11,6 +11,7 @@ export type Service = components["schemas"]["Service"];
 export type Assistant = components["schemas"]["Assistant"];
 export type AssistantChanges = components["schemas"]["AssistantChanges"];
 export type Permission = components["schemas"]["Permission"];
+export type PhoneNumber = components["schemas"]["PhoneNumber"];
 export type AnsweringRules = components["schemas"]["AnsweringRules"];
 export type AnsweringChanges = components["schemas"]["AnsweringChanges"];
 export type Faq = components["schemas"]["Faq"];

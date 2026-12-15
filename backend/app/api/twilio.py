@@ -112,6 +112,7 @@ def connect(
     return provider.connect(
         greeting=greeting,
         language=business.language,
+        voice=business.voice,
         relay_url=socket_origin(settings) + RELAY_PATH,
         action_url=settings.origin + ACTION_PATH,
     )
