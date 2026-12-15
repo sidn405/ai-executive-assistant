@@ -27,6 +27,9 @@ export type Faq = components["schemas"]["Faq"];
 export type Conversation = components["schemas"]["Conversation"];
 export type DashboardSummary = components["schemas"]["DashboardSummary"];
 export type Line = components["schemas"]["Line"];
+export type BillingDocument = components["schemas"]["Document"];
+export type LineItem = components["schemas"]["LineItem"];
+export type DocumentOptions = components["schemas"]["DocumentOptions"];
 
 export class ApiError extends Error {
   constructor(readonly status: number, readonly code: string, message: string) { super(message); }

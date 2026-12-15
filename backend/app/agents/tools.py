@@ -65,6 +65,12 @@ TOOLS = catalog(
         "Hold a free time a caller asks for, until you approve or decline it",
         "commitment",
     ),
+    # Financial: under "ask" it only drafts a quote, which the owner checks, issues and sends.
+    Tool(
+        "draft_quote",
+        "Draft a quote from your stored prices, for you to check and send",
+        "financial",
+    ),
     # Phone calls only. Each also follows the answering rules.
     Tool(
         "transfer_call",

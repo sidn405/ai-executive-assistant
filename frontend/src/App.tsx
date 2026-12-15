@@ -18,6 +18,7 @@ import { Customers } from "./pages/customers/Customers";
 import { Leads } from "./pages/customers/Leads";
 import { Tasks } from "./pages/customers/Tasks";
 import { Calendar } from "./pages/customers/Calendar";
+import { DocumentPage, Quotes } from "./pages/customers/Quotes";
 import { AssistantSettings } from "./pages/assistant/AssistantSettings";
 import { Chat } from "./pages/assistant/Chat";
 import { Permissions } from "./pages/assistant/Permissions";
@@ -83,6 +84,8 @@ export function App() {
         <Route path="/leads" element={<Leads />} />
         <Route path="/tasks" element={<Tasks />} />
         <Route path="/calendar" element={<Calendar />} />
+        <Route path="/quotes" element={<Quotes />} />
+        <Route path="/quotes/:id" element={<DocumentPage />} />
         <Route path="/knowledge" element={<Tabs title="Knowledge Base" tabs={knowledgeTabs} />}>
           <Route index element={<Services />} />
           <Route path="faqs" element={<Faqs />} />

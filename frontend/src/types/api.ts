@@ -855,6 +855,208 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/documents/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Settings */
+        get: operations["get_settings_api_v1_documents_settings_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Save Settings
+         * @description For documents drafted from now on. Audited.
+         */
+        patch: operations["save_settings_api_v1_documents_settings_patch"];
+        trace?: never;
+    };
+    "/api/v1/documents/settings/logo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Logo
+         * @description For an image tag: the business is named by `?business=`.
+         */
+        get: operations["get_logo_api_v1_documents_settings_logo_get"];
+        /**
+         * Set Logo
+         * @description Saved as a PNG of at most 400 pixels a side. `422 unusable_image` for anything else.
+         */
+        put: operations["set_logo_api_v1_documents_settings_logo_put"];
+        post?: never;
+        /** Remove Logo */
+        delete: operations["remove_logo_api_v1_documents_settings_logo_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Documents
+         * @description Newest first, up to 500, without their lines.
+         */
+        get: operations["list_documents_api_v1_documents_get"];
+        put?: never;
+        /**
+         * Create Document
+         * @description A draft. `422 price_needed` for a service with no stored price and no price given;
+         *     `422 currency_mismatch`.
+         */
+        post: operations["create_document_api_v1_documents_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/{document_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Document */
+        get: operations["get_document_api_v1_documents__document_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Document
+         * @description Drafts only (`409 not_draft`): issued documents are kept.
+         */
+        delete: operations["delete_document_api_v1_documents__document_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Document
+         * @description Drafts only (`409 not_draft`). `lines` replaces them all.
+         */
+        patch: operations["update_document_api_v1_documents__document_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/documents/{document_id}/issue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Issue
+         * @description Numbers and dates it; it can't change after this. `422 exceptions_unconfirmed` when a line
+         *     doesn't use a stored price and `confirm_exceptions` isn't true. Nothing is sent.
+         */
+        post: operations["issue_api_v1_documents__document_id__issue_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/{document_id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Close
+         * @description Quotes: accepted or declined. Invoices: paid (as recorded by the owner; no payment is
+         *     taken) or void. `409 not_issued`, `422 wrong_outcome`.
+         */
+        post: operations["close_api_v1_documents__document_id__close_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/{document_id}/invoice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Invoice From Quote
+         * @description A draft invoice with the quote's lines.
+         */
+        post: operations["invoice_from_quote_api_v1_documents__document_id__invoice_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/{document_id}/send": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send
+         * @description Your approval to email it, with the PDF attached, from the app's address under the
+         *     business's name; replies go to the business's email. Sent once, in the background.
+         *     `409 not_sendable` for drafts and void invoices; `422 email_needed`; `429 too_many_sends`
+         *     after 5 in an hour.
+         */
+        post: operations["send_api_v1_documents__document_id__send_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/{document_id}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Pdf
+         * @description The PDF, with the business's branding. A draft says so across the page. Opened as a plain
+         *     link, so the business is named by `?business=`.
+         */
+        get: operations["pdf_api_v1_documents__document_id__pdf_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/conversations": {
         parameters: {
             query?: never;
@@ -957,6 +1159,13 @@ export interface components {
             postal_code?: string | null;
             /** Country */
             country?: string | null;
+        };
+        /** Amount */
+        Amount: {
+            /** Currency */
+            currency: string;
+            /** Cents */
+            cents: number;
         };
         /** AnsweringChanges */
         AnsweringChanges: {
@@ -1319,6 +1528,14 @@ export interface components {
              */
             awaiting_decision: number;
         };
+        /** Closing */
+        Closing: {
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "accepted" | "declined" | "paid" | "void";
+        };
         /** Closure */
         Closure: {
             /**
@@ -1437,6 +1654,8 @@ export interface components {
             tasks: components["schemas"]["Tasks"] | null;
             /** @description Null for members */
             appointments: components["schemas"]["Appointments"] | null;
+            /** @description Null for members */
+            invoices: components["schemas"]["Invoices"] | null;
             /**
              * Not Available
              * @default [
@@ -1445,12 +1664,8 @@ export interface components {
              *         "phase": 3
              *       },
              *       {
-             *         "metric": "outstanding_invoices",
-             *         "phase": 3
-             *       },
-             *       {
              *         "metric": "revenue",
-             *         "phase": 3
+             *         "phase": 4
              *       },
              *       {
              *         "metric": "time_saved",
@@ -1459,6 +1674,13 @@ export interface components {
              *     ]
              */
             not_available: components["schemas"]["NotAvailable"][];
+        };
+        /** DevAttachment */
+        DevAttachment: {
+            /** Filename */
+            filename: string;
+            /** Size */
+            size: number;
         };
         /** DevMessage */
         DevMessage: {
@@ -1472,6 +1694,156 @@ export interface components {
             subject: string;
             /** Text */
             text: string;
+            /** Reply To */
+            reply_to?: string | null;
+            /**
+             * Attachments
+             * @default []
+             */
+            attachments: components["schemas"]["DevAttachment"][];
+        };
+        /** Document */
+        Document: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "quote" | "invoice";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "draft" | "issued" | "accepted" | "declined" | "paid" | "void";
+            /**
+             * Number
+             * @description Q-0001 or INV-0001, once issued
+             */
+            number: string | null;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "manual" | "assistant";
+            /**
+             * Customer Id
+             * Format: uuid
+             */
+            customer_id: string;
+            /** Customer Name */
+            customer_name: string | null;
+            /** Quote Id */
+            quote_id: string | null;
+            /** Currency */
+            currency: string;
+            /** Tax Label */
+            tax_label: string;
+            /** Tax Rate Bp */
+            tax_rate_bp: number;
+            /** Notes */
+            notes: string | null;
+            /** Subtotal Cents */
+            subtotal_cents: number;
+            /** Tax Cents */
+            tax_cents: number;
+            /** Total Cents */
+            total_cents: number;
+            /** Issued On */
+            issued_on: string | null;
+            /** Valid Until */
+            valid_until: string | null;
+            /** Due On */
+            due_on: string | null;
+            /** Paid On */
+            paid_on: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Lines
+             * @description Only when one document is read
+             */
+            lines: components["schemas"]["LineItem"][] | null;
+            /**
+             * Sends
+             * @description Emails of it, newest first; with `lines` only
+             */
+            sends: components["schemas"]["DocumentEmail"][] | null;
+        };
+        /** DocumentChanges */
+        DocumentChanges: {
+            /** Customer Id */
+            customer_id?: string | null;
+            /** Lines */
+            lines?: components["schemas"]["LineInput"][] | null;
+            /** Notes */
+            notes?: string | null;
+            /** Tax Rate Bp */
+            tax_rate_bp?: number | null;
+        };
+        /** DocumentEmail */
+        DocumentEmail: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** To Email */
+            to_email: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "sent";
+            /**
+             * Requested At
+             * Format: date-time
+             */
+            requested_at: string;
+            /** Sent At */
+            sent_at: string | null;
+        };
+        /** DocumentOptionChanges */
+        DocumentOptionChanges: {
+            /** Accent Color */
+            accent_color?: string | null;
+            /** Tax Label */
+            tax_label?: string | null;
+            /** Tax Rate Bp */
+            tax_rate_bp?: number | null;
+            /** Quote Valid Days */
+            quote_valid_days?: number | null;
+            /** Payment Terms Days */
+            payment_terms_days?: number | null;
+            /** Footer */
+            footer?: string | null;
+        };
+        /** DocumentOptions */
+        DocumentOptions: {
+            /** Accent Color */
+            accent_color: string;
+            /** Has Logo */
+            has_logo: boolean;
+            /** Tax Label */
+            tax_label: string;
+            /** Tax Rate Bp */
+            tax_rate_bp: number;
+            /** Quote Valid Days */
+            quote_valid_days: number;
+            /** Payment Terms Days */
+            payment_terms_days: number;
+            /** Footer */
+            footer: string | null;
+            /** Next Quote Number */
+            next_quote_number: number;
+            /** Next Invoice Number */
+            next_invoice_number: number;
         };
         /** EmailRequest */
         EmailRequest: {
@@ -1533,6 +1905,43 @@ export interface components {
              * Format: time
              */
             closes_at: string;
+        };
+        /** Invoices */
+        Invoices: {
+            /**
+             * Outstanding
+             * @description Issued and not yet marked paid or void
+             */
+            outstanding: number;
+            /**
+             * Overdue
+             * @description Outstanding and past due, in the business's time zone
+             */
+            overdue: number;
+            /**
+             * Outstanding Amounts
+             * @description One per currency, never added up
+             */
+            outstanding_amounts: components["schemas"]["Amount"][];
+            /**
+             * Paid Last 30 Days
+             * @description Invoices you marked paid. Not revenue: no payment is taken in the app yet
+             */
+            paid_last_30_days: components["schemas"]["Amount"][];
+            /**
+             * Quotes To Check
+             * @description Drafted by the assistant, still drafts
+             */
+            quotes_to_check: number;
+        };
+        /** Issue */
+        Issue: {
+            /**
+             * Confirm Exceptions
+             * @description Required when any line doesn't use a stored price
+             * @default false
+             */
+            confirm_exceptions: boolean;
         };
         /** Knowledge */
         Knowledge: {
@@ -1645,6 +2054,46 @@ export interface components {
             /** Cut Short */
             cut_short: boolean;
         };
+        /** LineInput */
+        LineInput: {
+            /** Service Id */
+            service_id?: string | null;
+            /**
+             * Description
+             * @description The service's name if left out
+             */
+            description?: string | null;
+            /**
+             * Quantity
+             * @default 1
+             */
+            quantity: number | string;
+            /**
+             * Unit Price Cents
+             * @description The service's stored price if left out
+             */
+            unit_price_cents?: number | null;
+        };
+        /** LineItem */
+        LineItem: {
+            /** Position */
+            position: number;
+            /** Description */
+            description: string;
+            /** Quantity */
+            quantity: string;
+            /** Unit Price Cents */
+            unit_price_cents: number;
+            /** Line Total Cents */
+            line_total_cents: number;
+            /** Service Id */
+            service_id: string | null;
+            /**
+             * Price Exception
+             * @description Not taken unchanged from a stored service price
+             */
+            price_exception: boolean;
+        };
         /** Live */
         Live: {
             /**
@@ -1660,6 +2109,14 @@ export interface components {
             email: string;
             /** Password */
             password: string;
+        };
+        /** Logo */
+        Logo: {
+            /**
+             * Data
+             * @description The image file, base64-encoded: a PNG or JPEG of up to 2 MB
+             */
+            data: string;
         };
         /** Merge */
         Merge: {
@@ -1726,6 +2183,28 @@ export interface components {
             phone?: string | null;
             /** Email */
             email?: string | null;
+        };
+        /** NewDocument */
+        NewDocument: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "quote" | "invoice";
+            /**
+             * Customer Id
+             * Format: uuid
+             */
+            customer_id: string;
+            /** Lines */
+            lines: components["schemas"]["LineInput"][];
+            /** Notes */
+            notes?: string | null;
+            /**
+             * Tax Rate Bp
+             * @description The business's rate if left out
+             */
+            tax_rate_bp?: number | null;
         };
         /** NewFaq */
         NewFaq: {
@@ -1990,6 +2469,19 @@ export interface components {
             password: string;
             /** Full Name */
             full_name: string;
+        };
+        /** Sending */
+        Sending: {
+            /**
+             * To
+             * @description The customer's first email if left out
+             */
+            to?: string | null;
+            /**
+             * Message
+             * @description Your own words, above the summary
+             */
+            message?: string | null;
         };
         /** Service */
         Service: {
@@ -4234,6 +4726,512 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Appointment"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_settings_api_v1_documents_settings_get: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentOptions"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_settings_api_v1_documents_settings_patch: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentOptionChanges"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentOptions"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_logo_api_v1_documents_settings_logo_get: {
+        parameters: {
+            query: {
+                /** @description The business, for links that can't send a header */
+                business: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_logo_api_v1_documents_settings_logo_put: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Logo"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_logo_api_v1_documents_settings_logo_delete: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_documents_api_v1_documents_get: {
+        parameters: {
+            query?: {
+                kind?: ("quote" | "invoice") | null;
+                status?: ("draft" | "issued" | "accepted" | "declined" | "paid" | "void") | null;
+                customer_id?: string | null;
+            };
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Document"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_document_api_v1_documents_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewDocument"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Document"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_document_api_v1_documents__document_id__get: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Document"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_document_api_v1_documents__document_id__delete: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_document_api_v1_documents__document_id__patch: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentChanges"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Document"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    issue_api_v1_documents__document_id__issue_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["Issue"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Document"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    close_api_v1_documents__document_id__close_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Closing"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Document"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    invoice_from_quote_api_v1_documents__document_id__invoice_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Document"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    send_api_v1_documents__document_id__send_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["Sending"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Document"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pdf_api_v1_documents__document_id__pdf_get: {
+        parameters: {
+            query: {
+                download?: boolean;
+                /** @description The business, for links that can't send a header */
+                business: string;
+            };
+            header?: never;
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

@@ -40,6 +40,21 @@ class Appointments(FromService):
     next_7_days: int = Field(description="Confirmed, from now to seven days ahead")
 
 
+class Amount(FromService):
+    currency: str
+    cents: int
+
+
+class Invoices(FromService):
+    outstanding: int = Field(description="Issued and not yet marked paid or void")
+    overdue: int = Field(description="Outstanding and past due, in the business's time zone")
+    outstanding_amounts: list[Amount] = Field(description="One per currency, never added up")
+    paid_last_30_days: list[Amount] = Field(
+        description="Invoices you marked paid. Not revenue: no payment is taken in the app yet"
+    )
+    quotes_to_check: int = Field(description="Drafted by the assistant, still drafts")
+
+
 class Leads(FromService):
     open: int = Field(description="New, contacted or quoted")
     estimated_value_cents: int = Field(
@@ -74,6 +89,7 @@ class DashboardSummary(FromService):
     leads: Leads | None = Field(description="Null for members")
     tasks: Tasks | None = Field(description="Null for members")
     appointments: Appointments | None = Field(description="Null for members")
+    invoices: Invoices | None = Field(description="Null for members")
     not_available: list[NotAvailable] = [
         NotAvailable(metric=metric, phase=phase) for metric, phase in service.NOT_AVAILABLE.items()
     ]

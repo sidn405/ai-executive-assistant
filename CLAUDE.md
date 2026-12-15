@@ -14,6 +14,7 @@ Multi-tenant SaaS: an AI receptionist and executive assistant for small business
 
 Python 3.13, FastAPI, async SQLAlchemy 2, Alembic, PostgreSQL 18 with pgvector, Redis. React, TypeScript, Tailwind, Vite.
 `uv` for Python packages, `npm` for the frontend. On the owner's Mac both are in `~/.local/bin`, which may need adding to `PATH`.
+Quote and invoice PDFs use WeasyPrint, which needs Pango (`brew install pango` on a Mac; the app finds Homebrew's libraries itself).
 
 | Task | Command |
 |---|---|

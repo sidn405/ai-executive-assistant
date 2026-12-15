@@ -193,6 +193,7 @@ test("an owner adds a customer and lands on their record", async () => {
     "GET /leads?customer_id=p2": () => Response.json([]),
     "GET /tasks?status=open&customer_id=p2": () => Response.json([]),
     "GET /appointments?customer_id=p2": () => Response.json([]),
+    "GET /documents?customer_id=p2": () => Response.json([]),
     "GET /calls?customer_id=p2": () => Response.json([]),
   });
   open("/customers");
@@ -212,6 +213,7 @@ test("a customer's record keeps notes and explains a number that belongs to some
     "GET /leads?customer_id=p1": () => Response.json([]),
     "GET /tasks?status=open&customer_id=p1": () => Response.json([]),
     "GET /appointments?customer_id=p1": () => Response.json([]),
+    "GET /documents?customer_id=p1": () => Response.json([]),
     "GET /calls?customer_id=p1": () => Response.json([aCall]),
   });
   open("/customers/p1");
@@ -348,6 +350,80 @@ test("the dashboard counts tasks", async () => {
   open("/");
   expect(await screen.findByText("Past their due time")).toBeTruthy();
   expect(screen.getByText("Due later today")).toBeTruthy();
+});
+
+const aLine = { position: 1, description: "Office cleaning", quantity: "1.00", unit_price_cents: 45000, line_total_cents: 45000, service_id: "s2", price_exception: true };
+const aDraft = {
+  id: "d1", kind: "quote", status: "draft", number: null, source: "assistant", customer_id: "p1", customer_name: "Dana Reyes", quote_id: null,
+  currency: "USD", tax_label: "Sales tax", tax_rate_bp: 825, notes: null, subtotal_cents: 45000, tax_cents: 3713, total_cents: 48713,
+  issued_on: null, valid_until: null, due_on: null, paid_on: null, created_at: "2027-01-01T00:00:00Z", lines: [aLine], sends: [],
+};
+const options = {
+  accent_color: "#0f766e", has_logo: false, tax_label: "Sales tax", tax_rate_bp: 825, quote_valid_days: 30, payment_terms_days: 14,
+  footer: null, next_quote_number: 1, next_invoice_number: 1,
+};
+
+test("a draft with prices not from stored records is issued only once they are confirmed", async () => {
+  const fetch = serve({
+    "GET /documents/d1": () => Response.json(aDraft),
+    "POST /documents/d1/issue": () => Response.json({ ...aDraft, status: "issued", number: "Q-0001", issued_on: "2027-01-02", valid_until: "2027-02-01" }),
+  });
+  open("/quotes/d1");
+  expect(await screen.findByRole("heading", { name: "Draft quote" })).toBeTruthy();
+  expect(screen.getByText("Not your stored price")).toBeTruthy();
+  expect(screen.getByText(/drafted by the assistant on a call/)).toBeTruthy();
+  expect(screen.getByText("$487.13")).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Preview PDF" }).getAttribute("href")).toBe("/api/v1/documents/d1/pdf?business=b1");
+  const issue = screen.getByRole("button", { name: "Issue quote" });
+  expect((issue as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(screen.getByLabelText("I’ve checked the price that isn’t my stored price"));
+  fireEvent.click(issue);
+  await waitFor(() => expect(sent(fetch, "POST", "/documents/d1/issue")?.body).toEqual({ confirm_exceptions: true }));
+});
+
+test("a new quote takes stored prices and marks one that was changed", async () => {
+  const fetch = serve({
+    "GET /documents": () => Response.json([aDraft]),
+    "GET /documents/settings": () => Response.json(options),
+    "GET /customers?q=dana": () => Response.json([dana]),
+    "GET /services": () => Response.json([
+      { id: "s1", name: "Standard home clean", price_type: "fixed", price_minor: 12000, currency: "USD", active: true },
+      { id: "s2", name: "Office cleaning", price_type: "quote_only", price_minor: null, currency: "USD", active: true },
+    ]),
+    "POST /documents": () => Response.json({ ...aDraft, id: "d2", source: "manual" }, { status: 201 }),
+    "GET /documents/d2": () => Response.json({ ...aDraft, id: "d2", source: "manual" }),
+  });
+  open("/quotes");
+  expect(await screen.findByRole("heading", { name: "Drafted by the assistant, for you to check" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "New quote" }));
+  fireEvent.change(await screen.findByLabelText("Customer"), { target: { value: "dana" } });
+  fireEvent.click(await screen.findByRole("button", { name: "Dana Reyes" }));
+  await screen.findByRole("option", { name: "Standard home clean" });
+  fireEvent.change(screen.getByLabelText("Line 1"), { target: { value: "s1" } });
+  expect((screen.getByLabelText("Unit price") as HTMLInputElement).value).toBe("120.00");
+  expect(screen.getByText("Your stored price")).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("Quantity"), { target: { value: "2" } });
+  fireEvent.change(screen.getByLabelText("Unit price"), { target: { value: "100" } });
+  expect(screen.getByText(/Not your stored price/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Save draft quote" }));
+  await waitFor(() => expect(sent(fetch, "POST", "/documents")).toBeTruthy());
+  expect(sent(fetch, "POST", "/documents")?.body).toEqual({
+    kind: "quote", customer_id: "p1", notes: "", tax_rate_bp: 825,
+    lines: [{ service_id: "s1", description: "Standard home clean", quantity: "2", unit_price_cents: 10000 }],
+  });
+});
+
+test("the dashboard shows invoices marked paid apart from revenue", async () => {
+  const invoices = {
+    outstanding: 2, overdue: 1, outstanding_amounts: [{ currency: "USD", cents: 48000 }],
+    paid_last_30_days: [{ currency: "USD", cents: 24000 }], quotes_to_check: 1,
+  };
+  serve({ "GET /dashboard/summary": () => Response.json({ ...summary, invoices }) });
+  open("/");
+  expect(await screen.findByText("$480.00, 1 past due")).toBeTruthy();
+  expect(screen.getByText("$240.00")).toBeTruthy();
+  expect(screen.getByText(/Not revenue: payments aren’t taken in the app yet/)).toBeTruthy();
+  expect(screen.getByText("Quotes to check")).toBeTruthy();
 });
 
 const anAppointment = {

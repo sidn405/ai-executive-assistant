@@ -12,6 +12,8 @@ VENDORS = {
     "boto3": "aws",
     "googleapiclient": "google",
     "msgraph": "microsoft",
+    "weasyprint": "weasyprint",
+    "PIL": "weasyprint",  # Pillow, for logos on documents
 }
 
 

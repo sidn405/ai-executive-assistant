@@ -56,6 +56,18 @@ Roles: `owner` > `admin` > `member`. Platform administrators are separate and ha
 | `POST /appointments/{id}/cancel` | Admin | Frees the time. `409 not_active` |
 | `GET /appointments/free-times` | Admin | `service_id`, `from_date`: the start times the assistant would offer over seven days |
 | `GET`, `PUT /appointments/settings` | Admin | `buffer_minutes` (0 to 240), `booking_days_ahead` (1 to 365). Audited |
+| `GET /documents` | Admin | Quotes and invoices, newest first, up to 500, without lines. `kind` (quote, invoice), `status`, `customer_id` to filter |
+| `POST /documents` | Admin | A draft: `kind`, `customer_id`, `lines` (1 to 50: `service_id` and/or `description`, `quantity`, `unit_price_cents`), `notes`, `tax_rate_bp` (825 is 8.25%). A line's price is the service's stored price unless given; a price not taken unchanged from a service is marked `price_exception`. `422 price_needed`, `description_needed`, `currency_mismatch` |
+| `GET /documents/{id}` | Admin | With its `lines` and `sends` (emails of it) |
+| `PATCH /documents/{id}` | Admin | Drafts only: `customer_id`, `lines` (replaces them all), `notes`, `tax_rate_bp`. `409 not_draft` |
+| `DELETE /documents/{id}` | Admin | Drafts only. Issued documents are kept. `409 not_draft` |
+| `POST /documents/{id}/issue` | Admin | Gives the next number (Q-0001, INV-0001, without gaps), today's date, and a valid-until or due date. It can't change after this. `{"confirm_exceptions": true}` is required when any line is a price exception (`422 exceptions_unconfirmed`). Sends nothing |
+| `POST /documents/{id}/close` | Admin | `outcome`: accepted or declined for quotes, paid or void for invoices. Paid only records it: no payment is taken. `409 not_issued`, `422 wrong_outcome` |
+| `POST /documents/{id}/invoice` | Admin | A draft invoice with an issued or accepted quote's lines |
+| `POST /documents/{id}/send` | Admin | `202`. The owner's approval to email it: `to` (the customer's first email if left out) and `message`. Sent once by the outbox, from the app's address under the business's name, with the PDF attached and replies to the business's email. `409 not_sendable` for drafts, void invoices and declined quotes; `422 email_needed`; `429 too_many_sends` after 5 in an hour |
+| `GET /documents/{id}/pdf` | Admin | The branded PDF. The business is named by `?business=` because it is opened by a plain link; the membership check is the same. `download=true` to save it |
+| `GET`, `PATCH /documents/settings` | Admin | Colour, tax name and rate, days a quote stays valid, days to pay, footer, and the next numbers. Audited |
+| `PUT`, `DELETE /documents/settings/logo` | Admin | `data`: a PNG or JPEG of up to 2 MB, base64. Decoded and saved again as a PNG of at most 400 pixels a side. `422 unusable_image`. `GET` returns it, with `?business=` |
 | `GET /approvals` | Admin | `status` = pending, approved or declined. Newest first, up to 200 |
 | `POST /approvals/{id}/decision` | Admin | `{"decision": "approved" \| "declined"}`. Records the decision once (`409 already_decided` after), audited. It books, sends and promises nothing |
 | `GET /phone-numbers` | Admin | The business's active numbers. Numbers are connected by the site's operator with `python -m app.operator connect-number`, which points the number at this site at Twilio, and is audited as `platform_admin` with a reason and the number's last four digits |
@@ -93,5 +105,5 @@ Provider webhooks sit outside the browser routes: no cookie, no `Origin` check. 
 | Phase | Resources |
 |---|---|
 | 2 | `/webhooks/twilio/status`, `/notifications` |
-| 3 | `/leads`, `/appointments`, `/tasks`, `/emails`, `/integrations/{provider}/connect` and `/callback`, `/knowledge/documents`, `/documents`, `/invoices` |
+| 3 | `/emails`, `/integrations/{provider}/connect` and `/callback`, `/knowledge/documents` |
 | 4 | `/automations`, `/outbound-calls`, `/billing/checkout`, `/billing/portal`, `/webhooks/stripe`, `/usage`, `/platform-admin/*` |

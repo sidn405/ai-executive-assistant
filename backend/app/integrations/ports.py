@@ -157,9 +157,25 @@ class CallProvider(Protocol):
         ...
 
 
+@dataclass(frozen=True)
+class Attachment:
+    filename: str
+    content: bytes
+    content_type: str
+
+
 class TransactionalMailer(Protocol):
     async def send(
-        self, *, to: str, subject: str, text: str, idempotency_key: str | None = None
+        self,
+        *,
+        to: str,
+        subject: str,
+        text: str,
+        idempotency_key: str | None = None,
+        sender_name: str | None = None,
+        reply_to: str | None = None,
+        attachments: Sequence[Attachment] = (),
     ) -> None:
-        """Deliver one email, or raise so that the outbox retries it."""
+        """Deliver one email, or raise so that the outbox retries it. `sender_name` replaces the
+        name shown on the app's own sending address; the address itself never changes."""
         ...

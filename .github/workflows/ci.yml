@@ -31,6 +31,7 @@ jobs:
           PGHOST: localhost
           PGUSER: postgres
           PGPASSWORD: throwaway-ci-only
+      - run: sudo apt-get update && sudo apt-get install -y libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0
       - run: pipx install uv
       - run: uv sync --locked
       - run: uv run ruff format --check .
@@ -69,6 +70,8 @@ jobs:
             -e REDIS_URL=redis://localhost:6379/0 vea
           curl -fsS --retry 15 --retry-all-errors --retry-delay 1 localhost:8080/api/v1/health/ready
           curl -fsS localhost:8080/login | grep -q 'id="root"'
+      - name: Make a PDF inside the image
+        run: docker run --rm vea python -m app.integrations.weasyprint.check
       - if: failure()
         run: docker logs app
   frontend:

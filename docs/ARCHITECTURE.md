@@ -115,9 +115,12 @@ flowchart LR
 - `commitment` and `financial` are ask or deny, never allow. Configuration cannot relax this: it is checked when saving and again on use, so a row
   changed directly in the database does not get through either. See `app/agents/tools.py`.
 - An approval stores the exact arguments and their hash. What runs is what the owner saw.
-- A tool whose whole effect is to wait for the owner runs under ask. The only one is `hold_appointment` (Phase 3): it records a **pending**
+- A tool whose whole effect is to wait for the owner runs under ask. There are two, both Phase 3. `hold_appointment` records a **pending**
   appointment, which holds the time, and the owner approves or declines that stored appointment. Nothing is confirmed before then, and the
-  assistant is told to say so. Under deny it is neither offered nor run. In a dashboard test conversation it checks the time and holds nothing.
+  assistant is told to say so. `draft_quote` (financial) records a **draft** quote, one per call, with only services that have a stored
+  price, at that price; the owner checks, issues and sends it, and the assistant is told no price is agreed. A total is told back only when
+  every price is one the owner marked shareable. Under deny neither is offered nor run. In a dashboard test conversation they check their
+  input and record nothing.
 - On calls, the server finds the call and its customer from the conversation. A hold never takes a customer from the model.
 - Tenant and user IDs come from server context, never from model-supplied arguments.
 - Prices come from the `services` table through a tool. With no matching record, the assistant must say it will check with the owner.
@@ -213,6 +216,8 @@ rechecking after each redirect.
 | Rate limits | Redis, per IP and per account. Authentication endpoints fail closed if Redis is down |
 | Integration credentials | AES-256-GCM envelope encryption with key versioning, bound to the tenant ID |
 | Webhooks | Signature verified before parsing; provider event ID stored uniquely for idempotency |
+| PDFs | Every value is escaped into the page, and the renderer may fetch only `data:` URIs, so a document can never make the server read a file or request an address. Logos are decoded and saved again as PNG, keeping only pixels |
+| Emails sent for a business | From the app's own address. The business's name is reduced to one plain line before it is shown as the sender, so it can't add a header or change the address |
 | Logs | Structured JSON with redaction. No message bodies, transcripts, tokens or full phone numbers |
 | Platform admin | Separate role and login, MFA required, reason recorded for each subscriber access |
 | Spending | Per-tenant and platform-wide daily caps, checked before each provider call. The most a call can cost is held first and replaced by the real cost, so simultaneous calls cannot pass a limit together. If the real cost is unknown, the held amount stays counted |

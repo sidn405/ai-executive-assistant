@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from typing import Annotated, Literal, Protocol
 from uuid import UUID
 
-from fastapi import Depends, Header, Request
+from fastapi import Depends, Header, Query, Request
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -75,3 +75,20 @@ def select_business(
 
 
 CurrentBusiness = Annotated[SelectedBusiness, Depends(select_business)]
+
+
+def select_linked_business(
+    request: Request,
+    user: CurrentUser,
+    database: AppDatabase,
+    business: Annotated[
+        UUID, Query(description="The business, for links that can't send a header")
+    ],
+) -> SelectedBusiness:
+    """For files opened by a plain link, such as a PDF in the browser's own viewer, which can't
+    send X-Tenant-Id. Reading only: the same membership check applies when it is opened."""
+    request_id = getattr(request.state, "request_id", None)
+    return SelectedBusiness(database, business, user.user_id, request_id)
+
+
+LinkedBusiness = Annotated[SelectedBusiness, Depends(select_linked_business)]

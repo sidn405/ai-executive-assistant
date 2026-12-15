@@ -157,9 +157,7 @@ class Counting:
     def __init__(self, sent: list[str]) -> None:
         self.sent = sent
 
-    async def send(
-        self, *, to: str, subject: str, text: str, idempotency_key: str | None = None
-    ) -> None:
+    async def send(self, *, to: str, subject: str, text: str, **extra: Any) -> None:
         self.sent.append(to)
 
 

@@ -19,6 +19,7 @@ from app.errors import AppError
 from app.models import (
     Appointment,
     ApprovalRequest,
+    BillingDocument,
     Call,
     Customer,
     CustomerContact,
@@ -281,6 +282,7 @@ async def merge(access: Access, keep_id: UUID, other_id: UUID) -> dict[str, int]
         ("leads", Lead),
         ("tasks", Task),
         ("appointments", Appointment),
+        ("documents", BillingDocument),  # quotes and invoices, issued ones too
     ):
         result = await access.session.execute(
             update(table)

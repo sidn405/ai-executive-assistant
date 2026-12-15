@@ -84,7 +84,7 @@ Migrations run as `vea_owner`, which is also bound by RLS. A migration that chan
 Migration `0001` creates `users`, `tenants`, `memberships`, the business tables, the assistant tables and `audit_log`.
 `0002` adds `user_sessions`, `email_tokens` and `outbox_events`. `0004` gives every business exactly one assistant.
 `0003` adds `industry_templates` with its two
-rows. `0005` adds conversations, messages, usage and the daily spending totals. `0006` (Phase 2) adds `phone_numbers`, `webhook_events` and `tenant_for_number`. `0007` adds `customers`, `customer_contacts`, `calls`, the two call settings and `erase_expired_call_transcripts`. `0008` adds `call_summaries`, `approval_requests` and `calls.owner_notified_at`. `0009` adds `answering_rules` and the call's transfer and spam fields. `0010` adds `calls.fallback`. `0011` (Phase 3) adds `customer_notes` and the customer's `address` and `merged_into_id`. `0012` adds `leads`. `0013` adds `tasks`. `0014` adds `appointments`, the `btree_gist` extension for its exclusion constraint, the profile's `buffer_minutes` and `booking_days_ahead`, and a `(tenant_id, id)` unique key on `services`.
+rows. `0005` adds conversations, messages, usage and the daily spending totals. `0006` (Phase 2) adds `phone_numbers`, `webhook_events` and `tenant_for_number`. `0007` adds `customers`, `customer_contacts`, `calls`, the two call settings and `erase_expired_call_transcripts`. `0008` adds `call_summaries`, `approval_requests` and `calls.owner_notified_at`. `0009` adds `answering_rules` and the call's transfer and spam fields. `0010` adds `calls.fallback`. `0011` (Phase 3) adds `customer_notes` and the customer's `address` and `merged_into_id`. `0012` adds `leads`. `0013` adds `tasks`. `0014` adds `appointments`, the `btree_gist` extension for its exclusion constraint, the profile's `buffer_minutes` and `booking_days_ahead`, and a `(tenant_id, id)` unique key on `services`. `0015` adds `document_settings`, `billing_documents`, `document_lines` and `document_sends`.
 
 ### Global
 
@@ -117,6 +117,10 @@ rows. `0005` adds conversations, messages, usage and the daily spending totals. 
 | `outbox_events` | `kind`, `payload`, `dedupe_key`, `status`, `attempts`, `available_at`, `locked_until`, `last_error`; unique (`tenant_id`, `kind`, `dedupe_key`). `tenant_id` is null for account email only; a separate insert-only policy lets `vea_app` add those rows, and only the claim function reads them |
 | `customers` | `display_name` (unknown until given), `source` (phone, manual), `address`, `merged_into_id`. A merged customer keeps its row, empty, pointing at the one it became; it can't point at itself |
 | `customer_notes` | `customer_id`, `body` (1 to 2,000 characters), `written_by`. The owner's own: only `services/customers.py` reads them, never the assistant (a test checks this) |
+| `document_settings` | One per business: `accent_color`, `logo` (a PNG the server made, at most 1 MB) and `logo_type`, `tax_label`, `tax_rate_bp`, `quote_valid_days`, `payment_terms_days`, `footer`, `next_quote_number`, `next_invoice_number`. Issuing locks this row, so numbers have no gaps. No DELETE grant |
+| `billing_documents` | Quotes and invoices: `kind`, `status` (draft, issued, then accepted or declined for quotes, paid or void for invoices), `number` (set exactly when issued; unique per tenant and kind), `source` (manual, assistant), `customer_id`, `quote_id` (an invoice's quote), `call_id`, `currency`, `tax_label`, `tax_rate_bp`, `notes`, `subtotal_cents`, `tax_cents`, `total_cents` (a check keeps total = subtotal + tax), `issued_on`, `valid_until`, `due_on`, `paid_on`, `closed_at`, `created_by`, `issued_by`. At most one quote per call. DELETE is granted for drafts, which the service checks |
+| `document_lines` | `document_id` (deleted with its draft), `position`, `description`, `quantity` (2 decimals), `unit_price_cents`, `line_total_cents`, `service_id`, `price_exception` (not taken unchanged from a stored price) |
+| `document_sends` | One email of a document: `to_email`, `message`, `status` (queued, sent), `requested_by`, `sent_at`. No DELETE grant |
 | `appointments` | `title`, `notes`, `customer_id`, `service_id`, `call_id`, `starts_at`, `ends_at`, `held_until` (end plus the buffer at booking), `status` (pending, confirmed, declined, cancelled), `source` (assistant, manual), `created_by`, `decided_by`, `decided_at`. An exclusion constraint refuses two pending or confirmed appointments of one tenant whose `[starts_at, held_until)` overlap. No DELETE grant |
 | `tasks` | `title`, `notes`, `customer_id`, `call_id` (unique per tenant: one task per call), `source` (call, manual), `due_at`, `remind_at`, `reminded_at` (set when the reminder for the current `remind_at` was sent; cleared when it changes), `done_at`, `created_by` |
 | `leads` | `customer_id`, `call_id` (unique per tenant: one lead per call), `title`, `stage` (new, contacted, quoted, won, lost), `source` (call, manual), `estimated_value_cents` (0 to $1,000,000, entered only by the owner), `closed_at` (set exactly when won or lost). The app may not delete leads: they are closed as lost |
@@ -133,7 +137,7 @@ rows. `0005` adds conversations, messages, usage and the daily spending totals. 
 | Phase | Tables |
 |---|---|
 | 2 | `consent_records`, `service_requests`, `notifications` |
-| 3 | `integrations`, `appointments`, `tasks`, `email_threads`, `emails`, `knowledge_sources`, `knowledge_chunks`, `documents`, `document_templates`, `invoices`, `invoice_lines`, `files` |
+| 3 | `integrations`, `email_threads`, `emails`, `knowledge_sources`, `knowledge_chunks`, `files` |
 | 4 | `automations`, `automation_runs`, `outbound_call_requests`, `opt_outs`, `plans`, `plan_features`, `subscriptions`, `usage_counters`, `promo_codes`, `feature_flags`, `support_requests`, `platform_admins`, `platform_access_log` |
 
 Key future constraints:
@@ -141,7 +145,7 @@ Key future constraints:
 - **No double booking:** an exclusion constraint on `appointments` over tenant, resource and time range, including buffers. The database decides, even when two calls race.
 - **No duplicate customers:** unique normalised phone and email per tenant in `customer_contacts`; merging keeps an audit record.
 - **Webhooks run once:** unique (`provider`, `provider_event_id`).
-- **Revenue and lead value stay apart:** paid amounts come only from invoices. `estimated_value_minor` on leads is never added to them.
+- **Revenue and lead value stay apart:** paid amounts come only from invoices, and until payments are taken (Phase 4) only as "marked paid by you". `estimated_value_cents` on leads is never added to them.
 
 ## 5. Retention and deletion
 

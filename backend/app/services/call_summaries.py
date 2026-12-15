@@ -32,6 +32,7 @@ from app.models import (
     Appointment,
     ApprovalRequest,
     Assistant,
+    BillingDocument,
     BusinessProfile,
     Call,
     CallSummary,
@@ -42,6 +43,7 @@ from app.models import (
 )
 from app.services import leads, spending, tasks
 from app.services.calls import CallerLine
+from app.services.document_pdf import money
 from app.services.outbox import CALL_EMAIL, enqueue_for_call
 from app.services.relay import NOTE
 
@@ -208,6 +210,12 @@ async def _save(line: CallerLine, call_id: UUID, summary: Summary, source: str) 
             return
         # A time the assistant held is already waiting for the owner, as an appointment.
         held = await session.scalar(select(func.count()).where(Appointment.call_id == call_id))
+        # So is a quote it drafted.
+        quoted = await session.scalar(
+            select(func.count()).where(
+                BillingDocument.call_id == call_id, BillingDocument.kind == "quote"
+            )
+        )
         session.add_all(
             ApprovalRequest(
                 tenant_id=access.tenant_id,
@@ -218,6 +226,7 @@ async def _save(line: CallerLine, call_id: UUID, summary: Summary, source: str) 
             )
             for decision in summary.owner_decisions
             if not (held and decision.kind == "booking")
+            and not (quoted and decision.kind == "quote")
         )
         requests = [(d.kind, d.details) for d in summary.owner_decisions]
         await leads.from_call(session, access.tenant_id, call, requests)
@@ -255,6 +264,13 @@ async def email_owner(
                 .order_by(Appointment.starts_at)
             )
         ).all()
+        drafted = (
+            await session.execute(
+                select(
+                    BillingDocument.id, BillingDocument.total_cents, BillingDocument.currency
+                ).where(BillingDocument.call_id == call_id, BillingDocument.kind == "quote")
+            )
+        ).first()
         approvals = (
             await session.scalars(
                 select(ApprovalRequest)
@@ -277,7 +293,10 @@ async def email_owner(
             (f"{start.astimezone(ZoneInfo(zone)):%A %B %-d, %-I:%M %p}", title, status)
             for start, title, status in held
         ]
-        subject, text = _email(business or "your business", call, summary, approvals, times, origin)
+        quote = (drafted[0], money(drafted[1], drafted[2])) if drafted else None
+        subject, text = _email(
+            business or "your business", call, summary, approvals, times, origin, quote
+        )
         for user_id, email in owners:
             await mailer.send(
                 to=email, subject=subject, text=text, idempotency_key=f"call-{call_id}-{user_id}"
@@ -293,6 +312,7 @@ def _email(
     approvals: Sequence[ApprovalRequest],
     held: Sequence[tuple[str, str, str]],
     origin: str,
+    quote: tuple[UUID, str] | None = None,
 ) -> tuple[str, str]:
     who = summary.caller_name or call.from_number or "a caller who withheld their number"
     who = " ".join(who.split())[:100]  # the caller's words: one line, never a header
@@ -338,6 +358,13 @@ def _email(
             for when, title, status in held
         ]
         lines.append(f"Approve or decline them in your calendar: {origin}/calendar")
+    if quote:
+        lines += [
+            "",
+            f"The assistant drafted a quote for the caller from your stored prices ({quote[1]}). "
+            "Nothing was sent. Check it, then issue and send it:",
+            f"{origin}/quotes/{quote[0]}",
+        ]
     if summary.source == "mock":
         lines += ["", "[MOCK] This summary was made by the practice model, not Claude."]
     lines += ["", f"Your dashboard: {origin}/"]
