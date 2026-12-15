@@ -1,7 +1,15 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import CheckConstraint, ForeignKeyConstraint, Index, UniqueConstraint, text
+from sqlalchemy import (
+    CheckConstraint,
+    ForeignKey,
+    ForeignKeyConstraint,
+    Index,
+    UniqueConstraint,
+    text,
+)
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, TenantOwned, Updated, one_of
@@ -71,6 +79,50 @@ class Call(Updated, TenantOwned, Base):
     duration_seconds: Mapped[int | None]
     transcript_expires_at: Mapped[datetime]
     transcript_erased_at: Mapped[datetime | None]
+    owner_notified_at: Mapped[datetime | None]  # set with the email, so a retry sends none
+
+
+class CallSummary(TenantOwned, Base):
+    """What a call was about, written once when it ends. Kept after the transcript is erased:
+    it is the message the caller left for the business."""
+
+    __tablename__ = "call_summaries"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "call_id"),
+        ForeignKeyConstraint(["tenant_id", "call_id"], ["calls.tenant_id", "calls.id"]),
+        # claude and mock summarise what was said; silent and unavailable are fixed text.
+        one_of("source", "claude", "mock", "silent", "unavailable"),
+    )
+
+    call_id: Mapped[UUID]
+    source: Mapped[str]
+    caller_name: Mapped[str | None]
+    reason: Mapped[str | None]
+    summary: Mapped[str]
+    message: Mapped[str | None]  # what the caller asked to pass on
+    answers: Mapped[list[dict[str, str]]] = mapped_column(JSONB, server_default="[]")
+    urgent: Mapped[bool] = mapped_column(server_default=text("false"))
+
+
+class ApprovalRequest(Updated, TenantOwned, Base):
+    """Something only the owner can decide, such as a booking a caller asked for."""
+
+    __tablename__ = "approval_requests"
+    __table_args__ = (
+        ForeignKeyConstraint(["tenant_id", "call_id"], ["calls.tenant_id", "calls.id"]),
+        ForeignKeyConstraint(["tenant_id", "customer_id"], ["customers.tenant_id", "customers.id"]),
+        one_of("kind", "booking", "quote", "callback", "price_exception", "other"),
+        one_of("status", "pending", "approved", "declined"),
+        Index("ix_approval_requests_tenant_id_status", "tenant_id", "status"),
+    )
+
+    call_id: Mapped[UUID | None]
+    customer_id: Mapped[UUID | None]
+    kind: Mapped[str]
+    details: Mapped[str]
+    status: Mapped[str] = mapped_column(server_default="pending")
+    decided_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
+    decided_at: Mapped[datetime | None]
 
 
 class WebhookEvent(Base):

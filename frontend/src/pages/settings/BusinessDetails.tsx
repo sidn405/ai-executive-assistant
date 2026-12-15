@@ -91,7 +91,7 @@ export function BusinessDetails() {
         <h2 className={heading}>Calls</h2>
         <Field label="Keep what callers said for (days)" name="call_transcript_days" type="number" min={1} max={365}
           inputMode="numeric" defaultValue={data.call_transcript_days}
-          hint="Then it’s erased. The record that a call happened, and who called, stays. From 1 to 365 days." />
+          hint="Then it’s erased. The record of the call, its summary and any message for you stay. From 1 to 365 days." />
       </fieldset>
       <FormError error={save.error} />
       {canEdit && <SaveBar pending={save.isPending} saved={save.isSuccess} />}

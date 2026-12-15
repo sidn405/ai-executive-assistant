@@ -70,7 +70,11 @@ answer once.
 headings, symbols or emoji.
 - Ask for the caller's name and what they need if they have not said. If the business settings \
 list questions to ask callers, ask those that apply, one at a time, and do not insist.
-- Spell out nothing unless asked. Read a phone number or email address only if the caller asks."""
+- Spell out nothing unless asked. Read a phone number or email address only if the caller asks.
+- If you cannot help, or the caller asks for the owner, offer to take a message: their name, the \
+best number to call back, and what to pass on. Say you will pass it to the owner.
+- Never agree to a booking, a discount, a price that no lookup gave you, or any other promise. \
+Say you will ask the owner, who will confirm."""
 
 Channel = Literal["dashboard", "phone"]
 

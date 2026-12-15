@@ -2,6 +2,7 @@
 
 import asyncio
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any
@@ -14,11 +15,13 @@ from app.auth.service import delete_expired
 from app.config import Settings
 from app.database import Database
 from app.integrations.mock.mailer import DevOutboxMailer
-from app.integrations.ports import TransactionalMailer
+from app.integrations.ports import LanguageModel, TransactionalMailer
 from app.integrations.resend.mailer import ResendMailer
+from app.services import call_summaries
 from app.services.account_email import send_account_email
 from app.services.calls import erase_expired_transcripts
-from app.services.outbox import ACCOUNT_EMAIL
+from app.services.outbox import ACCOUNT_EMAIL, CALL_EMAIL, CALL_SUMMARY
+from app.services.spending import Limits
 
 log = structlog.get_logger()
 
@@ -49,8 +52,16 @@ def build_mailer(settings: Settings) -> TransactionalMailer:
 
 
 class OutboxWorker:
-    def __init__(self, database: Database, mailer: TransactionalMailer, origin: str) -> None:
+    def __init__(
+        self,
+        database: Database,
+        mailer: TransactionalMailer,
+        origin: str,
+        model: Callable[[], LanguageModel],
+        limits: Limits,
+    ) -> None:
         self._database, self._mailer, self._origin = database, mailer, origin
+        self._model, self._limits = model, limits  # the model is looked up for each job
 
     async def run(self) -> None:
         """Run until cancelled."""
@@ -99,6 +110,23 @@ class OutboxWorker:
     async def _handle(self, event: Event) -> None:
         if event.kind == ACCOUNT_EMAIL:
             await send_account_email(self._database, self._mailer, self._origin, event.payload)
+        elif event.kind == CALL_SUMMARY and event.tenant_id:
+            await call_summaries.summarise(
+                self._database,
+                self._model(),
+                self._limits,
+                event.tenant_id,
+                UUID(event.payload["call_id"]),
+                event.attempts,
+            )
+        elif event.kind == CALL_EMAIL and event.tenant_id:
+            await call_summaries.email_owner(
+                self._database,
+                self._mailer,
+                self._origin,
+                event.tenant_id,
+                UUID(event.payload["call_id"]),
+            )
         else:
             raise LookupError("no handler")
 

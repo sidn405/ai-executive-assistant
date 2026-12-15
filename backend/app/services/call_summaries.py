@@ -1,0 +1,285 @@
+"""After a call: its summary, any approval requests, and one email to the owner.
+
+Both jobs run in the background worker, at least once each, so both must be safe to repeat. A
+summary is written once (unique per call), and the email is sent once (marked on the call, with
+an idempotency key for the provider in case the mark is lost).
+"""
+
+import json
+from collections.abc import Sequence
+from uuid import UUID
+
+import structlog
+from pydantic import ValidationError
+from sqlalchemy import func, select, update
+from sqlalchemy.dialects.postgresql import insert
+
+from app.agents.summaries import DESCRIPTION, SUMMARY_RULES, TOOL, Summary
+from app.auth.tenancy import Access
+from app.database import Database
+from app.errors import AppError
+from app.integrations.ports import (
+    Block,
+    LanguageModel,
+    ModelError,
+    ModelReply,
+    ModelRequest,
+    ToolDefinition,
+    TransactionalMailer,
+)
+from app.models import (
+    ApprovalRequest,
+    Assistant,
+    BusinessProfile,
+    Call,
+    CallSummary,
+    Customer,
+    Membership,
+    Message,
+    User,
+)
+from app.services import spending
+from app.services.calls import CallerLine
+from app.services.outbox import CALL_EMAIL, enqueue_for_call
+from app.services.relay import NOTE
+
+log = structlog.get_logger()
+
+# After this many failed attempts, the owner gets the call without a summary rather than late.
+GIVE_UP_AFTER = 3
+TOOLS = [ToolDefinition(TOOL, DESCRIPTION, Summary.model_json_schema())]
+
+
+async def summarise(
+    database: Database,
+    model: LanguageModel,
+    limits: spending.Limits,
+    tenant_id: UUID,
+    call_id: UUID,
+    attempt: int,
+) -> None:
+    line = CallerLine(database, tenant_id)
+    async with line.open("member") as access:
+        call = await access.session.get(Call, call_id)
+        if call is None or await access.session.scalar(
+            select(CallSummary.id).where(CallSummary.call_id == call_id)
+        ):
+            return  # already done
+        transcript = await _transcript(access, call)
+        questions = await access.session.scalar(select(Assistant.intake_questions)) or []
+
+    if not transcript:
+        summary, source = _fixed("The caller hung up before saying anything."), "silent"
+    else:
+        try:
+            summary = await _ask(line, model, limits, call_id, transcript, questions)
+            source = "claude" if model.provider == "anthropic" else "mock"
+        except (ModelError, AppError, ValidationError) as error:
+            final = attempt >= GIVE_UP_AFTER or isinstance(error, AppError)
+            log.warning("call_summary_failed", error_type=type(error).__name__, final=final)
+            if not final:
+                raise
+            summary = _fixed("This call could not be summarised. The transcript has the details.")
+            source = "unavailable"
+    await _save(line, call_id, summary, source)
+
+
+async def _transcript(access: Access, call: Call) -> str:
+    if call.conversation_id is None or call.transcript_erased_at is not None:
+        return ""
+    rows = await access.session.execute(
+        select(Message.role, Message.content)
+        .where(Message.conversation_id == call.conversation_id)
+        .order_by(Message.sequence)
+    )
+    return render([(role, content) for role, content in rows.all()])
+
+
+def render(messages: Sequence[tuple[str, list[Block]]]) -> str:
+    """Who said what. Lookups and thinking are left out; the summary needs only the words."""
+    lines = []
+    for role, content in messages:
+        for block in content:
+            text = block.get("text", "").strip() if block.get("type") == "text" else ""
+            if not text:
+                continue
+            if role == "assistant":
+                lines.append(f"Assistant: {text}")
+            elif text.startswith(NOTE):
+                lines.append(f"Phone system: {text.removeprefix(NOTE)}")
+            else:
+                lines.append(f"Caller: {text}")
+    if not any(line.startswith("Caller: ") for line in lines):
+        return ""
+    return "\n".join(lines)
+
+
+async def _ask(
+    line: CallerLine,
+    model: LanguageModel,
+    limits: spending.Limits,
+    call_id: UUID,
+    transcript: str,
+    questions: Sequence[str],
+) -> Summary:
+    request = ModelRequest(
+        SUMMARY_RULES,
+        "<business_settings>\n"
+        + json.dumps({"questions_to_ask_callers": list(questions)}, ensure_ascii=False)
+        + "\n</business_settings>",
+        TOOLS,
+        [
+            {
+                "role": "user",
+                "content": [{"type": "text", "text": f"<transcript>\n{transcript}\n</transcript>"}],
+            }
+        ],
+    )
+    async with line.open("member") as access:
+        hold = await spending.reserve(access, model.most_it_can_cost(request), limits)
+    reply: ModelReply | None = None
+    try:
+        async for event in model.stream(request):
+            if isinstance(event, ModelReply):
+                reply = event
+    finally:
+        if reply is not None:
+            async with line.open("member") as access:
+                await spending.settle(
+                    access, hold, reply.charges, provider=model.provider, source=call_id
+                )
+    if reply is None:
+        raise ModelError("unavailable", may_have_cost=True)
+    uses = [b for b in reply.content if b["type"] == "tool_use" and b["name"] == TOOL]
+    if reply.stop == "refusal" or len(uses) != 1:
+        raise ModelError("unavailable", may_have_cost=True)
+    return Summary.model_validate(uses[0]["input"])
+
+
+def _fixed(text: str) -> Summary:
+    return Summary(
+        caller_name=None,
+        reason=None,
+        summary=text,
+        message=None,
+        answers=[],
+        owner_decisions=[],
+        urgent=False,
+    )
+
+
+async def _save(line: CallerLine, call_id: UUID, summary: Summary, source: str) -> None:
+    async with line.open("member") as access:
+        session = access.session
+        saved = await session.scalar(
+            insert(CallSummary)
+            .values(
+                tenant_id=access.tenant_id,
+                call_id=call_id,
+                source=source,
+                caller_name=summary.caller_name or None,
+                reason=summary.reason,
+                summary=summary.summary,
+                message=summary.message,
+                answers=[answer.model_dump() for answer in summary.answers],
+                urgent=summary.urgent,
+            )
+            .on_conflict_do_nothing(index_elements=["tenant_id", "call_id"])
+            .returning(CallSummary.id)
+        )
+        if saved is None:
+            return  # another attempt got there first
+        call = await session.get(Call, call_id)
+        assert call is not None  # noqa: S101 - the summary's foreign key needs it
+        session.add_all(
+            ApprovalRequest(
+                tenant_id=access.tenant_id,
+                call_id=call_id,
+                customer_id=call.customer_id,
+                kind=decision.kind,
+                details=decision.details,
+            )
+            for decision in summary.owner_decisions
+        )
+        if summary.caller_name and call.customer_id:
+            # Only a name the customer did not have: one caller's words never replace another's.
+            await session.execute(
+                update(Customer)
+                .where(Customer.id == call.customer_id, Customer.display_name.is_(None))
+                .values(display_name=summary.caller_name)
+            )
+        await enqueue_for_call(session, access.tenant_id, CALL_EMAIL, call_id)
+    log.info("call_summarised", source=source, approvals=len(summary.owner_decisions))
+
+
+async def email_owner(
+    database: Database, mailer: TransactionalMailer, origin: str, tenant_id: UUID, call_id: UUID
+) -> None:
+    async with CallerLine(database, tenant_id).open("member") as access:
+        session = access.session
+        # Locked while sending, so two workers cannot both send it.
+        call = await session.scalar(select(Call).where(Call.id == call_id).with_for_update())
+        if call is None or call.owner_notified_at is not None:
+            return
+        summary = await session.scalar(select(CallSummary).where(CallSummary.call_id == call_id))
+        if summary is None:
+            raise LookupError("no summary")  # retried; the summary job creates it first
+        business = await session.scalar(select(BusinessProfile.display_name))
+        approvals = (
+            await session.scalars(
+                select(ApprovalRequest)
+                .where(ApprovalRequest.call_id == call_id)
+                .order_by(ApprovalRequest.created_at)
+            )
+        ).all()
+        owners = (
+            await session.execute(
+                select(User.id, User.email)
+                .join(Membership, Membership.user_id == User.id)
+                .where(
+                    Membership.role == "owner",
+                    Membership.status == "active",
+                    User.status == "active",
+                )
+            )
+        ).all()
+        subject, text = _email(business or "your business", call, summary, approvals, origin)
+        for user_id, email in owners:
+            await mailer.send(
+                to=email, subject=subject, text=text, idempotency_key=f"call-{call_id}-{user_id}"
+            )
+        call.owner_notified_at = func.now()
+    log.info("call_email_sent", recipients=len(owners))
+
+
+def _email(
+    business: str,
+    call: Call,
+    summary: CallSummary,
+    approvals: Sequence[ApprovalRequest],
+    origin: str,
+) -> tuple[str, str]:
+    who = summary.caller_name or call.from_number or "a caller who withheld their number"
+    who = " ".join(who.split())[:100]  # the caller's words: one line, never a header
+    subject = f"{'URGENT: ' if summary.urgent else ''}Call from {who}"
+    lines = [f"{business} had a call from {who}."]
+    if call.from_number:
+        lines.append(f"Number: {call.from_number}")
+    if call.duration_seconds is not None:
+        lines.append(f"Length: {call.duration_seconds // 60} min {call.duration_seconds % 60} s")
+    if call.status == "failed":
+        lines.append("The call ended early because of a technical problem.")
+    lines += ["", summary.summary]
+    if summary.message:
+        lines += ["", "Message for you:", summary.message]
+    if summary.answers:
+        lines += ["", "Answers to your questions:"]
+        lines += [f"- {a['question']} {a['answer']}" for a in summary.answers]
+    if approvals:
+        lines += ["", "Waiting for your decision (the assistant promised nothing):"]
+        lines += [f"- {a.kind.replace('_', ' ').capitalize()}: {a.details}" for a in approvals]
+        lines.append("Contact the caller to confirm. Approving in the dashboard comes later.")
+    if summary.source == "mock":
+        lines += ["", "[MOCK] This summary was made by the practice model, not Claude."]
+    lines += ["", f"Your dashboard: {origin}/"]
+    return subject, "\n".join(lines)

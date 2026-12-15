@@ -4,6 +4,7 @@ import asyncio
 
 from app.config import get_settings
 from app.dependencies import Resources
+from app.services.spending import Limits
 from app.utils.logging import configure_logging
 from app.workers.outbox import OutboxWorker, build_mailer
 
@@ -15,7 +16,13 @@ async def main() -> None:
     if resources.database is None:
         raise SystemExit("DATABASE_URL is required")
     try:
-        await OutboxWorker(resources.database, build_mailer(settings), settings.origin).run()
+        await OutboxWorker(
+            resources.database,
+            build_mailer(settings),
+            settings.origin,
+            lambda: resources.model,
+            Limits.from_settings(settings),
+        ).run()
     finally:
         await resources.close()
 
