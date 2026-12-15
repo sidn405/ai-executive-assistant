@@ -38,6 +38,11 @@ Roles: `owner` > `admin` > `member`. Platform administrators are separate and ha
 | `GET`, `POST /services`; `PATCH`, `DELETE /services/{id}` | Member / admin | Offerings and approved prices. Names are unique within a business |
 | `GET`, `POST /faqs`; `PATCH`, `DELETE /faqs/{id}` | Member / admin | Approved answers. One without an answer cannot be active |
 | `GET`, `PATCH /assistant` | Member / admin | Name, personality, language, greeting, voice preferences. `opening` is the greeting as customers get it |
+| `GET /calls` | Admin | Newest first, 50 at a time; `before` (the last call's `started_at`) for the next page, `customer_id` to filter. Each call has its status, transfer, spam and fallback fields and its summary, or none until written |
+| `GET /calls/{id}` | Admin | Also `transcript`, as caller, assistant and phone-system lines, or none once erased, and the call's approval requests |
+| `GET /customers`, `GET /customers/{id}` | Admin | Callers, with their phone numbers, number of calls and last call. Most recent first, up to 500 |
+| `GET /approvals` | Admin | `status` = pending, approved or declined. Newest first, up to 200 |
+| `POST /approvals/{id}/decision` | Admin | `{"decision": "approved" \| "declined"}`. Records the decision once (`409 already_decided` after), audited. It books, sends and promises nothing |
 | `GET /phone-numbers` | Admin | The business's active numbers. Numbers are connected by the site's operator with `python -m app.operator connect-number`, which points the number at this site at Twilio, and is audited as `platform_admin` with a reason and the number's last four digits |
 | `GET`, `PATCH /answering-rules` | Owner | Transfers to the owner's phone, after-hours behaviour, spam screening and blocked numbers. `version` is 0 until the first save. Phone numbers are normalised to E.164; `transfer_when` other than `never` needs `transfer_number` (`422 transfer_number_needed`). Owner only, to read as well: the number is the owner's own phone |
 | `GET`, `PUT /assistant/permissions` | Owner | Allow, ask or deny per tool. `modes` lists the choices its risk class leaves open. `PUT` replaces all; a tool left out returns to its default |
@@ -72,6 +77,6 @@ Provider webhooks sit outside the browser routes: no cookie, no `Origin` check. 
 
 | Phase | Resources |
 |---|---|
-| 2 | `/webhooks/twilio/status`, `/calls`, `/customers`, `/notifications`, `/approvals` |
+| 2 | `/webhooks/twilio/status`, `/notifications` |
 | 3 | `/leads`, `/appointments`, `/tasks`, `/emails`, `/integrations/{provider}/connect` and `/callback`, `/knowledge/documents`, `/documents`, `/invoices` |
 | 4 | `/automations`, `/outbound-calls`, `/billing/checkout`, `/billing/portal`, `/webhooks/stripe`, `/usage`, `/platform-admin/*` |

@@ -4,7 +4,7 @@
 leads and tasks are kept in one place. Quotes and invoices go out with the business's branding. The owner gets a morning briefing and can
 give the assistant instructions by phone. Uploaded documents are answered from as well as the knowledge base.
 
-**Status:** proposed, awaiting your approval. Nothing that needs a new vendor, a paid service or your accounts starts without it.
+**Status:** approved 15 December 2026. Decisions P4 to P7 are made at their steps, with prices. Nothing that needs a new vendor, a paid service or your accounts starts without your yes.
 
 **Not in Phase 3:** payments and Stripe (Phase 4), automations and outbound calls (Phase 4), texting (needs 10DLC registration).
 

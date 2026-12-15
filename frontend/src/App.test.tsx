@@ -117,9 +117,80 @@ test("says so when the API does not answer", async () => {
 
 test("unbuilt sections say so and show no figures", async () => {
   serve({});
+  open("/calendar");
+  expect(await screen.findByRole("heading", { level: 1, name: "Calendar" })).toBeTruthy();
+  expect(screen.getByText("Not built yet. Planned for phase 3.")).toBeTruthy();
+});
+
+// Calls, customers and decisions
+
+const aCall = {
+  id: "k1", started_at: "2027-01-04T15:00:00Z", from_number: "+13125550177", customer_id: "p1", customer_name: "Dana Reyes",
+  status: "completed", duration_seconds: 95, transfer_status: "unanswered", screened_as_spam: false, fallback: null,
+  summary: { source: "claude", caller_name: "Dana Reyes", reason: "A deep clean next Friday.", summary: "Dana asked the deep clean price.", message: "Please call me back.", urgent: true },
+};
+const anApproval = {
+  id: "a1", created_at: "2027-01-04T15:02:00Z", kind: "booking", details: "Deep clean, next Friday morning.", status: "pending",
+  decided_at: null, call_id: "k1", customer_id: "p1", customer_name: "Dana Reyes", from_number: "+13125550177",
+};
+
+test("the call history lists calls with what happened", async () => {
+  serve({ "GET /calls": () => Response.json([aCall]) });
   open("/calls");
-  expect(await screen.findByRole("heading", { level: 1, name: "Call History" })).toBeTruthy();
-  expect(screen.getByText("Not built yet. Planned for phase 2.")).toBeTruthy();
+  expect(await screen.findByText("Dana Reyes")).toBeTruthy();
+  expect(screen.getByText("A deep clean next Friday.")).toBeTruthy();
+  expect(screen.getByText("Urgent")).toBeTruthy();
+  expect(screen.getByText("Transfer not answered")).toBeTruthy();
+  expect(screen.getByText(/1 min 35 s/)).toBeTruthy();
+});
+
+test("a call shows its summary, transcript and decisions, and a decision is recorded", async () => {
+  let decided = false;
+  const fetch = serve({
+    "GET /calls/k1": () => Response.json({
+      ...aCall, transcript_expires_at: "2027-04-04T15:00:00Z",
+      transcript: [{ speaker: "caller", text: "How much is a deep clean?" }, { speaker: "assistant", text: "It is $220." }],
+      approvals: [decided ? { ...anApproval, status: "approved", decided_at: "2027-01-04T16:00:00Z" } : anApproval],
+    }),
+    "POST /approvals/a1/decision": () => { decided = true; return Response.json({ ...anApproval, status: "approved" }); },
+    "GET /approvals": () => Response.json([]),
+  });
+  open("/calls/k1");
+  expect(await screen.findByText("Dana asked the deep clean price.")).toBeTruthy();
+  expect(screen.getByText("Please call me back.")).toBeTruthy();
+  expect(screen.getByText("It is $220.")).toBeTruthy();
+  expect(screen.getByText(/doesn’t book anything or contact the caller/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+  expect(await screen.findByText("Approved")).toBeTruthy();
+  expect(sent(fetch, "POST", "/approvals/a1/decision")?.body).toEqual({ decision: "approved" });
+});
+
+test("customers are listed with their calls", async () => {
+  serve({ "GET /customers": () => Response.json([{ id: "p1", display_name: "Dana Reyes", source: "phone", phones: ["+13125550177"], calls: 2, first_seen_at: "2027-01-01T00:00:00Z", last_call_at: "2027-01-04T15:00:00Z" }]) });
+  open("/customers");
+  expect(await screen.findByText("Dana Reyes")).toBeTruthy();
+  expect(screen.getByText(/2 calls/)).toBeTruthy();
+});
+
+test("messages show what is waiting and what callers left", async () => {
+  serve({ "GET /approvals?status=pending": () => Response.json([anApproval]), "GET /calls": () => Response.json([aCall, { ...aCall, id: "k2", summary: { ...aCall.summary, message: null, caller_name: "Lee", reason: "No message here" }, customer_name: "Lee" }]) });
+  open("/messages");
+  expect(await screen.findByText("Deep clean, next Friday morning.")).toBeTruthy();
+  expect(await screen.findByText("A deep clean next Friday.")).toBeTruthy();
+  expect(screen.queryByText("No message here")).toBeNull();
+});
+
+test("members don't see callers", async () => {
+  serve({ "GET /auth/me": () => Response.json({ ...account, businesses: [{ ...account.businesses[0], role: "member" }] }) });
+  open("/calls");
+  expect(await screen.findByText(/Only an owner or admin can see callers/)).toBeTruthy();
+});
+
+test("the dashboard shows today's calls", async () => {
+  serve({ "GET /dashboard/summary": () => Response.json({ ...summary, calls: { today: 3, completed: 2, failed: 1, spam: 0, minutes: 7, new_customers: 1, awaiting_decision: 2 } }) });
+  open("/");
+  expect(await screen.findByText("2 finished, 1 with a technical problem")).toBeTruthy();
+  expect(screen.getByText("Phone minutes")).toBeTruthy();
 });
 
 test("signed-out visitors are asked to sign in, then reach the page they wanted", async () => {

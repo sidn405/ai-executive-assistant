@@ -426,6 +426,116 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/calls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Calls
+         * @description Newest first, 50 at a time. For the next page, pass the last call's `started_at` as
+         *     `before`.
+         */
+        get: operations["list_calls_api_v1_calls_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/calls/{call_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Call */
+        get: operations["get_call_api_v1_calls__call_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/customers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Customers */
+        get: operations["list_customers_api_v1_customers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/customers/{customer_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Customer */
+        get: operations["get_customer_api_v1_customers__customer_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Approvals */
+        get: operations["list_approvals_api_v1_approvals_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/approvals/{approval_id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decide
+         * @description Records the decision. It books, sends and promises nothing: the owner contacts the
+         *     caller. Each request is decided once.
+         */
+        post: operations["decide_api_v1_approvals__approval_id__decision_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/conversations": {
         parameters: {
             query?: never;
@@ -574,6 +684,41 @@ export interface components {
              */
             version: number;
         };
+        /** Approval */
+        Approval: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "booking" | "quote" | "callback" | "price_exception" | "other";
+            /** Details */
+            details: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "approved" | "declined";
+            /** Decided At */
+            decided_at: string | null;
+            /** Call Id */
+            call_id: string | null;
+            /** Customer Id */
+            customer_id: string | null;
+            /** Customer Name */
+            customer_name: string | null;
+            /** From Number */
+            from_number: string | null;
+        };
         /** Assistant */
         Assistant: {
             /** Name */
@@ -657,6 +802,121 @@ export interface components {
             /** Is Demo */
             is_demo: boolean;
         };
+        /** CallDetail */
+        CallDetail: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /**
+             * From Number
+             * @description None when the caller withheld it
+             */
+            from_number: string | null;
+            /** Customer Id */
+            customer_id: string | null;
+            /** Customer Name */
+            customer_name: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ringing" | "in_progress" | "completed" | "failed";
+            /** Duration Seconds */
+            duration_seconds: number | null;
+            /** Transfer Status */
+            transfer_status: ("requested" | "answered" | "unanswered") | null;
+            /** Screened As Spam */
+            screened_as_spam: boolean;
+            /** Fallback */
+            fallback: ("message_mode" | "speech") | null;
+            /** @description None until written, about a minute after */
+            summary: components["schemas"]["Summary"] | null;
+            /**
+             * Transcript
+             * @description None once erased, after the period set under Business details
+             */
+            transcript: components["schemas"]["TranscriptLine"][] | null;
+            /**
+             * Transcript Expires At
+             * Format: date-time
+             */
+            transcript_expires_at: string;
+            /** Approvals */
+            approvals: components["schemas"]["Approval"][];
+        };
+        /** CallItem */
+        CallItem: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /**
+             * From Number
+             * @description None when the caller withheld it
+             */
+            from_number: string | null;
+            /** Customer Id */
+            customer_id: string | null;
+            /** Customer Name */
+            customer_name: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ringing" | "in_progress" | "completed" | "failed";
+            /** Duration Seconds */
+            duration_seconds: number | null;
+            /** Transfer Status */
+            transfer_status: ("requested" | "answered" | "unanswered") | null;
+            /** Screened As Spam */
+            screened_as_spam: boolean;
+            /** Fallback */
+            fallback: ("message_mode" | "speech") | null;
+            /** @description None until written, about a minute after */
+            summary: components["schemas"]["Summary"] | null;
+        };
+        /** Calls */
+        Calls: {
+            /**
+             * Today
+             * @description Calls since midnight, in the business's time zone
+             */
+            today: number;
+            /** Completed */
+            completed: number;
+            /**
+             * Failed
+             * @description Ended by a technical problem
+             */
+            failed: number;
+            /**
+             * Spam
+             * @description Ended as sales calls or recorded messages
+             */
+            spam: number;
+            /** Minutes */
+            minutes: number;
+            /** New Customers */
+            new_customers: number;
+            /**
+             * Awaiting Decision
+             * @description Pending approval requests, from any day
+             */
+            awaiting_decision: number;
+        };
         /** Closure */
         Closure: {
             /**
@@ -695,6 +955,32 @@ export interface components {
              */
             id: string;
         };
+        /** CustomerItem */
+        CustomerItem: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Display Name */
+            display_name: string | null;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "phone" | "manual";
+            /** Phones */
+            phones: string[];
+            /** Calls */
+            calls: number;
+            /**
+             * First Seen At
+             * Format: date-time
+             */
+            first_seen_at: string;
+            /** Last Call At */
+            last_call_at: string | null;
+        };
         /** DashboardSummary */
         DashboardSummary: {
             /**
@@ -712,33 +998,11 @@ export interface components {
             recent_conversations: components["schemas"]["Conversation"][];
             /** @description Null for members */
             spending: components["schemas"]["Spending"] | null;
+            /** @description Null for members */
+            calls: components["schemas"]["Calls"] | null;
             /**
              * Not Available
              * @default [
-             *       {
-             *         "metric": "calls_today",
-             *         "phase": 2
-             *       },
-             *       {
-             *         "metric": "calls_answered",
-             *         "phase": 2
-             *       },
-             *       {
-             *         "metric": "calls_missed",
-             *         "phase": 2
-             *       },
-             *       {
-             *         "metric": "new_prospects",
-             *         "phase": 2
-             *       },
-             *       {
-             *         "metric": "awaiting_approval",
-             *         "phase": 2
-             *       },
-             *       {
-             *         "metric": "phone_minutes",
-             *         "phase": 2
-             *       },
              *       {
              *         "metric": "appointments",
              *         "phase": 3
@@ -770,6 +1034,14 @@ export interface components {
              *     ]
              */
             not_available: components["schemas"]["NotAvailable"][];
+        };
+        /** Decision */
+        Decision: {
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "approved" | "declined";
         };
         /** DevMessage */
         DevMessage: {
@@ -1197,6 +1469,25 @@ export interface components {
             /** Description */
             description: string;
         };
+        /** Summary */
+        Summary: {
+            /**
+             * Source
+             * @description mock: written by the practice model, not Claude
+             * @enum {string}
+             */
+            source: "claude" | "mock" | "silent" | "unavailable";
+            /** Caller Name */
+            caller_name: string | null;
+            /** Reason */
+            reason: string | null;
+            /** Summary */
+            summary: string;
+            /** Message */
+            message: string | null;
+            /** Urgent */
+            urgent: boolean;
+        };
         /** Template */
         Template: {
             /** Key */
@@ -1216,6 +1507,16 @@ export interface components {
             token: string;
             /** Password */
             password: string;
+        };
+        /** TranscriptLine */
+        TranscriptLine: {
+            /**
+             * Speaker
+             * @enum {string}
+             */
+            speaker: "caller" | "assistant" | "phone_system";
+            /** Text */
+            text: string;
         };
         /** ValidationError */
         ValidationError: {
@@ -2184,6 +2485,207 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PhoneNumber"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_calls_api_v1_calls_get: {
+        parameters: {
+            query?: {
+                before?: string | null;
+                customer_id?: string | null;
+            };
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CallItem"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_call_api_v1_calls__call_id__get: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path: {
+                call_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CallDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_customers_api_v1_customers_get: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerItem"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_customer_api_v1_customers__customer_id__get: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path: {
+                customer_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerItem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_approvals_api_v1_approvals_get: {
+        parameters: {
+            query?: {
+                status?: ("pending" | "approved" | "declined") | null;
+            };
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Approval"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decide_api_v1_approvals__approval_id__decision_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path: {
+                approval_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Decision"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Approval"];
                 };
             };
             /** @description Validation Error */

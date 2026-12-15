@@ -4,8 +4,8 @@
 |---|---|
 | Planning | Approved |
 | 1. Foundation | Complete, 14 December 2026. The checks on the real Claude passed 11 of 11 |
-| 2. AI telephone receptionist | Planned, awaiting approval. See [PHASE_2.md](PHASE_2.md) |
-| 3. Business management | Planned, awaiting approval. See [PHASE_3.md](PHASE_3.md) |
+| 2. AI telephone receptionist | Built and live on one real number. Four checks wait for real calls by the owner. See [PHASE_2.md](PHASE_2.md) |
+| 3. Business management | In progress. Plan approved 15 December 2026; the calendar, email and storage choices are decided at their steps. See [PHASE_3.md](PHASE_3.md) |
 | 4. Automation and monetization | Not started |
 | 5. Production deployment | Not started |
 
@@ -23,12 +23,12 @@ trail is recorded but has no page. None is scheduled yet except deletion, which 
 Incoming calls, greeting and disclosure, retrieval, customer intake, minimal customer records, summaries, owner notifications, transfers,
 message-taking, answering rules, spam screening, approvals.
 
-- [ ] A real call reaches the assistant and creates a customer record, summary and owner notification
+- [x] A real call reaches the assistant and creates a customer record, summary and owner notification (15 December 2026)
 - [ ] Median response under 1.5 s and p95 under 2.5 s over at least 50 measured turns
 - [ ] Caller can interrupt, and the assistant does not assume unheard speech was heard
 - [ ] Transfer works; an unanswered transfer returns to message-taking
-- [ ] With Claude or the WebSocket deliberately disabled, a caller can still leave a message
-- [ ] Forged or replayed webhooks have no effect
+- [ ] With Claude or the WebSocket deliberately disabled, a caller can still leave a message (automated tests pass; not yet tried on a real call)
+- [x] Forged or replayed webhooks have no effect (automated tests; the live site refuses unsigned requests)
 
 **Needs:** Twilio account and number, a public tunnel, and your approval before any real call or purchase.
 

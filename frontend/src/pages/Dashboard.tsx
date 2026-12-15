@@ -55,12 +55,31 @@ function Overview({ data }: { data: DashboardSummary }) {
             note={`Stops at ${formatCost(spending.limit_micros)}. Resets at midnight UTC`} />
         )}
       </dl>
+      {data.calls && <CallFigures calls={data.calls} />}
       <div className="mt-8 grid grid-cols-1 items-start gap-8 lg:grid-cols-2">
         <Readiness data={data} />
         <Recent conversations={data.recent_conversations} />
       </div>
       <Later items={data.not_available} />
     </>
+  );
+}
+
+function CallFigures({ calls }: { calls: NonNullable<DashboardSummary["calls"]> }) {
+  return (
+    <section aria-labelledby="calls-today" className="mt-8">
+      <div className="mb-3 flex items-baseline justify-between gap-4">
+        <h2 id="calls-today" className="font-medium">Calls today</h2>
+        <Link to="/calls" className="shrink-0 text-sm font-medium text-accent underline">Call History</Link>
+      </div>
+      <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Figure label="Calls" value={calls.today}
+          note={`${calls.completed} finished${calls.failed ? `, ${calls.failed} with a technical problem` : ""}${calls.spam ? `, ${calls.spam} ended as spam` : ""}`} />
+        <Figure label="Phone minutes" value={calls.minutes} note="From the calls’ lengths" />
+        <Figure label="New customers" value={calls.new_customers} note="First call today" />
+        <Figure label="Waiting for your decision" value={<Link to="/messages" className="hover:text-accent">{calls.awaiting_decision}</Link>} note="From any day" />
+      </dl>
+    </section>
   );
 }
 
