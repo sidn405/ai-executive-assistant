@@ -5,6 +5,7 @@ has none: the assistant never guesses what work is worth. Estimates are never re
 """
 
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 from uuid import UUID
@@ -108,7 +109,7 @@ async def update(access: Access, lead_id: UUID, changes: dict[str, Any]) -> None
 
 
 async def from_call(
-    session: AsyncSession, tenant_id: UUID, call: Call, requests: list[tuple[str, str]]
+    session: AsyncSession, tenant_id: UUID, call: Call, requests: Sequence[tuple[str, str]]
 ) -> None:
     """A new lead when the caller asked for a booking or a quote. One per call, with no value."""
     wanted = [details for kind, details in requests if kind in FROM_CALLS]

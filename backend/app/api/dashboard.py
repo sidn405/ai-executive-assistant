@@ -28,6 +28,12 @@ class Spending(FromService):
     limit_micros: int
 
 
+class Tasks(FromService):
+    open: int
+    overdue: int = Field(description="Open and past their due time")
+    due_today: int = Field(description="Open, due later today in the business's time zone")
+
+
 class Leads(FromService):
     open: int = Field(description="New, contacted or quoted")
     estimated_value_cents: int = Field(
@@ -60,6 +66,7 @@ class DashboardSummary(FromService):
     spending: Spending | None = Field(description="Null for members")
     calls: Calls | None = Field(description="Null for members")
     leads: Leads | None = Field(description="Null for members")
+    tasks: Tasks | None = Field(description="Null for members")
     not_available: list[NotAvailable] = [
         NotAvailable(metric=metric, phase=phase) for metric, phase in service.NOT_AVAILABLE.items()
     ]
