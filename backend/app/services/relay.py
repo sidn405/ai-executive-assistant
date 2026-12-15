@@ -136,6 +136,7 @@ class LiveCall:
         if self._state.taking_message:
             await self._take(text)
             return
+        received = asyncio.get_running_loop().time()
         unanswered = await self._stop_reply()
         notes = [n for n in (self._state.note, self._unheard(unanswered)) if n]
         if self._line is None:
@@ -152,12 +153,13 @@ class LiveCall:
             )
         except AppError as error:
             log.warning("call_turn_refused", code=error.code)
+            _timing(received, "fallback", lookups=0)
             await self._fall_back(text)
             return
         self._state.note = None
         await self._save()
         self._asked = text
-        self._reply = asyncio.create_task(self._answer(turn))
+        self._reply = asyncio.create_task(self._answer(turn, received))
         self._reply.add_done_callback(_report)
 
     async def interrupted(self, heard: str) -> None:
@@ -191,7 +193,7 @@ class LiveCall:
             "Your reply to it did not reach them."
         )
 
-    async def _answer(self, turn: turns.Turn) -> None:
+    async def _answer(self, turn: turns.Turn, received: float) -> None:
         queue: asyncio.Queue[turns.Event | None] = asyncio.Queue()
 
         async def work() -> None:
@@ -203,7 +205,7 @@ class LiveCall:
         runner = asyncio.create_task(work())
         action: dict[str, object] | None = None
         loop = asyncio.get_running_loop()
-        began, held, spoken = loop.time(), False, False
+        began, held, spoken, lookups = loop.time(), False, False, 0
         try:
             while True:
                 wait = None if spoken else (GIVE_UP_SECONDS if held else HOLD_SECONDS)
@@ -215,9 +217,11 @@ class LiveCall:
                 except TimeoutError:
                     if not held:
                         held = True
+                        _timing(received, "hold", lookups=lookups)
                         await self._speak(HOLD[self._language], True)
                         continue
                     log.warning("call_reply_too_slow")
+                    _timing(received, "fallback", lookups=lookups, after_hold=True)
                     runner.cancel()
                     await asyncio.wait([runner])
                     await self._fall_back(self._asked)
@@ -231,7 +235,11 @@ class LiveCall:
                     await calls.handed_over(
                         self._line, self._call_sid, kind, str(reason) if reason else None
                     )
+                elif event.name == "tool.started":
+                    lookups += 1
                 elif event.name == "text.delta":
+                    if not spoken:
+                        _timing(received, "reply", lookups=lookups, after_hold=held)
                     spoken = True
                     await self._speak(str(event.data["text"]), False)
                 elif event.name == "message.end":
@@ -245,8 +253,10 @@ class LiveCall:
                         await self._hand_over(json.dumps(action))
                 elif event.name == "error" and event.data.get("code") == "assistant_declined":
                     self._asked = None
+                    _timing(received, "sorry", lookups=lookups, after_hold=held)
                     await self._speak(SORRY[self._language], True)
                 elif event.name == "error":  # Claude is down, busy or over its limit
+                    _timing(received, "fallback", lookups=lookups, after_hold=held)
                     await self._fall_back(self._asked)
         finally:
             if not runner.done():
@@ -297,6 +307,16 @@ class LiveCall:
 
     async def _save(self) -> None:
         await self._redis.set(self._key, json.dumps(asdict(self._state)), ex=STATE_SECONDS)
+
+
+def _timing(received: float, kind: str, *, lookups: int, after_hold: bool = False) -> None:
+    """How long the caller waited for words: from Twilio handing us what they said to our first
+    words going back. Twilio's own time (noticing they stopped, and speaking our text) is not in
+    it. No words, numbers or names: only the figures. `scripts/reply-timings.py` sums them up."""
+    milliseconds = round((asyncio.get_running_loop().time() - received) * 1000)
+    log.info(
+        "call_reply_timing", kind=kind, ms=milliseconds, lookups=lookups, after_hold=after_hold
+    )
 
 
 def _report(task: asyncio.Task[None]) -> None:
