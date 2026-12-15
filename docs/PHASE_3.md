@@ -1,0 +1,67 @@
+# Phase 3 Implementation Plan: Business Management
+
+**Outcome:** the assistant runs the business's day-to-day records. Callers can ask for appointments, and the owner approves them. Customers,
+leads and tasks are kept in one place. Quotes and invoices go out with the business's branding. The owner gets a morning briefing and can
+give the assistant instructions by phone. Uploaded documents are answered from as well as the knowledge base.
+
+**Status:** proposed, awaiting your approval. Nothing that needs a new vendor, a paid service or your accounts starts without it.
+
+**Not in Phase 3:** payments and Stripe (Phase 4), automations and outbound calls (Phase 4), texting (needs 10DLC registration).
+
+## Decisions for you
+
+| # | Decision | Proposal | Why, and what it costs |
+|---|---|---|---|
+| P1 | Order of work | Build the steps that need no outside accounts first (3.1 to 3.5), while you set up Google and Microsoft | Calendar sync and email depend on approvals at Google and Microsoft that take days to weeks |
+| P2 | Appointment booking by the assistant | The assistant offers free times from stored hours and service lengths, then records a **pending** appointment that holds the slot. Only the owner's approval confirms it | `commitment` tools always need owner approval. A held slot means two callers can't be promised the same time |
+| P3 | Quotes and invoices | Drafted by the assistant or the owner; **sent only after the owner approves each one**. Amounts come from stored prices; anything else is marked as a price exception | `financial` tools always need approval. No payment collection until Stripe in Phase 4 |
+| P4 | PDF documents | WeasyPrint, a Python package that turns HTML into PDF (needs two system libraries in the image) | Free and open source. Branding comes from the business's logo and colours |
+| P5 | Uploaded files | Kept in an S3-compatible bucket, private, with short-lived download links. Which provider is decided at step 3.6, with prices | A Railway volume can't be shared between the web server and the worker |
+| P6 | Embeddings for document search | Voyage AI, a new vendor | Anthropic has no embeddings service (decision D7). Until approved, search uses Postgres full-text only. Price checked when you decide; expected to be pennies a month for one business |
+| P7 | Email | **Sending** through Resend from the business's own address, once its domain is verified. **Reading** the inbox (Gmail, Outlook) only after Google's verification and security assessment, which needs a quote | Gmail reading uses restricted scopes (see [COSTS.md](COSTS.md) §4). No email leaves without approval or a category rule you set |
+| P8 | Owner voice commands | The owner rings the business's number from their own phone and gives a PIN. Caller ID alone is never enough, because it can be faked. Actions by voice are limited to what the dashboard allows, with the same approvals | Lets the owner say "move Dana to Friday" or "what's on tomorrow?" |
+
+## What you do yourself
+
+1. **Approve this plan,** or change any decision above.
+2. **Google:** create a Google Cloud project with an OAuth client for Calendar (step 3.7). Calendar scopes need Google's ordinary verification, not the security assessment. I'll give the exact steps.
+3. **Microsoft:** register an app in Microsoft Entra for Outlook calendars (step 3.7).
+4. **Decide P6 and P7** when those steps come, with the prices in front of you.
+
+## Steps
+
+Each step ends with passing tests, a working site and updated documents. Steps 3.1 to 3.5 need no outside accounts.
+
+| # | Step | Done when |
+|---|---|---|
+| 3.1 | **Full customer records.** Add and edit customers by hand, email addresses, notes, search, and merging duplicates with every call, note and request moved across | A merge keeps everything from both records, is audited, and can't mix two businesses |
+| 3.2 | **Leads.** A lead's stage (new, contacted, quoted, won, lost) and estimated value, kept separate from revenue | The dashboard shows estimated lead value and never adds it to revenue |
+| 3.3 | **Tasks and reminders.** From the owner, from calls ("call Dana back"), with due dates and reminder emails | A reminder is sent once, even if the worker restarts |
+| 3.4 | **Calendar and appointments.** Working hours, service lengths, buffers and closures give free times. The assistant offers times and holds a pending appointment; the owner approves or declines | Fifty simultaneous attempts on one slot produce exactly one booking |
+| 3.5 | **Quotes and invoices.** Line items from stored prices, numbering, tax, branding, PDF preview and download, sending by email after approval | Every document type previews, downloads and carries the business's branding |
+| 3.6 | **Document upload and search.** PDFs and text uploaded to the knowledge base, split and searched, answered from with the source named. Vectors once P6 is approved | Retrieval meets an agreed accuracy on a test set, with no cross-tenant results |
+| 3.7 | **Google and Outlook calendars.** Two-way sync of appointments, with free/busy from the owner's own calendar | Appointments sync with a real Google and a real Outlook calendar |
+| 3.8 | **Email.** Sending from the business's address, drafts for approval, category rules. Reading the inbox once P7's verification is done | No email leaves without approval or an explicit category rule |
+| 3.9 | **Briefings and voice commands.** A morning email with today's appointments, tasks, calls and decisions; the owner's PIN-protected phone line | The briefing has only stored figures; a wrong PIN gets nothing |
+| 3.10 | **Dashboard and acceptance.** The remaining Phase 3 pages and figures, and the acceptance script below | The script passes |
+
+## Acceptance script
+
+1. A caller asks for a deep clean on Friday. The assistant offers free times, holds one and says the owner will confirm.
+2. The owner approves it in the dashboard. It appears in the owner's Google calendar, and the customer's record shows it.
+3. Fifty simultaneous attempts on one slot leave exactly one booking.
+4. The owner creates a quote from stored prices. Its PDF carries the business's logo; it is sent only after approval.
+5. An uploaded policy document answers a caller's question, naming the source, and no other business can find it.
+6. The morning briefing lists the day's appointments, tasks and decisions waiting.
+7. The owner rings in, gives the PIN and asks what's on tomorrow. A wrong PIN gets nothing.
+
+## Costs during Phase 3
+
+Prices are confirmed at each decision; none of these start without your approval.
+
+| Item | Estimate |
+|---|---|
+| Claude for calendar, quotes and briefings | Within the existing daily limits ($1 per business, $5 for the site) |
+| Embeddings (P6) | Expected under $1 a month for one business; confirmed before approval |
+| File storage (P5) | Expected under $1 a month at this size; confirmed before approval |
+| Google and Microsoft apps | Free to register. Gmail reading needs a security assessment, priced on request |
