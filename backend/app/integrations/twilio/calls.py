@@ -55,6 +55,20 @@ class TwilioCalls:
         response.hangup()
         return str(response)
 
+    def take_message(self, *, prompt: str, language: str, action_url: str) -> str:
+        response = VoiceResponse()
+        # actionOnEmptyResult: the address is told even when the caller says nothing.
+        gather = response.gather(
+            input="speech",
+            action=action_url,
+            language=language,
+            speech_timeout="auto",
+            timeout=8,
+            action_on_empty_result=True,
+        )
+        gather.say(prompt, language=language)
+        return str(response)
+
     def transfer(self, *, number: str, action_url: str, ring_seconds: int) -> str:
         # Without callerId, the owner's phone shows the caller's own number.
         response = VoiceResponse()

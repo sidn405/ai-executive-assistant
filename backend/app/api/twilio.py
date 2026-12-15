@@ -3,6 +3,7 @@
 import json
 import re
 from contextlib import suppress
+from datetime import timedelta
 from typing import Annotated
 from urllib.parse import parse_qsl
 
@@ -28,6 +29,9 @@ CALL_SID = re.compile(r"^CA[0-9a-f]{32}$")
 RELAY_PATH = "/api/v1/webhooks/twilio/relay"
 ACTION_PATH = "/api/v1/webhooks/twilio/connect-action"
 DIAL_PATH = "/api/v1/webhooks/twilio/dial-action"
+MESSAGE_PATH = "/api/v1/webhooks/twilio/message"
+# A message taken by speech can take a minute to say, so its summary waits longer.
+SPEECH_SUMMARY_AFTER = timedelta(minutes=2)
 RING_SECONDS = 20  # then the caller comes back to the assistant
 # Policy violation: a 4xx-style refusal, so Twilio does not keep reconnecting.
 REFUSED = 1008
@@ -90,8 +94,7 @@ async def incoming_call(
         known = business is not None
         log.info("call_received", known_number=known, tenant_id=business and business.tenant_id)
     if business is None:
-        text, language = calls.trouble(None)
-        return xml(provider.say_and_hang_up(text, language=language))
+        return xml(provider.say_and_hang_up(calls.NOT_IN_SERVICE, language="en-US"))
     caller = params.get("From", "")
     if await calls.is_blocked(database, business, caller):
         if first:
@@ -133,18 +136,47 @@ async def conversation_ended(
             )
         return await taken_back(params, database, provider, settings)
     duration = params.get("SessionDuration", "")
+    failed = status == "failed"
     await calls.call_ended(
         database,
-        params.get("To", ""),
-        call_id=params.get("CallSid", ""),
-        failed=status == "failed",
+        dialled,
+        call_id=call_sid,
+        failed=failed,
         seconds=int(duration) if duration.isdigit() else None,
+        summary_after=SPEECH_SUMMARY_AFTER if failed else None,
     )
-    if status == "failed":
-        business = await calls.find(database, params.get("To", ""))
-        text, language = calls.trouble(business)
-        return xml(provider.say_and_hang_up(text, language=language))
+    if failed:
+        business = await calls.find(database, dialled)
+        if business is None:
+            return xml(provider.say_and_hang_up(calls.NOT_IN_SERVICE, language="en-US"))
+        log.warning("call_fell_back", reason="connection")
+        prompt = calls.SPEECH_PROMPT[business.language.split("-")[0]]
+        return xml(
+            provider.take_message(
+                prompt=prompt,
+                language=business.language,
+                action_url=settings.origin + MESSAGE_PATH,
+            )
+        )
     return xml(provider.hang_up())
+
+
+@router.post("/message")
+async def message_by_speech(
+    params: SignedParams, database: AppDatabase, provider: Calls
+) -> Response:
+    """What the caller said after the live connection failed, as Twilio recognised it."""
+    dialled, call_sid = params.get("To", ""), params.get("CallSid", "")
+    words = " ".join(params.get("SpeechResult", "").split())[:4000]
+    business = await calls.find(database, dialled)
+    language = business.language if business else "en-US"
+    short = language.split("-")[0]
+    if words and await calls.first_time(database, provider.name, f"message:{call_sid}"):
+        prompt = calls.SPEECH_PROMPT[short]
+        await calls.left_by_speech(database, dialled, call_sid, prompt, words)
+    log.info("call_message_by_speech", heard=bool(words))
+    reply = calls.SPEECH_THANKS if words else calls.SPEECH_NOTHING
+    return xml(provider.say_and_hang_up(reply[short], language=language))
 
 
 @router.post("/dial-action")
@@ -202,7 +234,9 @@ async def live_call(websocket: WebSocket) -> None:
         log.warning("webhook_rejected", provider=provider.name, path=path)
         await websocket.close(code=REFUSED)
         return
-    if resources.database is None or resources.redis is None:
+    if settings.fault_relay_off:
+        log.warning("fault_switch", fault="relay_off")
+    if resources.database is None or resources.redis is None or settings.fault_relay_off:
         await websocket.close(code=1011)
         return
     await websocket.accept()

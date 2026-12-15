@@ -63,6 +63,7 @@ class Call(Updated, TenantOwned, Base):
         CheckConstraint(
             "transfer_status IN ('requested', 'answered', 'unanswered')", name="transfer_status"
         ),
+        CheckConstraint("fallback IN ('message_mode', 'speech')", name="fallback"),
         CheckConstraint(text(f"from_number IS NULL OR from_number ~ '{E164}'"), name="from_number"),
         Index("ix_calls_tenant_id_created_at", "tenant_id", "created_at"),
         Index(
@@ -87,6 +88,9 @@ class Call(Updated, TenantOwned, Base):
     # requested when the assistant hands the call over; then answered or unanswered.
     transfer_status: Mapped[str | None]
     screened_as_spam: Mapped[bool] = mapped_column(server_default=text("false"))
+    # How a message was taken when something failed: by the assistant's script without Claude
+    # (message_mode), or by Twilio's speech recognition after the live connection failed (speech).
+    fallback: Mapped[str | None]
 
 
 class CallSummary(TenantOwned, Base):

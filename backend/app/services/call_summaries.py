@@ -81,6 +81,8 @@ async def summarise(
                 raise
             summary = _fixed("This call could not be summarised. The transcript has the details.")
             source = "unavailable"
+            if call.fallback:  # a message was taken without Claude: the owner needs its words
+                summary = summary.model_copy(update={"message": callers_words(transcript)})
     await _save(line, call_id, summary, source)
 
 
@@ -93,6 +95,13 @@ async def _transcript(access: Access, call: Call) -> str:
         .order_by(Message.sequence)
     )
     return render([(role, content) for role, content in rows.all()])
+
+
+def callers_words(transcript: str) -> str:
+    """What the caller said, as one text, when no summary could be written."""
+    lines = transcript.splitlines()
+    said = " / ".join(x.removeprefix("Caller: ") for x in lines if x.startswith("Caller: "))
+    return said[:2000]  # the length a summary's message may have
 
 
 def render(messages: Sequence[tuple[str, list[Block]]]) -> str:
@@ -271,7 +280,17 @@ def _email(
         lines.append(f"Number: {call.from_number}")
     if call.duration_seconds is not None:
         lines.append(f"Length: {call.duration_seconds // 60} min {call.duration_seconds % 60} s")
-    if call.status == "failed":
+    if call.fallback == "message_mode":
+        lines.append(
+            "Claude wasn't available during the call, so the assistant took a message without it "
+            "and answered no questions."
+        )
+    elif call.fallback == "speech":
+        lines.append(
+            "The live connection failed, so the phone system took a message by speech "
+            "recognition. It may contain mistakes."
+        )
+    elif call.status == "failed":
         lines.append("The call ended early because of a technical problem.")
     if call.transfer_status == "answered":
         lines.append("The assistant put the caller through to you, and you answered.")

@@ -8,6 +8,7 @@ const statusText = {
   not_configured: { label: "Not set up", color: "text-warn" },
 } as const;
 
+const faultNames: Record<string, string> = { claude_off: "Claude switched off", relay_off: "live calls switched off" };
 const providerNames: Record<string, string> = { llm: "Claude", mail: "Email sending" };
 
 function Row({ name, status }: { name: string; status: keyof typeof statusText }) {
@@ -43,6 +44,11 @@ export function SystemStatus() {
         <p className="mt-2 text-warn">
           Development mocks in use: {data.mocked_providers.map((p) => providerNames[p] ?? p).join(", ")}.
           Nothing is sent to the real services.
+        </p>
+      )}
+      {data && !isError && data.faults.length > 0 && (
+        <p className="mt-2 font-medium text-bad">
+          Fault switch on for testing: {data.faults.map((f) => faultNames[f] ?? f).join(", ")}.
         </p>
       )}
     </section>
