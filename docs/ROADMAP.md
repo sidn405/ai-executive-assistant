@@ -5,7 +5,7 @@
 | Planning | Approved |
 | 1. Foundation | Complete, 14 December 2026. The checks on the real Claude passed 11 of 11 |
 | 2. AI telephone receptionist | Built and live on one real number. Four checks wait for real calls by the owner. See [PHASE_2.md](PHASE_2.md) |
-| 3. Business management | Not started |
+| 3. Business management | In progress. Plan approved 15 December 2026; the calendar, email and storage choices are decided at their steps. See [PHASE_3.md](PHASE_3.md) |
 | 4. Automation and monetization | Not started |
 | 5. Production deployment | Not started |
 
