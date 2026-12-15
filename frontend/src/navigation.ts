@@ -28,7 +28,7 @@ export const navigation: { group: string; sections: Section[] }[] = [
     { path: "/calendar", label: "Calendar", phase: 3, icon: Calendar },
     { path: "/customers", label: "Customers", phase: 2, icon: Users },
     { path: "/leads", label: "Leads", phase: 3, icon: UserPlus, built: true },
-    { path: "/tasks", label: "Tasks and Reminders", phase: 3, icon: CheckSquare },
+    { path: "/tasks", label: "Tasks and Reminders", phase: 3, icon: CheckSquare, built: true },
     { path: "/documents", label: "Documents", phase: 3, icon: FileText },
     { path: "/invoices", label: "Invoices", phase: 3, icon: Receipt },
   ] },

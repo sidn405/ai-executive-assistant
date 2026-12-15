@@ -19,6 +19,7 @@ from app.models.conversation import (
 )
 from app.models.customers import Customer, CustomerContact, CustomerNote, Lead
 from app.models.outbox import OutboxEvent
+from app.models.tasks import Task
 from app.models.telephony import (
     AnsweringRules,
     ApprovalRequest,
@@ -54,6 +55,7 @@ __all__ = [
     "PhoneNumber",
     "PlatformSpend",
     "Service",
+    "Task",
     "Tenant",
     "TenantSpend",
     "UsageEvent",

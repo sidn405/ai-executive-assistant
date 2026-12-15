@@ -4,11 +4,12 @@ import { Link, useParams } from "react-router";
 import { Field, FormError, SaveBar, Select, TextArea, textButton } from "../../components/Form";
 import { Loading } from "../../components/Status";
 import { useBusiness } from "../../hooks/useBusiness";
-import type { CallItem, CustomerItem, CustomerNote, Lead } from "../../services/api";
+import type { CallItem, CustomerItem, CustomerNote, Lead, Task } from "../../services/api";
 import { OwnersOnly } from "../calls/OwnersOnly";
 import { CallList, when } from "../calls/parts";
 import { button, contacts, name, quiet, useCustomers } from "./Customers";
 import { LeadList, NewLead } from "./Leads";
+import { NewTask, TaskList } from "./Tasks";
 
 export function CustomerDetail() {
   return <OwnersOnly title="Customer"><Customer /></OwnersOnly>;
@@ -18,7 +19,7 @@ export function CustomerDetail() {
 function useRefresh() {
   const { key } = useBusiness();
   const queryClient = useQueryClient();
-  return () => Promise.all(["customers", "calls", "approvals", "leads", "dashboard"].map((k) => queryClient.invalidateQueries({ queryKey: [...key, k] })));
+  return () => Promise.all(["customers", "calls", "approvals", "leads", "tasks", "dashboard"].map((k) => queryClient.invalidateQueries({ queryKey: [...key, k] })));
 }
 
 function Customer() {
@@ -47,6 +48,7 @@ function Customer() {
       <Details customer={c} />
       <Contacts customer={c} />
       <CustomerLeads customer={c} />
+      <CustomerTasks customer={c} />
       <Notes id={c.id} />
       <section aria-labelledby="calls">
         <h2 id="calls" className="mb-2 font-medium">Calls</h2>
@@ -186,6 +188,22 @@ function CustomerLeads({ customer }: { customer: CustomerItem }) {
       </div>
       {adding && <div className="mb-4"><NewLead customer={customer} close={() => setAdding(false)} /></div>}
       {leads.data ? <LeadList leads={leads.data} empty="No leads." /> : <Loading error={leads.error} retry={leads.refetch} />}
+    </section>
+  );
+}
+
+function CustomerTasks({ customer }: { customer: CustomerItem }) {
+  const { api, key } = useBusiness();
+  const [adding, setAdding] = useState(false);
+  const tasks = useQuery({ queryKey: [...key, "tasks", "customer", customer.id], queryFn: () => api.get<Task[]>(`/tasks?status=open&customer_id=${customer.id}`) });
+  return (
+    <section aria-labelledby="tasks">
+      <div className="mb-2 flex items-baseline justify-between gap-4">
+        <h2 id="tasks" className="font-medium">Tasks to do</h2>
+        {!adding && <button type="button" className={textButton} onClick={() => setAdding(true)}>Add a task</button>}
+      </div>
+      {adding && <div className="mb-4"><NewTask customer={customer} close={() => setAdding(false)} /></div>}
+      {tasks.data ? <TaskList tasks={tasks.data} empty="Nothing to do." /> : <Loading error={tasks.error} retry={tasks.refetch} />}
     </section>
   );
 }

@@ -140,6 +140,10 @@ async def test_the_home_page_counts_todays_calls(
         "new_customers": 1,
         "awaiting_decision": 1,
     }
+    # Customers added by hand haven't called: they aren't new callers.
+    response = await demo.http.post("customers", json={"display_name": "Sam Okafor"})
+    assert response.status_code == 201, response.text
+    assert (await demo.get("dashboard/summary"))["calls"]["new_customers"] == 1
 
 
 @pytest.mark.parametrize(

@@ -38,7 +38,7 @@ from app.models import (
     Message,
     User,
 )
-from app.services import leads, spending
+from app.services import leads, spending, tasks
 from app.services.calls import CallerLine
 from app.services.outbox import CALL_EMAIL, enqueue_for_call
 from app.services.relay import NOTE
@@ -214,9 +214,9 @@ async def _save(line: CallerLine, call_id: UUID, summary: Summary, source: str) 
             )
             for decision in summary.owner_decisions
         )
-        await leads.from_call(
-            session, access.tenant_id, call, [(d.kind, d.details) for d in summary.owner_decisions]
-        )
+        requests = [(d.kind, d.details) for d in summary.owner_decisions]
+        await leads.from_call(session, access.tenant_id, call, requests)
+        await tasks.from_call(session, access.tenant_id, call, requests)
         if summary.caller_name and call.customer_id:
             # Only a name the customer did not have: one caller's words never replace another's.
             await session.execute(

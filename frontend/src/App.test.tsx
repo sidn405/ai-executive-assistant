@@ -189,6 +189,7 @@ test("an owner adds a customer and lands on their record", async () => {
     "GET /customers/p2": () => Response.json(sam),
     "GET /customers/p2/notes": () => Response.json([]),
     "GET /leads?customer_id=p2": () => Response.json([]),
+    "GET /tasks?status=open&customer_id=p2": () => Response.json([]),
     "GET /calls?customer_id=p2": () => Response.json([]),
   });
   open("/customers");
@@ -206,6 +207,7 @@ test("a customer's record keeps notes and explains a number that belongs to some
     "POST /customers/p1/notes": () => { notes = [{ id: "n1", body: "Gate code is on the fridge.", written_at: "2027-01-05T10:00:00Z", written_by: "Ana Owner" }]; return Response.json(notes, { status: 201 }); },
     "POST /customers/p1/contacts": problem(409, "contact_taken", "Another customer has this phone number. If they are the same person, merge the two."),
     "GET /leads?customer_id=p1": () => Response.json([]),
+    "GET /tasks?status=open&customer_id=p1": () => Response.json([]),
     "GET /calls?customer_id=p1": () => Response.json([aCall]),
   });
   open("/customers/p1");
@@ -294,6 +296,54 @@ test("the dashboard shows estimates as estimates, apart from revenue", async () 
   expect(await screen.findByText("Estimated value of open leads")).toBeTruthy();
   expect(screen.getByText("$300.00")).toBeTruthy();
   expect(screen.getByText("Your own estimates, not revenue. 1 without an estimate")).toBeTruthy();
+});
+
+const aTask = {
+  id: "t1", title: "Call back +13125550177", notes: "Wants Friday.", customer_id: "p1", customer_name: "Dana Reyes", call_id: "k1",
+  source: "call", due_at: "2020-01-01T15:00:00Z", remind_at: null, reminded_at: null, done_at: null, created_at: "2019-12-31T00:00:00Z",
+};
+
+test("tasks show what's overdue and are ticked off", async () => {
+  const fetch = serve({
+    "GET /tasks?status=open": () => Response.json([aTask]),
+    "PATCH /tasks/t1": () => Response.json({ ...aTask, done_at: "2027-01-05T00:00:00Z" }),
+  });
+  open("/tasks");
+  expect(await screen.findByText("Call back +13125550177")).toBeTruthy();
+  expect(screen.getByText(/Overdue:/)).toBeTruthy();
+  expect(screen.getByRole("link", { name: "From a call" }).getAttribute("href")).toBe("/calls/k1");
+  fireEvent.click(screen.getByLabelText("Done: Call back +13125550177"));
+  await waitFor(() => expect(sent(fetch, "PATCH", "/tasks/t1")?.body).toEqual({ done: true }));
+});
+
+test("editing a task's words leaves a past reminder alone", async () => {
+  const fetch = serve({
+    "GET /tasks?status=open": () => Response.json([{ ...aTask, remind_at: "2020-01-01T14:00:00Z", reminded_at: "2020-01-01T14:00:05Z" }]),
+    "PATCH /tasks/t1": () => Response.json(aTask),
+  });
+  open("/tasks");
+  expect(await screen.findByText("Reminder sent")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+  await fill({ Task: "Call Dana back" }, "Save");
+  await waitFor(() => expect(sent(fetch, "PATCH", "/tasks/t1")?.body).toEqual({ title: "Call Dana back", notes: "Wants Friday." }));
+});
+
+test("a new task sends its times with their time zone", async () => {
+  const fetch = serve({ "GET /tasks?status=open": () => Response.json([]), "POST /tasks": () => Response.json(aTask, { status: 201 }) });
+  open("/tasks");
+  fireEvent.click(await screen.findByRole("button", { name: "Add a task" }));
+  await fill({ Task: "Order supplies", "Email me a reminder at (optional)": "2027-03-01T08:30" }, "Add task");
+  await waitFor(() => expect(sent(fetch, "POST", "/tasks")).toBeTruthy());
+  expect(sent(fetch, "POST", "/tasks")?.body).toEqual({
+    title: "Order supplies", notes: "", customer_id: null, due_at: null, remind_at: new Date("2027-03-01T08:30").toISOString(),
+  });
+});
+
+test("the dashboard counts tasks", async () => {
+  serve({ "GET /dashboard/summary": () => Response.json({ ...summary, tasks: { open: 4, overdue: 1, due_today: 2 } }) });
+  open("/");
+  expect(await screen.findByText("Past their due time")).toBeTruthy();
+  expect(screen.getByText("Due later today")).toBeTruthy();
 });
 
 test("a merged record leads to the one it became", async () => {

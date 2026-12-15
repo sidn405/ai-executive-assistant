@@ -685,6 +685,52 @@ export interface paths {
         patch: operations["update_lead_api_v1_leads__lead_id__patch"];
         trace?: never;
     };
+    "/api/v1/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Tasks
+         * @description Open ones by due time, then those with none; done ones newest first. Up to 500.
+         */
+        get: operations["list_tasks_api_v1_tasks_get"];
+        put?: never;
+        /**
+         * Create Task
+         * @description `422 reminder_in_past` for a reminder time that has passed.
+         */
+        post: operations["create_task_api_v1_tasks_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{task_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Task */
+        delete: operations["delete_task_api_v1_tasks__task_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Task
+         * @description A new reminder time gets its own reminder; `null` stops it. `done` marks it done or
+         *     open again.
+         */
+        patch: operations["update_task_api_v1_tasks__task_id__patch"];
+        trace?: never;
+    };
     "/api/v1/conversations": {
         parameters: {
             query?: never;
@@ -1180,6 +1226,8 @@ export interface components {
             calls: components["schemas"]["Calls"] | null;
             /** @description Null for members */
             leads: components["schemas"]["Leads"] | null;
+            /** @description Null for members */
+            tasks: components["schemas"]["Tasks"] | null;
             /**
              * Not Available
              * @default [
@@ -1189,10 +1237,6 @@ export interface components {
              *       },
              *       {
              *         "metric": "important_emails",
-             *         "phase": 3
-             *       },
-             *       {
-             *         "metric": "pending_tasks",
              *         "phase": 3
              *       },
              *       {
@@ -1521,6 +1565,19 @@ export interface components {
              */
             active: boolean;
         };
+        /** NewTask */
+        NewTask: {
+            /** Title */
+            title: string;
+            /** Notes */
+            notes?: string | null;
+            /** Due At */
+            due_at?: string | null;
+            /** Remind At */
+            remind_at?: string | null;
+            /** Customer Id */
+            customer_id?: string | null;
+        };
         /** NotAvailable */
         NotAvailable: {
             /**
@@ -1809,6 +1866,79 @@ export interface components {
             message: string | null;
             /** Urgent */
             urgent: boolean;
+        };
+        /** Task */
+        Task: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Title */
+            title: string;
+            /** Notes */
+            notes: string | null;
+            /** Customer Id */
+            customer_id: string | null;
+            /** Customer Name */
+            customer_name: string | null;
+            /**
+             * Call Id
+             * @description The call it came from, if any
+             */
+            call_id: string | null;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "call" | "manual";
+            /** Due At */
+            due_at: string | null;
+            /**
+             * Remind At
+             * @description When one reminder email is sent
+             */
+            remind_at: string | null;
+            /**
+             * Reminded At
+             * @description When it was sent
+             */
+            reminded_at: string | null;
+            /** Done At */
+            done_at: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** TaskChanges */
+        TaskChanges: {
+            /** Title */
+            title?: string | null;
+            /** Notes */
+            notes?: string | null;
+            /** Due At */
+            due_at?: string | null;
+            /** Remind At */
+            remind_at?: string | null;
+            /** Done */
+            done?: boolean | null;
+        };
+        /** Tasks */
+        Tasks: {
+            /** Open */
+            open: number;
+            /**
+             * Overdue
+             * @description Open and past their due time
+             */
+            overdue: number;
+            /**
+             * Due Today
+             * @description Open, due later today in the business's time zone
+             */
+            due_today: number;
         };
         /** Template */
         Template: {
@@ -3431,6 +3561,143 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Lead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_tasks_api_v1_tasks_get: {
+        parameters: {
+            query?: {
+                status?: "open" | "done" | "all";
+                customer_id?: string | null;
+            };
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Task"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_task_api_v1_tasks_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewTask"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Task"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_task_api_v1_tasks__task_id__delete: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_task_api_v1_tasks__task_id__patch: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskChanges"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Task"];
                 };
             };
             /** @description Validation Error */

@@ -20,6 +20,7 @@ from app.models import (
     Faq,
     Lead,
     Service,
+    Task,
     TenantSpend,
 )
 from app.services import conversations, leads
@@ -50,7 +51,6 @@ Metric = Literal[
 NOT_AVAILABLE: dict[Metric, int] = {
     "appointments": 3,
     "important_emails": 3,
-    "pending_tasks": 3,
     "outstanding_invoices": 3,
     "revenue": 3,
     "time_saved": 4,
@@ -99,6 +99,13 @@ class Leads:
 
 
 @dataclass(frozen=True)
+class Tasks:
+    open: int
+    overdue: int
+    due_today: int  # still open, due before midnight in the business's time zone
+
+
+@dataclass(frozen=True)
 class Summary:
     opening: Opening
     knowledge: Knowledge
@@ -107,6 +114,7 @@ class Summary:
     spending: Spending | None
     calls: Calls | None  # None for members: callers' details are for owners and admins
     leads: Leads | None  # the same
+    tasks: Tasks | None  # the same: tasks from calls name callers
 
 
 async def summary(access: Access, limits: Limits, *, now: datetime | None = None) -> Summary:
@@ -161,7 +169,26 @@ async def summary(access: Access, limits: Limits, *, now: datetime | None = None
         if access.role != "member"
         else None,
         leads=await _leads(access, now) if access.role != "member" else None,
+        tasks=await _tasks(access, now, datetime.combine(local.date(), time(), local.tzinfo))
+        if access.role != "member"
+        else None,
     )
+
+
+async def _tasks(access: Access, now: datetime, start: datetime) -> Tasks:
+    still_open = Task.done_at.is_(None)
+    open_, overdue, today = (
+        await access.session.execute(
+            select(
+                func.count().filter(still_open),
+                func.count().filter(still_open, Task.due_at < now),
+                func.count().filter(
+                    still_open, Task.due_at >= now, Task.due_at < start + timedelta(days=1)
+                ),
+            )
+        )
+    ).one()
+    return Tasks(open=open_, overdue=overdue, due_today=today)
 
 
 async def _leads(access: Access, now: datetime) -> Leads:
@@ -196,7 +223,14 @@ async def _calls(access: Access, start: datetime) -> Calls:
             ).where(Call.created_at >= start)
         )
     ).one()
-    new_customers = await session.scalar(select(func.count()).where(Customer.created_at >= start))
+    # First called today: made by a call, not added by hand, and not merged into another.
+    new_customers = await session.scalar(
+        select(func.count()).where(
+            Customer.created_at >= start,
+            Customer.source == "phone",
+            Customer.merged_into_id.is_(None),
+        )
+    )
     waiting = await session.scalar(select(func.count()).where(ApprovalRequest.status == "pending"))
     return Calls(
         today, completed, failed, spam, -(-int(seconds) // 60), new_customers or 0, waiting or 0

@@ -117,6 +117,12 @@ ROWS: dict[str, Callable[[Business], dict[str, Any]]] = {
         "value": "+13125550100",
     },
     "customer_notes": lambda b: {"customer_id": b.customer_id, "body": "Prefers mornings."},
+    "tasks": lambda b: {
+        "customer_id": b.customer_id,
+        "call_id": b.call_id,
+        "title": "Call back",
+        "source": "call",
+    },
     "leads": lambda b: {
         "customer_id": b.customer_id,
         "call_id": b.call_id,

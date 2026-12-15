@@ -56,6 +56,7 @@ function Overview({ data }: { data: DashboardSummary }) {
         )}
       </dl>
       {data.calls && <CallFigures calls={data.calls} />}
+      {data.tasks && <TaskFigures tasks={data.tasks} />}
       {data.leads && <LeadFigures leads={data.leads} />}
       <div className="mt-8 grid grid-cols-1 items-start gap-8 lg:grid-cols-2">
         <Readiness data={data} />
@@ -79,6 +80,22 @@ function CallFigures({ calls }: { calls: NonNullable<DashboardSummary["calls"]> 
         <Figure label="Phone minutes" value={calls.minutes} note="From the calls’ lengths" />
         <Figure label="New customers" value={calls.new_customers} note="First call today" />
         <Figure label="Waiting for your decision" value={<Link to="/messages" className="hover:text-accent">{calls.awaiting_decision}</Link>} note="From any day" />
+      </dl>
+    </section>
+  );
+}
+
+function TaskFigures({ tasks }: { tasks: NonNullable<DashboardSummary["tasks"]> }) {
+  return (
+    <section aria-labelledby="tasks-now" className="mt-8">
+      <div className="mb-3 flex items-baseline justify-between gap-4">
+        <h2 id="tasks-now" className="font-medium">Tasks</h2>
+        <Link to="/tasks" className="shrink-0 text-sm font-medium text-accent underline">Tasks and Reminders</Link>
+      </div>
+      <dl className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <Figure label="To do" value={tasks.open} note="Not done yet" />
+        <Figure label="Overdue" value={tasks.overdue} note="Past their due time" />
+        <Figure label="Due later today" value={tasks.due_today} note="In your business’s time zone" />
       </dl>
     </section>
   );

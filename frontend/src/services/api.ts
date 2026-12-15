@@ -17,6 +17,7 @@ export type Approval = components["schemas"]["Approval"];
 export type CustomerItem = components["schemas"]["CustomerItem"];
 export type CustomerNote = components["schemas"]["Note"];
 export type Lead = components["schemas"]["Lead"];
+export type Task = components["schemas"]["Task"];
 export type PhoneNumber = components["schemas"]["PhoneNumber"];
 export type AnsweringRules = components["schemas"]["AnsweringRules"];
 export type AnsweringChanges = components["schemas"]["AnsweringChanges"];

@@ -1,6 +1,6 @@
 """Saving background work. `app.workers.outbox` carries it out."""
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any, Literal
 from uuid import UUID, uuid4
 
@@ -13,6 +13,7 @@ from app.models import OutboxEvent
 ACCOUNT_EMAIL = "account_email"
 CALL_SUMMARY = "call_summary"
 CALL_EMAIL = "call_email"
+TASK_REMINDER = "task_reminder"
 # The caller's last words can still be being stored when Twilio reports the end of the call.
 SUMMARY_DELAY = timedelta(seconds=15)
 AccountEmailPurpose = Literal["verify", "reset", "password_changed"]
@@ -45,6 +46,24 @@ async def enqueue_for_call(
             payload={"call_id": str(call_id)},
             dedupe_key=str(call_id),
             available_at=func.now() + delay,
+        )
+        .on_conflict_do_nothing(index_elements=["tenant_id", "kind", "dedupe_key"])
+    )
+
+
+async def enqueue_reminder(
+    session: AsyncSession, tenant_id: UUID, task_id: UUID, remind_at: datetime
+) -> None:
+    """One job per task and reminder time. A job for a time since changed finds it changed and
+    does nothing."""
+    await session.execute(
+        pg_insert(OutboxEvent)
+        .values(
+            tenant_id=tenant_id,
+            kind=TASK_REMINDER,
+            payload={"task_id": str(task_id), "remind_at": remind_at.isoformat()},
+            dedupe_key=f"{task_id}:{remind_at.isoformat()}",
+            available_at=remind_at,
         )
         .on_conflict_do_nothing(index_elements=["tenant_id", "kind", "dedupe_key"])
     )

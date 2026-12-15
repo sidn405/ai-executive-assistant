@@ -4,7 +4,7 @@ import asyncio
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID
 
@@ -17,10 +17,10 @@ from app.database import Database
 from app.integrations.mock.mailer import DevOutboxMailer
 from app.integrations.ports import LanguageModel, TransactionalMailer
 from app.integrations.resend.mailer import ResendMailer
-from app.services import call_summaries
+from app.services import call_summaries, tasks
 from app.services.account_email import send_account_email
 from app.services.calls import erase_expired_transcripts
-from app.services.outbox import ACCOUNT_EMAIL, CALL_EMAIL, CALL_SUMMARY
+from app.services.outbox import ACCOUNT_EMAIL, CALL_EMAIL, CALL_SUMMARY, TASK_REMINDER
 from app.services.spending import Limits
 
 log = structlog.get_logger()
@@ -126,6 +126,15 @@ class OutboxWorker:
                 self._origin,
                 event.tenant_id,
                 UUID(event.payload["call_id"]),
+            )
+        elif event.kind == TASK_REMINDER and event.tenant_id:
+            await tasks.send_reminder(
+                self._database,
+                self._mailer,
+                self._origin,
+                event.tenant_id,
+                UUID(event.payload["task_id"]),
+                datetime.fromisoformat(event.payload["remind_at"]),
             )
         else:
             raise LookupError("no handler")

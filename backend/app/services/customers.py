@@ -16,7 +16,16 @@ from sqlalchemy.orm import aliased
 
 from app.auth.tenancy import Access
 from app.errors import AppError
-from app.models import ApprovalRequest, Call, Customer, CustomerContact, CustomerNote, Lead, User
+from app.models import (
+    ApprovalRequest,
+    Call,
+    Customer,
+    CustomerContact,
+    CustomerNote,
+    Lead,
+    Task,
+    User,
+)
 from app.services import audit
 from app.services.calls import lock_phone
 
@@ -229,7 +238,8 @@ async def delete_note(access: Access, customer_id: UUID, note_id: UUID) -> None:
 
 
 async def merge(access: Access, keep_id: UUID, other_id: UUID) -> dict[str, int]:
-    """Moves everything of `other_id` to `keep_id`: contacts, calls, requests, notes and leads.
+    """Moves everything of `other_id` to `keep_id`: contacts, calls, requests, notes, leads and
+    tasks.
 
     The other record stays, empty, pointing at the one kept. A name or address the kept
     record lacks is taken from the other; nothing the kept record has is overwritten.
@@ -268,6 +278,7 @@ async def merge(access: Access, keep_id: UUID, other_id: UUID) -> dict[str, int]
         ("requests", ApprovalRequest),
         ("notes", CustomerNote),
         ("leads", Lead),
+        ("tasks", Task),
     ):
         result = await access.session.execute(
             update(table)
