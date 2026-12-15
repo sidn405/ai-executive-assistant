@@ -4,7 +4,7 @@ import {
 } from "lucide-react";
 
 /** The phase being built. Sections from later ones are marked as such in the menu. */
-export const currentPhase = 1;
+export const currentPhase = 2;
 
 /** Phase in which each section becomes usable. See docs/ROADMAP.md. */
 export interface Section { path: string; label: string; phase: number; icon: LucideIcon }
