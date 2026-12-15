@@ -65,16 +65,6 @@ class CallDetail(CallItem):
     approvals: list[Approval]
 
 
-class CustomerItem(BaseModel):
-    id: UUID
-    display_name: str | None
-    source: Literal["phone", "manual"]
-    phones: list[str]
-    calls: int
-    first_seen_at: datetime
-    last_call_at: datetime | None
-
-
 class Decision(BaseModel):
     decision: Literal["approved", "declined"]
 
@@ -121,18 +111,6 @@ def approval(row: service.ApprovalRow) -> Approval:
     )
 
 
-def customer(row: service.CustomerRow) -> CustomerItem:
-    return CustomerItem(
-        id=row.customer.id,
-        display_name=row.customer.display_name,
-        source=row.customer.source,
-        phones=row.phones,
-        calls=row.calls,
-        first_seen_at=row.customer.created_at,
-        last_call_at=row.last_call_at,
-    )
-
-
 @router.get("/calls")
 async def list_calls(
     current: CurrentBusiness, before: datetime | None = None, customer_id: UUID | None = None
@@ -165,18 +143,6 @@ async def get_call(current: CurrentBusiness, call_id: UUID) -> CallDetail:
                 ],
             }
         )
-
-
-@router.get("/customers")
-async def list_customers(current: CurrentBusiness) -> list[CustomerItem]:
-    async with current.open("admin") as access:
-        return [customer(r) for r in await service.list_customers(access)]
-
-
-@router.get("/customers/{customer_id}")
-async def get_customer(current: CurrentBusiness, customer_id: UUID) -> CustomerItem:
-    async with current.open("admin") as access:
-        return customer(await service.get_customer(access, customer_id))
 
 
 @router.get("/approvals")

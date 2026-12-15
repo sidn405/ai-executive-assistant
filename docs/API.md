@@ -40,7 +40,11 @@ Roles: `owner` > `admin` > `member`. Platform administrators are separate and ha
 | `GET`, `PATCH /assistant` | Member / admin | Name, personality, language, greeting, voice preferences. `opening` is the greeting as customers get it |
 | `GET /calls` | Admin | Newest first, 50 at a time; `before` (the last call's `started_at`) for the next page, `customer_id` to filter. Each call has its status, transfer, spam and fallback fields and its summary, or none until written |
 | `GET /calls/{id}` | Admin | Also `transcript`, as caller, assistant and phone-system lines, or none once erased, and the call's approval requests |
-| `GET /customers`, `GET /customers/{id}` | Admin | Callers, with their phone numbers, number of calls and last call. Most recent first, up to 500 |
+| `GET /customers` | Admin | Most recent first, up to 500, without merged ones. `q` matches part of a name, email or phone number (digits match however the number is written) |
+| `POST /customers`, `GET`, `PATCH /customers/{id}` | Admin | Name, address, `contacts` (phone and email), calls and last call. A merged customer has `merged_into_id` and can't be changed (`409 already_merged`) |
+| `POST /customers/{id}/contacts`, `DELETE /customers/{id}/contacts/{contact_id}` | Admin | `{"kind": "phone" \| "email", "value"}`. `409 contact_taken` when another customer has it: merge them instead. Adding one the customer already has changes nothing |
+| `GET`, `POST /customers/{id}/notes`, `DELETE /customers/{id}/notes/{note_id}` | Admin | The owner's notes, newest first. The assistant never sees them; the audit log records that a note changed, not its words |
+| `POST /customers/{id}/merge` | Admin | `{"other_id"}`. Moves the other's contacts, calls, requests and notes here, fills a missing name or address, and leaves the other empty, pointing here. Audited with the counts moved. Not reversible |
 | `GET /approvals` | Admin | `status` = pending, approved or declined. Newest first, up to 200 |
 | `POST /approvals/{id}/decision` | Admin | `{"decision": "approved" \| "declined"}`. Records the decision once (`409 already_decided` after), audited. It books, sends and promises nothing |
 | `GET /phone-numbers` | Admin | The business's active numbers. Numbers are connected by the site's operator with `python -m app.operator connect-number`, which points the number at this site at Twilio, and is audited as `platform_admin` with a reason and the number's last four digits |

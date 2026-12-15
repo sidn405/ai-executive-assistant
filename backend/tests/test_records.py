@@ -71,11 +71,8 @@ async def test_a_call_shows_with_its_summary_transcript_and_decisions(
     assert (approval["kind"], approval["status"]) == ("booking", "pending")
 
     [person] = await demo.get("customers")
-    assert (person["display_name"], person["phones"], person["calls"]) == (
-        "Dana Reyes",
-        [CALLER],
-        1,
-    )
+    phones = [c["value"] for c in person["contacts"] if c["kind"] == "phone"]
+    assert (person["display_name"], phones, person["calls"]) == ("Dana Reyes", [CALLER], 1)
     assert await demo.get(f"customers/{person['id']}") == person
     # Another caller's call is not on Dana's page.
     other = line.params(number, From="+13125550111")

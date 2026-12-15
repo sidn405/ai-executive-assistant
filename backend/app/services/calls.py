@@ -173,12 +173,18 @@ async def record_call(database: Database, business: Business, *, call_id: str, c
         )
 
 
-async def _customer_for(session: AsyncSession, tenant_id: UUID, number: str) -> UUID:
-    """The customer with this phone number, created if there is none."""
-    # Two calls from a new number at once must not make two customers.
+async def lock_phone(session: AsyncSession, tenant_id: UUID, number: str) -> None:
+    """Held until the transaction ends by anything that decides whose number this is: a call
+    finding its customer, the owner adding the number, or a merge moving it."""
     await session.execute(
         select(func.pg_advisory_xact_lock(func.hashtextextended(f"{tenant_id}:{number}", 0)))
     )
+
+
+async def _customer_for(session: AsyncSession, tenant_id: UUID, number: str) -> UUID:
+    """The customer with this phone number, created if there is none."""
+    # Two calls from a new number at once must not make two customers.
+    await lock_phone(session, tenant_id, number)
     found: UUID | None = await session.scalar(
         select(CustomerContact.customer_id).where(
             CustomerContact.kind == "phone", CustomerContact.value == number
