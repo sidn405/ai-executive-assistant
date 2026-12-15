@@ -17,7 +17,7 @@ from app.models.conversation import (
     TenantSpend,
     UsageEvent,
 )
-from app.models.customers import Customer, CustomerContact, CustomerNote
+from app.models.customers import Customer, CustomerContact, CustomerNote, Lead
 from app.models.outbox import OutboxEvent
 from app.models.telephony import (
     AnsweringRules,
@@ -47,6 +47,7 @@ __all__ = [
     "EmailToken",
     "Faq",
     "IndustryTemplate",
+    "Lead",
     "Membership",
     "Message",
     "OutboxEvent",

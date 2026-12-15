@@ -188,6 +188,7 @@ test("an owner adds a customer and lands on their record", async () => {
     "POST /customers": () => Response.json(sam, { status: 201 }),
     "GET /customers/p2": () => Response.json(sam),
     "GET /customers/p2/notes": () => Response.json([]),
+    "GET /leads?customer_id=p2": () => Response.json([]),
     "GET /calls?customer_id=p2": () => Response.json([]),
   });
   open("/customers");
@@ -204,6 +205,7 @@ test("a customer's record keeps notes and explains a number that belongs to some
     "GET /customers/p1/notes": () => Response.json(notes),
     "POST /customers/p1/notes": () => { notes = [{ id: "n1", body: "Gate code is on the fridge.", written_at: "2027-01-05T10:00:00Z", written_by: "Ana Owner" }]; return Response.json(notes, { status: 201 }); },
     "POST /customers/p1/contacts": problem(409, "contact_taken", "Another customer has this phone number. If they are the same person, merge the two."),
+    "GET /leads?customer_id=p1": () => Response.json([]),
     "GET /calls?customer_id=p1": () => Response.json([aCall]),
   });
   open("/customers/p1");
@@ -216,11 +218,11 @@ test("a customer's record keeps notes and explains a number that belongs to some
   expect(await screen.findByText(/merge the two/)).toBeTruthy();
 });
 
-test("merging asks first, then sends the duplicate", async () => {
+test("merging asks first, then sends the duplicate, and says so even if a list fails to reload", async () => {
   const fetch = serve({
     "GET /customers/p1": () => Response.json(dana),
     "GET /customers/p1/notes": () => Response.json([]),
-    "GET /calls?customer_id=p1": () => Response.json([]),
+        "GET /calls?customer_id=p1": () => Response.json([]),
     "GET /customers?q=sam": () => Response.json([dana, sam]),
     "POST /customers/p1/merge": () => Response.json(dana),
   });
@@ -232,6 +234,66 @@ test("merging asks first, then sends the duplicate", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Merge" }));
   expect(await screen.findByText("Merged.")).toBeTruthy();
   expect(sent(fetch, "POST", "/customers/p1/merge")?.body).toEqual({ other_id: "p2" });
+});
+
+const aLead = {
+  id: "l1", customer_id: "p1", customer_name: "Dana Reyes", call_id: "k1", title: "Deep clean, next Friday", stage: "new",
+  source: "call", estimated_value_cents: null, created_at: "2027-01-04T15:05:00Z", closed_at: null,
+};
+
+test("leads are listed open first, and their stage changes in place", async () => {
+  let stage = "new";
+  const fetch = serve({
+    "GET /leads?stage=open": () => Response.json([{ ...aLead, stage }]),
+    "GET /leads": () => Response.json([{ ...aLead, stage }]),
+    "PATCH /leads/l1": () => { stage = "quoted"; return Response.json({ ...aLead, stage }); },
+  });
+  open("/leads");
+  expect(await screen.findByText("Deep clean, next Friday")).toBeTruthy();
+  expect(screen.getByText(/No estimate/)).toBeTruthy();
+  expect(screen.getByText(/never counted as revenue/)).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("Stage of Deep clean, next Friday"), { target: { value: "quoted" } });
+  await waitFor(() => expect(sent(fetch, "PATCH", "/leads/l1")?.body).toEqual({ stage: "quoted" }));
+  fireEvent.click(screen.getByRole("button", { name: "All" }));
+  expect(await screen.findByDisplayValue("Quoted")).toBeTruthy();
+});
+
+test("an estimate is typed in dollars and sent in cents, and nonsense is refused", async () => {
+  const fetch = serve({
+    "GET /leads?stage=open": () => Response.json([aLead]),
+    "PATCH /leads/l1": () => Response.json({ ...aLead, estimated_value_cents: 24950 }),
+  });
+  open("/leads");
+  fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+  await fill({ "Estimate (optional)": "about 200" }, "Save");
+  expect(await screen.findByText(/Enter the estimate in dollars/)).toBeTruthy();
+  expect(sent(fetch, "PATCH", "/leads/l1")).toBeUndefined();
+  await fill({ "Estimate (optional)": "$249.50" }, "Save");
+  await waitFor(() => expect(sent(fetch, "PATCH", "/leads/l1")?.body).toEqual({ title: "Deep clean, next Friday", estimated_value_cents: 24950 }));
+});
+
+test("a lead is added for a customer found by search", async () => {
+  const fetch = serve({
+    "GET /leads?stage=open": () => Response.json([]),
+    "GET /customers?q=dana": () => Response.json([dana]),
+    "POST /leads": () => Response.json(aLead, { status: 201 }),
+  });
+  open("/leads");
+  fireEvent.click(await screen.findByRole("button", { name: "Add a lead" }));
+  await fill({ "What they want": "Window clean" }, "Add lead");
+  expect(await screen.findByText("Choose the customer first.")).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("Customer"), { target: { value: "dana" } });
+  fireEvent.click(await screen.findByRole("button", { name: "Dana Reyes" }));
+  await fill({ "What they want": "Window clean", "Estimate (optional)": "120" }, "Add lead");
+  await waitFor(() => expect(sent(fetch, "POST", "/leads")?.body).toEqual({ customer_id: "p1", title: "Window clean", estimated_value_cents: 12000 }));
+});
+
+test("the dashboard shows estimates as estimates, apart from revenue", async () => {
+  serve({ "GET /dashboard/summary": () => Response.json({ ...summary, leads: { open: 3, estimated_value_cents: 30000, without_estimate: 1, won_last_30_days: 2 } }) });
+  open("/");
+  expect(await screen.findByText("Estimated value of open leads")).toBeTruthy();
+  expect(screen.getByText("$300.00")).toBeTruthy();
+  expect(screen.getByText("Your own estimates, not revenue. 1 without an estimate")).toBeTruthy();
 });
 
 test("a merged record leads to the one it became", async () => {

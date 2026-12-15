@@ -4,10 +4,11 @@ import { Link, useParams } from "react-router";
 import { Field, FormError, SaveBar, Select, TextArea, textButton } from "../../components/Form";
 import { Loading } from "../../components/Status";
 import { useBusiness } from "../../hooks/useBusiness";
-import type { CallItem, CustomerItem, CustomerNote } from "../../services/api";
+import type { CallItem, CustomerItem, CustomerNote, Lead } from "../../services/api";
 import { OwnersOnly } from "../calls/OwnersOnly";
 import { CallList, when } from "../calls/parts";
 import { button, contacts, name, quiet, useCustomers } from "./Customers";
+import { LeadList, NewLead } from "./Leads";
 
 export function CustomerDetail() {
   return <OwnersOnly title="Customer"><Customer /></OwnersOnly>;
@@ -17,7 +18,7 @@ export function CustomerDetail() {
 function useRefresh() {
   const { key } = useBusiness();
   const queryClient = useQueryClient();
-  return () => Promise.all(["customers", "calls", "approvals", "dashboard"].map((k) => queryClient.invalidateQueries({ queryKey: [...key, k] })));
+  return () => Promise.all(["customers", "calls", "approvals", "leads", "dashboard"].map((k) => queryClient.invalidateQueries({ queryKey: [...key, k] })));
 }
 
 function Customer() {
@@ -45,6 +46,7 @@ function Customer() {
       </header>
       <Details customer={c} />
       <Contacts customer={c} />
+      <CustomerLeads customer={c} />
       <Notes id={c.id} />
       <section aria-labelledby="calls">
         <h2 id="calls" className="mb-2 font-medium">Calls</h2>
@@ -60,7 +62,7 @@ function Details({ customer }: { customer: CustomerItem }) {
   const refresh = useRefresh();
   const save = useMutation({
     mutationFn: (body: Record<string, string>) => api.patch<CustomerItem>(`/customers/${customer.id}`, body),
-    onSuccess: refresh,
+    onSuccess: () => { void refresh(); },
   });
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -85,11 +87,11 @@ function Contacts({ customer }: { customer: CustomerItem }) {
   const refresh = useRefresh();
   const add = useMutation({
     mutationFn: (body: { kind: string; value: string }) => api.post<CustomerItem>(`/customers/${customer.id}/contacts`, body),
-    onSuccess: refresh,
+    onSuccess: () => { void refresh(); },
   });
   const remove = useMutation({
     mutationFn: (contactId: string) => api.delete(`/customers/${customer.id}/contacts/${contactId}`),
-    onSuccess: refresh,
+    onSuccess: () => { void refresh(); },
   });
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -172,6 +174,22 @@ function Notes({ id }: { id: string }) {
   );
 }
 
+function CustomerLeads({ customer }: { customer: CustomerItem }) {
+  const { api, key } = useBusiness();
+  const [adding, setAdding] = useState(false);
+  const leads = useQuery({ queryKey: [...key, "leads", "customer", customer.id], queryFn: () => api.get<Lead[]>(`/leads?customer_id=${customer.id}`) });
+  return (
+    <section aria-labelledby="leads">
+      <div className="mb-2 flex items-baseline justify-between gap-4">
+        <h2 id="leads" className="font-medium">Leads</h2>
+        {!adding && <button type="button" className={textButton} onClick={() => setAdding(true)}>Add a lead</button>}
+      </div>
+      {adding && <div className="mb-4"><NewLead customer={customer} close={() => setAdding(false)} /></div>}
+      {leads.data ? <LeadList leads={leads.data} empty="No leads." /> : <Loading error={leads.error} retry={leads.refetch} />}
+    </section>
+  );
+}
+
 function Calls({ id }: { id: string }) {
   const { api, key } = useBusiness();
   const calls = useQuery({ queryKey: [...key, "calls", "customer", id], queryFn: () => api.get<CallItem[]>(`/calls?customer_id=${id}`) });
@@ -187,7 +205,7 @@ function Merge({ customer }: { customer: CustomerItem }) {
   const found = useCustomers(q);
   const merge = useMutation({
     mutationFn: (otherId: string) => api.post<CustomerItem>(`/customers/${customer.id}/merge`, { other_id: otherId }),
-    onSuccess: async () => { setChosen(null); setQ(""); await refresh(); },
+    onSuccess: () => { setChosen(null); setQ(""); void refresh(); },
   });
   const others = q.trim() ? (found.data ?? []).filter((c) => c.id !== customer.id).slice(0, 8) : [];
   return (

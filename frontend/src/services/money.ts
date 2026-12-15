@@ -7,6 +7,10 @@ export function parsePrice(text: string): number | undefined {
   return Number(match[1].replaceAll(",", "") + (match[2] ?? "").padEnd(2, "0"));
 }
 
+/** An amount in US cents, such as an estimate. */
+export const formatCents = (cents: number) =>
+  new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(cents / 100);
+
 /** A running cost. Never rounds a real cost down to nothing. */
 export function formatCost(micros: number) {
   if (micros > 0 && micros < 10_000) return "Under $0.01";

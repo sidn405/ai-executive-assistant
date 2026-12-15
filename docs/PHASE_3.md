@@ -19,14 +19,16 @@ give the assistant instructions by phone. Uploaded documents are answered from a
 | P5 | Uploaded files | Kept in an S3-compatible bucket, private, with short-lived download links. Which provider is decided at step 3.6, with prices | A Railway volume can't be shared between the web server and the worker |
 | P6 | Embeddings for document search | Voyage AI, a new vendor | Anthropic has no embeddings service (decision D7). Until approved, search uses Postgres full-text only. Price checked when you decide; expected to be pennies a month for one business |
 | P7 | Email | **Sending** through Resend from the business's own address, once its domain is verified. **Reading** the inbox (Gmail, Outlook) only after Google's verification and security assessment, which needs a quote | Gmail reading uses restricted scopes (see [COSTS.md](COSTS.md) §4). No email leaves without approval or a category rule you set |
+| P9 | Calendars | **Decided 15 December 2026: two-way sync with Apple iCloud, Google and Outlook, Apple first** because the owner uses it. All three are free | Apple has no app approval: each owner makes an app-specific password in their Apple account and enters it in the app's settings, where it is stored encrypted and never shown again. Google and Microsoft need free app registrations. A paid service covering all three was not chosen |
 | P8 | Owner voice commands | The owner rings the business's number from their own phone and gives a PIN. Caller ID alone is never enough, because it can be faked. Actions by voice are limited to what the dashboard allows, with the same approvals | Lets the owner say "move Dana to Friday" or "what's on tomorrow?" |
 
 ## What you do yourself
 
 1. **Approve this plan,** or change any decision above.
-2. **Google:** create a Google Cloud project with an OAuth client for Calendar (step 3.7). Calendar scopes need Google's ordinary verification, not the security assessment. I'll give the exact steps.
-3. **Microsoft:** register an app in Microsoft Entra for Outlook calendars (step 3.7).
-4. **Decide P6 and P7** when those steps come, with the prices in front of you.
+2. **Apple:** when step 3.7 comes, make an app-specific password in your Apple account and type it into the app's settings yourself, never into this chat. I'll give the exact steps.
+3. **Google:** create a Google Cloud project with an OAuth client for Calendar (step 3.7). Calendar scopes need Google's ordinary verification, not the security assessment. I'll give the exact steps.
+4. **Microsoft:** register an app in Microsoft Entra for Outlook calendars (step 3.7).
+5. **Decide P6 and P7** when those steps come, with the prices in front of you.
 
 ## Steps
 
@@ -40,7 +42,7 @@ Each step ends with passing tests, a working site and updated documents. Steps 3
 | 3.4 | **Calendar and appointments.** Working hours, service lengths, buffers and closures give free times. The assistant offers times and holds a pending appointment; the owner approves or declines | Fifty simultaneous attempts on one slot produce exactly one booking |
 | 3.5 | **Quotes and invoices.** Line items from stored prices, numbering, tax, branding, PDF preview and download, sending by email after approval | Every document type previews, downloads and carries the business's branding |
 | 3.6 | **Document upload and search.** PDFs and text uploaded to the knowledge base, split and searched, answered from with the source named. Vectors once P6 is approved | Retrieval meets an agreed accuracy on a test set, with no cross-tenant results |
-| 3.7 | **Google and Outlook calendars.** Two-way sync of appointments, with free/busy from the owner's own calendar | Appointments sync with a real Google and a real Outlook calendar |
+| 3.7 | **Apple, Google and Outlook calendars.** Two-way sync of appointments, with free/busy from the owner's own calendar. Apple first, through its standard calendar protocol (CalDAV); the Python package for it is a new dependency, approved at this step | Appointments sync both ways with a real iCloud, Google and Outlook calendar |
 | 3.8 | **Email.** Sending from the business's address, drafts for approval, category rules. Reading the inbox once P7's verification is done | No email leaves without approval or an explicit category rule |
 | 3.9 | **Briefings and voice commands.** A morning email with today's appointments, tasks, calls and decisions; the owner's PIN-protected phone line | The briefing has only stored figures; a wrong PIN gets nothing |
 | 3.10 | **Dashboard and acceptance.** The remaining Phase 3 pages and figures, and the acceptance script below | The script passes |
@@ -49,7 +51,8 @@ Each step ends with passing tests, a working site and updated documents. Steps 3
 
 | Step | State |
 |---|---|
-| 3.1 | Built. Adding and editing customers, phone numbers and email, an address, notes, search, and merging duplicates. A merge moves contacts, calls, requests and notes, waits for any call arriving from the duplicate's number, and is audited. Notes stay out of the assistant and out of the audit log. Eleven deliberate faults were each caught, one only after a test was added for a call arriving during a merge |
+| 3.1 | Built. Adding and editing customers, phone numbers and email, an address, notes, search, and merging duplicates. A merge moves contacts, calls, requests and notes, waits for any call arriving from the duplicate's number, and is audited. Notes stay out of the assistant and out of the audit log. Eleven deliberate faults were each caught, one only after a test was added for a call arriving during a merge. A deadlock between a merge and an arriving call, found during step 3.2, was fixed there: merges now take a lock that doesn't block a call saving its record |
+| 3.2 | Built. Leads with stages and the owner's own estimate. A call asking for a booking or quote makes one lead, with no value; leads move with a merge. The home page shows open leads, their estimated value (labelled as estimates, not revenue, with how many have none) and leads won in 30 days; revenue stays "not built yet" until invoices. Eleven deliberate faults were each caught, one only after a test was strengthened |
 
 ## Acceptance script
 
@@ -70,4 +73,4 @@ Prices are confirmed at each decision; none of these start without your approval
 | Claude for calendar, quotes and briefings | Within the existing daily limits ($1 per business, $5 for the site) |
 | Embeddings (P6) | Expected under $1 a month for one business; confirmed before approval |
 | File storage (P5) | Expected under $1 a month at this size; confirmed before approval |
-| Google and Microsoft apps | Free to register. Gmail reading needs a security assessment, priced on request |
+| Apple, Google and Microsoft calendar access | Free. Apple needs no registration; Google and Microsoft apps are free to register. Gmail reading needs a security assessment, priced on request |

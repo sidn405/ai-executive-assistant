@@ -16,7 +16,7 @@ from sqlalchemy.orm import aliased
 
 from app.auth.tenancy import Access
 from app.errors import AppError
-from app.models import ApprovalRequest, Call, Customer, CustomerContact, CustomerNote, User
+from app.models import ApprovalRequest, Call, Customer, CustomerContact, CustomerNote, Lead, User
 from app.services import audit
 from app.services.calls import lock_phone
 
@@ -128,7 +128,7 @@ async def create(
 
 
 async def update_details(access: Access, customer_id: UUID, changes: dict[str, Any]) -> None:
-    customer = await _current(access, customer_id)
+    customer = await changeable(access, customer_id)
     for name, value in changes.items():
         setattr(customer, name, value)
     if changes:
@@ -138,7 +138,7 @@ async def update_details(access: Access, customer_id: UUID, changes: dict[str, A
 
 
 async def add_contact(access: Access, customer_id: UUID, kind: Kind, value: str) -> None:
-    await _current(access, customer_id)
+    await changeable(access, customer_id)
     if not await _add_contact(access, customer_id, kind, value):
         return  # it was already theirs
     audit.record(
@@ -177,7 +177,7 @@ async def _add_contact(access: Access, customer_id: UUID, kind: str, value: str)
 
 
 async def remove_contact(access: Access, customer_id: UUID, contact_id: UUID) -> None:
-    await _current(access, customer_id)
+    await changeable(access, customer_id)
     contact = await access.session.scalar(
         select(CustomerContact).where(
             CustomerContact.id == contact_id, CustomerContact.customer_id == customer_id
@@ -206,7 +206,7 @@ async def list_notes(access: Access, customer_id: UUID) -> list[NoteRow]:
 
 
 async def add_note(access: Access, customer_id: UUID, body: str) -> UUID:
-    await _current(access, customer_id)
+    await changeable(access, customer_id)
     note = CustomerNote(
         tenant_id=access.tenant_id, customer_id=customer_id, body=body, written_by=access.user_id
     )
@@ -229,7 +229,7 @@ async def delete_note(access: Access, customer_id: UUID, note_id: UUID) -> None:
 
 
 async def merge(access: Access, keep_id: UUID, other_id: UUID) -> dict[str, int]:
-    """Moves everything of `other_id` to `keep_id`: contacts, calls, requests and notes.
+    """Moves everything of `other_id` to `keep_id`: contacts, calls, requests, notes and leads.
 
     The other record stays, empty, pointing at the one kept. A name or address the kept
     record lacks is taken from the other; nothing the kept record has is overwritten.
@@ -241,7 +241,10 @@ async def merge(access: Access, keep_id: UUID, other_id: UUID) -> dict[str, int]
             select(Customer)
             .where(Customer.id.in_([keep_id, other_id]))
             .order_by(Customer.id)  # always the same order, so two merges can't deadlock
-            .with_for_update()
+            # No key update: a call saving a record that points at one of these customers
+            # only needs the row to stay, and must not wait for the merge, which may be
+            # waiting for that call's number.
+            .with_for_update(key_share=True)  # FOR NO KEY UPDATE
         )
     ).all()
     found = {c.id: c for c in locked}
@@ -264,6 +267,7 @@ async def merge(access: Access, keep_id: UUID, other_id: UUID) -> dict[str, int]
         ("calls", Call),
         ("requests", ApprovalRequest),
         ("notes", CustomerNote),
+        ("leads", Lead),
     ):
         result = await access.session.execute(
             update(table)
@@ -281,10 +285,12 @@ async def merge(access: Access, keep_id: UUID, other_id: UUID) -> dict[str, int]
     return moved
 
 
-async def _current(access: Access, customer_id: UUID) -> Customer:
+async def changeable(access: Access, customer_id: UUID) -> Customer:
     """A customer that can still be changed: one merged away can't."""
     customer = await access.session.scalar(
-        select(Customer).where(Customer.id == customer_id).with_for_update()
+        select(Customer)
+        .where(Customer.id == customer_id)
+        .with_for_update(key_share=True)  # FOR NO KEY UPDATE
     )
     if customer is None:
         raise AppError(404, "not_found", "There is no such customer.")
