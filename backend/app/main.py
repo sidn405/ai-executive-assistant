@@ -6,7 +6,17 @@ from contextlib import asynccontextmanager, suppress
 
 from fastapi import APIRouter, Depends, FastAPI
 
-from app.api import assistant, auth, business, catalog, conversations, dashboard, dev_outbox, health
+from app.api import (
+    assistant,
+    auth,
+    business,
+    catalog,
+    conversations,
+    dashboard,
+    dev_outbox,
+    health,
+    twilio,
+)
 from app.auth.dependencies import require_same_origin
 from app.config import Settings, get_settings
 from app.dependencies import Resources
@@ -49,8 +59,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     register_error_handlers(app)
 
-    # Applies to every browser route, so a new one cannot forget it. Provider webhooks will be
-    # mounted separately and check signatures instead.
+    # Applies to every browser route, so a new one cannot forget it. Provider webhooks are
+    # mounted separately below and check signatures instead.
     v1 = APIRouter(prefix="/api/v1", dependencies=[Depends(require_same_origin)])
     v1.include_router(health.router)
     v1.include_router(auth.router)
@@ -62,6 +72,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     if settings.dev_outbox_enabled:
         v1.include_router(dev_outbox.router)
     app.include_router(v1)
+    webhooks = APIRouter(prefix="/api/v1")
+    webhooks.include_router(twilio.router)
+    app.include_router(webhooks)
     if settings.web_dir:
         serve_frontend(app, settings.web_dir)
 

@@ -16,6 +16,9 @@ PRODUCTION: dict[str, Any] = {
     "mail_provider": "resend",
     "resend_api_key": "test-key",
     "mail_from": "Example <hello@example.com>",
+    "telephony_provider": "twilio",
+    "twilio_account_sid": "AC" + "1" * 32,
+    "twilio_auth_token": "test-token",
 }
 
 
@@ -34,6 +37,9 @@ def test_complete_production_settings_are_accepted() -> None:
         ({"anthropic_api_key": None}, "ANTHROPIC_API_KEY"),
         ({"resend_api_key": None}, "RESEND_API_KEY"),
         ({"mail_from": None}, "MAIL_FROM"),
+        ({"telephony_provider": "mock"}, "mocks are refused"),
+        ({"twilio_auth_token": None}, "TWILIO_AUTH_TOKEN"),
+        ({"twilio_account_sid": None}, "TWILIO_ACCOUNT_SID"),
     ],
 )
 def test_unsafe_production_settings_are_refused(change: dict[str, Any], message: str) -> None:

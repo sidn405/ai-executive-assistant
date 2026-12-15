@@ -18,6 +18,7 @@ from app.models.conversation import (
     UsageEvent,
 )
 from app.models.outbox import OutboxEvent
+from app.models.telephony import PhoneNumber, WebhookEvent
 
 __all__ = [
     "Assistant",
@@ -34,6 +35,7 @@ __all__ = [
     "Membership",
     "Message",
     "OutboxEvent",
+    "PhoneNumber",
     "PlatformSpend",
     "Service",
     "Tenant",
@@ -41,4 +43,5 @@ __all__ = [
     "UsageEvent",
     "User",
     "UserSession",
+    "WebhookEvent",
 ]

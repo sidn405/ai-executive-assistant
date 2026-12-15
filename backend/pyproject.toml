@@ -15,6 +15,7 @@ dependencies = [
     "resend>=2.57.1",
     "sqlalchemy[asyncio]>=2.1.10",
     "structlog>=26.1.0",
+    "twilio>=9",
     "uvicorn>=0.56.0",
 ]
 
@@ -55,3 +56,8 @@ dev = [
     "pytest-asyncio>=1.5.0",
     "ruff>=0.17.7",
 ]
+
+[[tool.mypy.overrides]]
+# Twilio's SDK ships without type information.
+module = ["twilio.*"]
+ignore_missing_imports = true

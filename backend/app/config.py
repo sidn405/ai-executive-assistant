@@ -27,6 +27,7 @@ class Settings(BaseSettings):
 
     llm_provider: Literal["mock", "anthropic"] = "mock"
     mail_provider: Literal["mock", "resend"] = "mock"
+    telephony_provider: Literal["mock", "twilio"] = "mock"
     anthropic_api_key: SecretStr | None = None
     resend_api_key: SecretStr | None = None
     llm_model_chat: str = "claude-opus-5-5"
@@ -35,6 +36,9 @@ class Settings(BaseSettings):
     llm_daily_spend_limit_usd: Decimal = Field(default=Decimal(5), gt=0)
     llm_tenant_daily_spend_limit_usd: Decimal = Field(default=Decimal(1), gt=0)
     mail_from: str | None = None
+    # Twilio signs its requests with the account's auth token, so checking them needs it.
+    twilio_account_sid: str | None = None
+    twilio_auth_token: SecretStr | None = None
 
     # Convenient locally. Deployed environments run `python -m app.workers` separately.
     worker_in_api: bool = False
@@ -61,7 +65,11 @@ class Settings(BaseSettings):
 
     @property
     def mocked_providers(self) -> list[str]:
-        providers = {"llm": self.llm_provider, "mail": self.mail_provider}
+        providers = {
+            "llm": self.llm_provider,
+            "mail": self.mail_provider,
+            "telephony": self.telephony_provider,
+        }
         return [name for name, value in providers.items() if value == "mock"]
 
     @model_validator(mode="after")
@@ -73,6 +81,12 @@ class Settings(BaseSettings):
             problems.append("MAIL_PROVIDER=resend requires RESEND_API_KEY")
         if self.mail_provider == "resend" and not self.mail_from:
             problems.append("MAIL_PROVIDER=resend requires MAIL_FROM")
+        if self.telephony_provider == "twilio" and not (
+            self.twilio_account_sid and self.twilio_auth_token
+        ):
+            problems.append(
+                "TELEPHONY_PROVIDER=twilio requires TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN"
+            )
         if self.app_env == "production":
             if self.mocked_providers:
                 problems.append(f"mocks are refused in production: {self.mocked_providers}")

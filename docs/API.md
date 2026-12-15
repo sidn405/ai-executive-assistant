@@ -54,10 +54,18 @@ A failure after the stream has started arrives as `error` with a `code` and a `d
 `assistant_unavailable`, `assistant_setup`, `assistant_declined`, `spending_limit` or `platform_limit`. The text streamed before it must be
 discarded: nothing from a failed turn is stored. If the browser goes away, the reply is still finished and stored.
 
+## Phase 2 endpoints
+
+Provider webhooks sit outside the browser routes: no cookie, no `Origin` check. Each is trusted only after its signature checks out.
+
+| Endpoint | Caller | Notes |
+|---|---|---|
+| `POST /webhooks/twilio/voice` | Twilio, signed | A call to one of our numbers. Replies with TwiML. The signature is checked against `PUBLIC_APP_URL` plus the path, so that setting must be the address Twilio was given. A forged or wrongly signed request gets `403` and changes nothing; a repeat of the same `CallSid` gets the same reply and is recorded once. Until step 2.2, callers hear the greeting with its AI disclosure and are told the line cannot take calls yet |
+
 ## Later phases
 
 | Phase | Resources |
 |---|---|
-| 2 | `/webhooks/twilio/voice`, `/webhooks/twilio/status`, `/webhooks/twilio/connect-action`, `WSS /telephony/relay`, `/calls`, `/phone-numbers`, `/customers`, `/notifications`, `/approvals` |
+| 2 | `/webhooks/twilio/status`, `/webhooks/twilio/connect-action`, `WSS /telephony/relay`, `/calls`, `/phone-numbers`, `/customers`, `/notifications`, `/approvals` |
 | 3 | `/leads`, `/appointments`, `/tasks`, `/emails`, `/integrations/{provider}/connect` and `/callback`, `/knowledge/documents`, `/documents`, `/invoices` |
 | 4 | `/automations`, `/outbound-calls`, `/billing/checkout`, `/billing/portal`, `/webhooks/stripe`, `/usage`, `/platform-admin/*` |

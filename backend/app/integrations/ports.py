@@ -1,6 +1,6 @@
 """Interfaces the services depend on. Adapters live in `integrations/<provider>/`."""
 
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import ROUND_UP, Decimal
 from typing import Any, Literal, Protocol
@@ -73,6 +73,20 @@ class LanguageModel(Protocol):
         ...
 
     async def close(self) -> None: ...
+
+
+class CallProvider(Protocol):
+    """A telephone service that sends us signed requests and takes instructions in reply."""
+
+    name: str
+
+    def is_genuine(self, url: str, params: Mapping[str, str], signature: str) -> bool:
+        """True only if the request was signed by our account at the provider."""
+        ...
+
+    def say_and_hang_up(self, text: str, *, language: str) -> str:
+        """The reply that reads `text` aloud to the caller and ends the call."""
+        ...
 
 
 class TransactionalMailer(Protocol):
