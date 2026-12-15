@@ -17,6 +17,7 @@ from sqlalchemy.orm import aliased
 from app.auth.tenancy import Access
 from app.errors import AppError
 from app.models import (
+    Appointment,
     ApprovalRequest,
     Call,
     Customer,
@@ -279,6 +280,7 @@ async def merge(access: Access, keep_id: UUID, other_id: UUID) -> dict[str, int]
         ("notes", CustomerNote),
         ("leads", Lead),
         ("tasks", Task),
+        ("appointments", Appointment),
     ):
         result = await access.session.execute(
             update(table)

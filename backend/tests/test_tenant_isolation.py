@@ -117,6 +117,16 @@ ROWS: dict[str, Callable[[Business], dict[str, Any]]] = {
         "value": "+13125550100",
     },
     "customer_notes": lambda b: {"customer_id": b.customer_id, "body": "Prefers mornings."},
+    "appointments": lambda b: {
+        "customer_id": b.customer_id,
+        "call_id": b.call_id,
+        "title": "Standard home clean",
+        "starts_at": datetime(2027, 1, 4, 16, tzinfo=UTC),
+        "ends_at": datetime(2027, 1, 4, 18, tzinfo=UTC),
+        "held_until": datetime(2027, 1, 4, 18, tzinfo=UTC),
+        "status": "pending",
+        "source": "assistant",
+    },
     "tasks": lambda b: {
         "customer_id": b.customer_id,
         "call_id": b.call_id,
@@ -476,6 +486,7 @@ async def test_application_role_has_only_the_expected_rights(database: Database)
     expected |= {"call_summaries": {"SELECT", "INSERT"}, "approval_requests": read_write}
     expected |= {"answering_rules": read_write}
     expected |= {"leads": read_write}  # closed as lost, never deleted
+    expected |= {"appointments": read_write}  # cancelled or declined, never deleted
     expected |= {"webhook_events": {"SELECT", "INSERT"}}
     expected |= {"messages": {"SELECT", "INSERT"}, "usage_events": {"SELECT", "INSERT"}}
     async with database._engine.connect() as connection:

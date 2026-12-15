@@ -30,7 +30,9 @@ function serve(answers: Record<string, Answer>) {
     ...answers,
   };
   const fetch = vi.fn(async (url: string, init?: RequestInit) => {
-    const answer = all[`${init?.method ?? "GET"} ${url.replace("/api/v1", "")}`];
+    const asked = `${init?.method ?? "GET"} ${url.replace("/api/v1", "")}`;
+    // A key ending in * answers every request that starts with the rest of it.
+    const answer = all[asked] ?? Object.entries(all).find(([k]) => k.endsWith("*") && asked.startsWith(k.slice(0, -1)))?.[1];
     if (!answer) throw new TypeError("network error");
     return answer();
   });
@@ -117,8 +119,8 @@ test("says so when the API does not answer", async () => {
 
 test("unbuilt sections say so and show no figures", async () => {
   serve({});
-  open("/calendar");
-  expect(await screen.findByRole("heading", { level: 1, name: "Calendar" })).toBeTruthy();
+  open("/documents");
+  expect(await screen.findByRole("heading", { level: 1, name: "Documents" })).toBeTruthy();
   expect(screen.getByText("Not built yet. Planned for phase 3.")).toBeTruthy();
 });
 
@@ -190,6 +192,7 @@ test("an owner adds a customer and lands on their record", async () => {
     "GET /customers/p2/notes": () => Response.json([]),
     "GET /leads?customer_id=p2": () => Response.json([]),
     "GET /tasks?status=open&customer_id=p2": () => Response.json([]),
+    "GET /appointments?customer_id=p2": () => Response.json([]),
     "GET /calls?customer_id=p2": () => Response.json([]),
   });
   open("/customers");
@@ -208,6 +211,7 @@ test("a customer's record keeps notes and explains a number that belongs to some
     "POST /customers/p1/contacts": problem(409, "contact_taken", "Another customer has this phone number. If they are the same person, merge the two."),
     "GET /leads?customer_id=p1": () => Response.json([]),
     "GET /tasks?status=open&customer_id=p1": () => Response.json([]),
+    "GET /appointments?customer_id=p1": () => Response.json([]),
     "GET /calls?customer_id=p1": () => Response.json([aCall]),
   });
   open("/customers/p1");
@@ -344,6 +348,61 @@ test("the dashboard counts tasks", async () => {
   open("/");
   expect(await screen.findByText("Past their due time")).toBeTruthy();
   expect(screen.getByText("Due later today")).toBeTruthy();
+});
+
+const anAppointment = {
+  id: "a1", title: "Standard home clean", notes: null, customer_id: "p1", customer_name: "Dana Reyes", service_id: "s1",
+  service_name: "Standard home clean", call_id: "k1", starts_at: "2027-01-04T16:00:00Z", ends_at: "2027-01-04T18:00:00Z",
+  status: "pending", source: "assistant", decided_at: null, created_at: "2027-01-01T00:00:00Z",
+};
+const calendar = {
+  "GET /appointments?status=pending*": () => Response.json([anAppointment]),
+  "GET /appointments?status=confirmed*": () => Response.json([]),
+  "GET /appointments/settings": () => Response.json({ buffer_minutes: 15, booking_days_ahead: 30 }),
+};
+
+test("a time the assistant held is approved on the calendar", async () => {
+  const fetch = serve({
+    ...calendar,
+    "POST /appointments/a1/decision": () => Response.json({ ...anAppointment, status: "confirmed" }),
+  });
+  open("/calendar");
+  expect(await screen.findByText("Standard home clean")).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Held on a call" }).getAttribute("href")).toBe("/calls/k1");
+  expect(screen.getByText("Waiting for approval")).toBeTruthy();
+  expect(screen.getByText("Nothing booked.")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+  await waitFor(() => expect(sent(fetch, "POST", "/appointments/a1/decision")?.body).toEqual({ decision: "approved" }));
+});
+
+test("a free time fills in a new appointment's start", async () => {
+  const free = "2027-01-04T15:00:00Z";
+  const fetch = serve({
+    ...calendar,
+    "GET /services": () => Response.json([
+      { id: "s1", name: "Standard home clean", duration_minutes: 120, active: true },
+      { id: "s2", name: "Office cleaning", duration_minutes: null, active: true },
+    ]),
+    "GET /appointments/free-times?service_id=s1": () => Response.json({ minutes: 120, times: [free] }),
+    "POST /appointments": () => Response.json({ ...anAppointment, status: "confirmed" }, { status: 201 }),
+  });
+  open("/calendar");
+  fireEvent.click(await screen.findByRole("button", { name: "Add an appointment" }));
+  await screen.findByRole("option", { name: "Standard home clean (120 min)" });
+  const what = screen.getByLabelText("What");
+  expect([...(what as HTMLSelectElement).options].map((o) => o.text)).toEqual(["Standard home clean (120 min)", "Something else"]);
+  fireEvent.change(what, { target: { value: "s1" } });
+  fireEvent.click(await screen.findByRole("button", { name: /Mon, Jan 4/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Add appointment" }));
+  await waitFor(() => expect(sent(fetch, "POST", "/appointments")).toBeTruthy());
+  expect(sent(fetch, "POST", "/appointments")?.body).toEqual({ starts_at: free.replace("Z", ".000Z"), notes: "", customer_id: null, service_id: "s1" });
+});
+
+test("the dashboard counts appointments", async () => {
+  serve({ "GET /dashboard/summary": () => Response.json({ ...summary, appointments: { waiting: 2, today: 1, next_7_days: 5 } }) });
+  open("/");
+  expect(await screen.findByText("Held by the assistant on calls")).toBeTruthy();
+  expect(screen.getByText("Waiting for your approval").nextElementSibling?.textContent).toBe("2");
 });
 
 test("a merged record leads to the one it became", async () => {

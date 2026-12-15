@@ -731,6 +731,130 @@ export interface paths {
         patch: operations["update_task_api_v1_tasks__task_id__patch"];
         trace?: never;
     };
+    "/api/v1/appointments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Appointments
+         * @description By start time, up to 500.
+         */
+        get: operations["list_appointments_api_v1_appointments_get"];
+        put?: never;
+        /**
+         * Create Appointment
+         * @description Confirmed at once: the owner is making it. Any time may be chosen, but `409 time_taken`
+         *     if it overlaps another held or confirmed appointment and its buffer.
+         */
+        post: operations["create_appointment_api_v1_appointments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/appointments/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Settings */
+        get: operations["get_settings_api_v1_appointments_settings_get"];
+        /** Save Settings */
+        put: operations["save_settings_api_v1_appointments_settings_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/appointments/free-times": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Free Times
+         * @description The times the assistant would offer for this service over seven days.
+         */
+        get: operations["free_times_api_v1_appointments_free_times_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/appointments/{appointment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Appointment
+         * @description `409 time_taken` if the new time overlaps; `409 not_active` once declined or cancelled.
+         */
+        patch: operations["update_appointment_api_v1_appointments__appointment_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/appointments/{appointment_id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decide
+         * @description For one the assistant held. Declining frees its time. Nobody is contacted: the owner
+         *     tells the customer. `409 already_decided` otherwise.
+         */
+        post: operations["decide_api_v1_appointments__appointment_id__decision_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/appointments/{appointment_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel
+         * @description Frees its time. `409 not_active` once declined or cancelled.
+         */
+        post: operations["cancel_api_v1_appointments__appointment_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/conversations": {
         parameters: {
             query?: never;
@@ -878,6 +1002,89 @@ export interface components {
              * @description 0 until first saved
              */
             version: number;
+        };
+        /** Appointment */
+        Appointment: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Title */
+            title: string;
+            /** Notes */
+            notes: string | null;
+            /** Customer Id */
+            customer_id: string | null;
+            /** Customer Name */
+            customer_name: string | null;
+            /** Service Id */
+            service_id: string | null;
+            /** Service Name */
+            service_name: string | null;
+            /**
+             * Call Id
+             * @description The call on which the assistant held it
+             */
+            call_id: string | null;
+            /**
+             * Starts At
+             * Format: date-time
+             */
+            starts_at: string;
+            /**
+             * Ends At
+             * Format: date-time
+             */
+            ends_at: string;
+            /**
+             * Status
+             * @description pending: held by the assistant for the owner to decide
+             * @enum {string}
+             */
+            status: "pending" | "confirmed" | "declined" | "cancelled";
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "assistant" | "manual";
+            /** Decided At */
+            decided_at: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** AppointmentChanges */
+        AppointmentChanges: {
+            /** Title */
+            title?: string | null;
+            /** Notes */
+            notes?: string | null;
+            /**
+             * Starts At
+             * @description Keeps the length and buffer
+             */
+            starts_at?: string | null;
+        };
+        /** Appointments */
+        Appointments: {
+            /**
+             * Waiting
+             * @description Held by the assistant and not yet decided, still to come
+             */
+            waiting: number;
+            /**
+             * Today
+             * @description Confirmed, later today in the business's time zone
+             */
+            today: number;
+            /**
+             * Next 7 Days
+             * @description Confirmed, from now to seven days ahead
+             */
+            next_7_days: number;
         };
         /** Approval */
         Approval: {
@@ -1228,13 +1435,11 @@ export interface components {
             leads: components["schemas"]["Leads"] | null;
             /** @description Null for members */
             tasks: components["schemas"]["Tasks"] | null;
+            /** @description Null for members */
+            appointments: components["schemas"]["Appointments"] | null;
             /**
              * Not Available
              * @default [
-             *       {
-             *         "metric": "appointments",
-             *         "phase": 3
-             *       },
              *       {
              *         "metric": "important_emails",
              *         "phase": 3
@@ -1254,14 +1459,6 @@ export interface components {
              *     ]
              */
             not_available: components["schemas"]["NotAvailable"][];
-        };
-        /** Decision */
-        Decision: {
-            /**
-             * Decision
-             * @enum {string}
-             */
-            decision: "approved" | "declined";
         };
         /** DevMessage */
         DevMessage: {
@@ -1303,6 +1500,13 @@ export interface components {
             answer?: string | null;
             /** Active */
             active?: boolean | null;
+        };
+        /** FreeTimes */
+        FreeTimes: {
+            /** Minutes */
+            minutes: number;
+            /** Times */
+            times: string[];
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -1465,6 +1669,30 @@ export interface components {
              * @description The duplicate. Everything of it moves to this customer
              */
             other_id: string;
+        };
+        /** NewAppointment */
+        NewAppointment: {
+            /**
+             * Title
+             * @description The service's name if left out
+             */
+            title?: string | null;
+            /** Service Id */
+            service_id?: string | null;
+            /**
+             * Starts At
+             * Format: date-time
+             */
+            starts_at: string;
+            /**
+             * Minutes
+             * @description The service's length if left out
+             */
+            minutes?: number | null;
+            /** Customer Id */
+            customer_id?: string | null;
+            /** Notes */
+            notes?: string | null;
         };
         /** NewBusiness */
         NewBusiness: {
@@ -1831,6 +2059,19 @@ export interface components {
             /** Current */
             current: boolean;
         };
+        /** Settings */
+        Settings: {
+            /**
+             * Buffer Minutes
+             * @description Kept free after each appointment held from now on
+             */
+            buffer_minutes: number;
+            /**
+             * Booking Days Ahead
+             * @description How far ahead the assistant offers times
+             */
+            booking_days_ahead: number;
+        };
         /** Spending */
         Spending: {
             /**
@@ -1982,6 +2223,22 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /** Decision */
+        app__api__appointments__Decision: {
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "approved" | "declined";
+        };
+        /** Decision */
+        app__api__records__Decision: {
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "approved" | "declined";
         };
     };
     responses: never;
@@ -3063,7 +3320,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Decision"];
+                "application/json": components["schemas"]["app__api__records__Decision"];
             };
         };
         responses: {
@@ -3698,6 +3955,284 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Task"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_appointments_api_v1_appointments_get: {
+        parameters: {
+            query?: {
+                starts_from?: string | null;
+                starts_before?: string | null;
+                status?: ("pending" | "confirmed" | "declined" | "cancelled") | null;
+                customer_id?: string | null;
+            };
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Appointment"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_appointment_api_v1_appointments_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewAppointment"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Appointment"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_settings_api_v1_appointments_settings_get: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Settings"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_settings_api_v1_appointments_settings_put: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Settings"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Settings"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    free_times_api_v1_appointments_free_times_get: {
+        parameters: {
+            query: {
+                service_id: string;
+                from_date?: string | null;
+            };
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FreeTimes"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_appointment_api_v1_appointments__appointment_id__patch: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path: {
+                appointment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppointmentChanges"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Appointment"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decide_api_v1_appointments__appointment_id__decision_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path: {
+                appointment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["app__api__appointments__Decision"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Appointment"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_api_v1_appointments__appointment_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path: {
+                appointment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Appointment"];
                 };
             };
             /** @description Validation Error */

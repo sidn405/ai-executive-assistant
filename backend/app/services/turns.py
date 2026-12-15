@@ -210,7 +210,9 @@ async def _use(turn: Turn, use: Block, emit: Emit) -> Block:
     label = conversations.lookup_label(use["name"])
     emit(Event("tool.started", {"label": label}))
     async with turn.business.open("member") as access:
-        outcome = await toolbox.run(access, use["name"], use["input"], turn.channel)
+        outcome = await toolbox.run(
+            access, use["name"], use["input"], turn.channel, turn.conversation_id
+        )
     emit(Event("tool.finished", {"label": label}))
     if outcome.action:
         emit(Event("call.action", {"kind": outcome.action.kind, "reason": outcome.action.reason}))

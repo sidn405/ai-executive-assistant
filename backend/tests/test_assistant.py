@@ -180,16 +180,20 @@ async def choose(shop: Shop, **permissions: str) -> Response:
 async def test_owners_choose_what_the_assistant_may_do(shop: Shop, database: Database) -> None:
     listed = await shop.get("assistant/permissions")
     assert [p["key"] for p in listed] == list(tools.TOOLS)
-    assert {p["mode"] for p in listed} == {"allow"}  # all of Phase 1's tools only read
+    # Holding a time is a commitment: it waits for the owner. Everything else only reads.
+    assert {p["key"]: p["mode"] for p in listed if p["mode"] != "allow"} == {
+        "hold_appointment": "ask"
+    }
+    assert next(p for p in listed if p["key"] == "hold_appointment")["modes"] == ["ask", "deny"]
 
     changed = await choose(shop, get_service_price="deny")
     assert changed.status_code == 200
     modes = {p["key"]: p["mode"] for p in await shop.get("assistant/permissions")}
-    assert modes.pop("get_service_price") == "deny"
+    assert (modes.pop("get_service_price"), modes.pop("hold_appointment")) == ("deny", "ask")
     assert set(modes.values()) == {"allow"}
 
     assert (await choose(shop)).status_code == 200  # leaving a tool out restores its default
-    assert {p["mode"] for p in await shop.get("assistant/permissions")} == {"allow"}
+    assert {p["mode"] for p in await shop.get("assistant/permissions")} == {"allow", "ask"}
     async with database.tenant_session(UUID(shop.id)) as session:
         entries = await session.scalars(
             select(AuditEntry.changes)
@@ -254,7 +258,7 @@ async def test_another_business_cannot_reach_the_assistant(shop: Shop, auth: Aut
     assert (await save(stranger, name="Theirs")).status_code == 200
     assert (await choose(stranger, search_faqs="deny")).status_code == 200
     assert (await shop.get("assistant"))["name"] == "Ava"
-    assert {p["mode"] for p in await shop.get("assistant/permissions")} == {"allow"}
+    assert "deny" not in {p["mode"] for p in await shop.get("assistant/permissions")}
 
     stranger.http.headers["X-Tenant-Id"] = shop.id
     body = {"version": 1, "name": "Taken"}

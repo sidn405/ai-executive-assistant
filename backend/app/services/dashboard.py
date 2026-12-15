@@ -10,6 +10,7 @@ from sqlalchemy import func, select
 
 from app.auth.tenancy import Access
 from app.models import (
+    Appointment,
     ApprovalRequest,
     BusinessClosure,
     BusinessHours,
@@ -49,7 +50,6 @@ Metric = Literal[
 # What cannot be counted yet, and the phase that brings it. Never sent as zero: a zero would say
 # that nobody called. Revenue and the estimated value of leads stay separate figures.
 NOT_AVAILABLE: dict[Metric, int] = {
-    "appointments": 3,
     "important_emails": 3,
     "outstanding_invoices": 3,
     "revenue": 3,
@@ -99,6 +99,13 @@ class Leads:
 
 
 @dataclass(frozen=True)
+class Appointments:
+    waiting: int  # held by the assistant, for the owner to approve or decline
+    today: int  # confirmed, starting before midnight in the business's time zone
+    next_7_days: int  # confirmed, from now
+
+
+@dataclass(frozen=True)
 class Tasks:
     open: int
     overdue: int
@@ -115,6 +122,7 @@ class Summary:
     calls: Calls | None  # None for members: callers' details are for owners and admins
     leads: Leads | None  # the same
     tasks: Tasks | None  # the same: tasks from calls name callers
+    appointments: Appointments | None  # the same
 
 
 async def summary(access: Access, limits: Limits, *, now: datetime | None = None) -> Summary:
@@ -172,7 +180,34 @@ async def summary(access: Access, limits: Limits, *, now: datetime | None = None
         tasks=await _tasks(access, now, datetime.combine(local.date(), time(), local.tzinfo))
         if access.role != "member"
         else None,
+        appointments=await _appointments(
+            access, now, datetime.combine(local.date(), time(), local.tzinfo)
+        )
+        if access.role != "member"
+        else None,
     )
+
+
+async def _appointments(access: Access, now: datetime, start: datetime) -> Appointments:
+    confirmed = Appointment.status == "confirmed"
+    waiting, today, week = (
+        await access.session.execute(
+            select(
+                func.count().filter(Appointment.status == "pending", Appointment.ends_at > now),
+                func.count().filter(
+                    confirmed,
+                    Appointment.ends_at > now,
+                    Appointment.starts_at < start + timedelta(days=1),
+                ),
+                func.count().filter(
+                    confirmed,
+                    Appointment.ends_at > now,
+                    Appointment.starts_at < now + timedelta(days=7),
+                ),
+            )
+        )
+    ).one()
+    return Appointments(waiting=waiting, today=today, next_7_days=week)
 
 
 async def _tasks(access: Access, now: datetime, start: datetime) -> Tasks:

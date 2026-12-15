@@ -115,8 +115,15 @@ flowchart LR
 - `commitment` and `financial` are ask or deny, never allow. Configuration cannot relax this: it is checked when saving and again on use, so a row
   changed directly in the database does not get through either. See `app/agents/tools.py`.
 - An approval stores the exact arguments and their hash. What runs is what the owner saw.
+- A tool whose whole effect is to wait for the owner runs under ask. The only one is `hold_appointment` (Phase 3): it records a **pending**
+  appointment, which holds the time, and the owner approves or declines that stored appointment. Nothing is confirmed before then, and the
+  assistant is told to say so. Under deny it is neither offered nor run. In a dashboard test conversation it checks the time and holds nothing.
+- On calls, the server finds the call and its customer from the conversation. A hold never takes a customer from the model.
 - Tenant and user IDs come from server context, never from model-supplied arguments.
 - Prices come from the `services` table through a tool. With no matching record, the assistant must say it will check with the owner.
+- Free times come from opening hours, closures, the service's length, the buffer and held appointments, through `find_free_times`. A hold is
+  checked again against the same rules, at most two per call, and the database's exclusion constraint refuses any overlap, so two callers
+  can never be given one time.
 
 Prompt injection cannot be fully prevented by prompting. The design goal is that a manipulated assistant still cannot
 exceed its tenant, its tools or its approval rules.

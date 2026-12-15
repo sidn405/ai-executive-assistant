@@ -34,6 +34,12 @@ class Tasks(FromService):
     due_today: int = Field(description="Open, due later today in the business's time zone")
 
 
+class Appointments(FromService):
+    waiting: int = Field(description="Held by the assistant and not yet decided, still to come")
+    today: int = Field(description="Confirmed, later today in the business's time zone")
+    next_7_days: int = Field(description="Confirmed, from now to seven days ahead")
+
+
 class Leads(FromService):
     open: int = Field(description="New, contacted or quoted")
     estimated_value_cents: int = Field(
@@ -67,6 +73,7 @@ class DashboardSummary(FromService):
     calls: Calls | None = Field(description="Null for members")
     leads: Leads | None = Field(description="Null for members")
     tasks: Tasks | None = Field(description="Null for members")
+    appointments: Appointments | None = Field(description="Null for members")
     not_available: list[NotAvailable] = [
         NotAvailable(metric=metric, phase=phase) for metric, phase in service.NOT_AVAILABLE.items()
     ]

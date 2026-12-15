@@ -7,16 +7,16 @@ import { useBusiness } from "../../hooks/useBusiness";
 import type { CustomerItem, Task } from "../../services/api";
 import { OwnersOnly } from "../calls/OwnersOnly";
 import { when } from "../calls/parts";
-import { button, name, quiet, useCustomers } from "./Customers";
+import { button, CustomerPicker, quiet } from "./Customers";
 
 /** `datetime-local` works in the computer's own time zone, with no zone in its value. */
-const toInput = (iso: string | null) => {
+export const toInput = (iso: string | null) => {
   if (!iso) return "";
   const d = new Date(iso);
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
-const fromInput = (value: FormDataEntryValue | null) => (value ? new Date(String(value)).toISOString() : null);
+export const fromInput = (value: FormDataEntryValue | null) => (value ? new Date(String(value)).toISOString() : null);
 
 function useRefresh() {
   const { key } = useBusiness();
@@ -138,9 +138,7 @@ function TaskFields({ task }: { task?: Task }) {
 export function NewTask({ close, customer }: { close: () => void; customer?: CustomerItem }) {
   const { api } = useBusiness();
   const refresh = useRefresh();
-  const [q, setQ] = useState("");
   const [chosen, setChosen] = useState<CustomerItem | null>(customer ?? null);
-  const found = useCustomers(q);
   const create = useMutation({
     mutationFn: (body: object) => api.post<Task>("/tasks", body),
     onSuccess: () => { void refresh(); close(); },
@@ -157,22 +155,7 @@ export function NewTask({ close, customer }: { close: () => void; customer?: Cus
     <form onSubmit={submit} className="rounded-lg border border-line bg-surface p-5">
       <h2 className="mb-4 font-medium">Add a task</h2>
       <TaskFields />
-      {!customer && (chosen ? (
-        <p className="mb-4">For <span className="font-medium">{name(chosen)}</span> <button type="button" className={textButton} onClick={() => setChosen(null)}>Remove</button></p>
-      ) : (
-        <div className="mb-4">
-          <label htmlFor="task-customer" className="mb-1 block text-sm font-medium">Customer (optional)</label>
-          <input id="task-customer" type="search" value={q} onChange={(e) => setQ(e.target.value)} maxLength={200}
-            placeholder="Name, phone number or email" className="min-h-11 w-full rounded-md border border-line bg-canvas px-3 text-base" />
-          {q.trim() && found.data && (
-            <ul className="mt-2">
-              {found.data.slice(0, 8).map((c) => (
-                <li key={c.id}><button type="button" className={textButton} onClick={() => setChosen(c)}>{name(c)}</button></li>
-              ))}
-            </ul>
-          )}
-        </div>
-      ))}
+      {!customer && <CustomerPicker chosen={chosen} choose={setChosen} />}
       <FormError error={create.error} />
       <div className="flex gap-3">
         <button type="submit" disabled={create.isPending} className={button}>{create.isPending ? "One moment…" : "Add task"}</button>

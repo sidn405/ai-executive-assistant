@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useDeferredValue, useState, type FormEvent } from "react";
+import { useDeferredValue, useId, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
-import { Field, FormError, TextArea } from "../../components/Form";
+import { Field, FormError, TextArea, textButton } from "../../components/Form";
 import { Loading } from "../../components/Status";
 import { useBusiness } from "../../hooks/useBusiness";
 import type { CustomerItem } from "../../services/api";
@@ -103,5 +103,29 @@ function NewCustomer({ close }: { close: () => void }) {
         <button type="button" onClick={close} className={quiet}>Cancel</button>
       </div>
     </form>
+  );
+}
+
+/** Search for a customer and choose one, or remove the choice. */
+export function CustomerPicker({ chosen, choose }: { chosen: CustomerItem | null; choose: (c: CustomerItem | null) => void }) {
+  const [q, setQ] = useState("");
+  const found = useCustomers(q);
+  const id = useId();
+  if (chosen) {
+    return <p className="mb-4">For <span className="font-medium">{name(chosen)}</span> <button type="button" className={textButton} onClick={() => choose(null)}>Remove</button></p>;
+  }
+  return (
+    <div className="mb-4">
+      <label htmlFor={id} className="mb-1 block text-sm font-medium">Customer (optional)</label>
+      <input id={id} type="search" value={q} onChange={(e) => setQ(e.target.value)} maxLength={200}
+        placeholder="Name, phone number or email" className="min-h-11 w-full rounded-md border border-line bg-canvas px-3 text-base" />
+      {q.trim() && found.data && (
+        <ul className="mt-2">
+          {found.data.slice(0, 8).map((c) => (
+            <li key={c.id}><button type="button" className={textButton} onClick={() => choose(c)}>{name(c)}</button></li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }

@@ -29,7 +29,9 @@ def test_migrations_roll_back_and_reapply(migrated: TestDatabaseSettings) -> Non
 
 
 async def test_schema_contains_only_expected_objects(owner: AsyncConnection) -> None:
-    assert await public_objects(owner) == {*Base.metadata.tables, "alembic_version", "citext"}
+    # btree_gist lets appointments' exclusion constraint compare tenant ids.
+    expected = {*Base.metadata.tables, "alembic_version", "citext", "btree_gist"}
+    assert await public_objects(owner) == expected
 
 
 async def test_models_match_migrations(owner: AsyncConnection) -> None:
