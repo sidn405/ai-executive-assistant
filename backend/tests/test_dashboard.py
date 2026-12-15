@@ -47,8 +47,9 @@ async def test_a_new_business_has_nothing_to_show(shop: Shop) -> None:
 
 async def test_unbuilt_figures_are_named_without_a_number(shop: Shop) -> None:
     missing = (await summary(shop))["not_available"]
-    assert all(set(item) == {"metric", "phase"} and item["phase"] > 1 for item in missing)
-    assert {"calls_today", "revenue", "estimated_lead_value"} <= {i["metric"] for i in missing}
+    assert all(set(item) == {"metric", "phase"} and item["phase"] > 2 for item in missing)
+    assert {"revenue", "estimated_lead_value"} <= {i["metric"] for i in missing}
+    assert "calls_today" not in {i["metric"] for i in missing}
 
 
 async def test_only_what_the_assistant_can_use_is_counted(shop: Shop) -> None:

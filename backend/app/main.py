@@ -17,6 +17,7 @@ from app.api import (
     dev_outbox,
     health,
     numbers,
+    records,
     twilio,
 )
 from app.auth.dependencies import require_same_origin
@@ -78,6 +79,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     v1.include_router(assistant.router)
     v1.include_router(answering.router)
     v1.include_router(numbers.router)
+    v1.include_router(records.router)
     v1.include_router(conversations.router)
     v1.include_router(dashboard.router)
     if settings.dev_outbox_enabled:

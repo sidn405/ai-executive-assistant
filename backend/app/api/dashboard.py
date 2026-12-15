@@ -28,6 +28,16 @@ class Spending(FromService):
     limit_micros: int
 
 
+class Calls(FromService):
+    today: int = Field(description="Calls since midnight, in the business's time zone")
+    completed: int
+    failed: int = Field(description="Ended by a technical problem")
+    spam: int = Field(description="Ended as sales calls or recorded messages")
+    minutes: int
+    new_customers: int
+    awaiting_decision: int = Field(description="Pending approval requests, from any day")
+
+
 class NotAvailable(BaseModel):
     metric: service.Metric
     phase: int
@@ -39,6 +49,7 @@ class DashboardSummary(FromService):
     conversations_today: int = Field(description="The reader's own, in the business's time zone")
     recent_conversations: list[Conversation]
     spending: Spending | None = Field(description="Null for members")
+    calls: Calls | None = Field(description="Null for members")
     not_available: list[NotAvailable] = [
         NotAvailable(metric=metric, phase=phase) for metric, phase in service.NOT_AVAILABLE.items()
     ]

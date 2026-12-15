@@ -9,6 +9,11 @@ import { CreateBusiness } from "./pages/CreateBusiness";
 import { Dashboard } from "./pages/Dashboard";
 import { DevOutbox } from "./pages/DevOutbox";
 import { NotBuiltYet } from "./pages/NotBuiltYet";
+import { CallDetail } from "./pages/calls/CallDetail";
+import { CallHistory } from "./pages/calls/CallHistory";
+import { Messages } from "./pages/calls/Messages";
+import { Receptionist } from "./pages/calls/Receptionist";
+import { CustomerDetail, Customers } from "./pages/customers/Customers";
 import { AssistantSettings } from "./pages/assistant/AssistantSettings";
 import { Chat } from "./pages/assistant/Chat";
 import { Permissions } from "./pages/assistant/Permissions";
@@ -65,6 +70,12 @@ export function App() {
           <Route path="hours" element={<Hours />} />
           <Route path="calls" element={<Calls />} />
         </Route>
+        <Route path="/receptionist" element={<Receptionist />} />
+        <Route path="/calls" element={<CallHistory />} />
+        <Route path="/calls/:id" element={<CallDetail />} />
+        <Route path="/messages" element={<Messages />} />
+        <Route path="/customers" element={<Customers />} />
+        <Route path="/customers/:id" element={<CustomerDetail />} />
         <Route path="/knowledge" element={<Tabs title="Knowledge Base" tabs={knowledgeTabs} />}>
           <Route index element={<Services />} />
           <Route path="faqs" element={<Faqs />} />

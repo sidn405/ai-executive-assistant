@@ -10,10 +10,13 @@ from sqlalchemy import func, select
 
 from app.auth.tenancy import Access
 from app.models import (
+    ApprovalRequest,
     BusinessClosure,
     BusinessHours,
     BusinessProfile,
+    Call,
     Conversation,
+    Customer,
     Faq,
     Service,
     TenantSpend,
@@ -44,12 +47,6 @@ Metric = Literal[
 # What cannot be counted yet, and the phase that brings it. Never sent as zero: a zero would say
 # that nobody called. Revenue and the estimated value of leads stay separate figures.
 NOT_AVAILABLE: dict[Metric, int] = {
-    "calls_today": 2,
-    "calls_answered": 2,
-    "calls_missed": 2,
-    "new_prospects": 2,
-    "awaiting_approval": 2,
-    "phone_minutes": 2,
     "appointments": 3,
     "important_emails": 3,
     "pending_tasks": 3,
@@ -79,12 +76,26 @@ class Spending:
 
 
 @dataclass(frozen=True)
+class Calls:
+    """Today's calls, in the business's time zone, and the decisions still waiting."""
+
+    today: int
+    completed: int
+    failed: int  # ended by a technical problem
+    spam: int
+    minutes: int  # rounded up, from the calls' lengths
+    new_customers: int
+    awaiting_decision: int
+
+
+@dataclass(frozen=True)
 class Summary:
     opening: Opening
     knowledge: Knowledge
     conversations_today: int
     recent_conversations: Sequence[Conversation]
     spending: Spending | None
+    calls: Calls | None  # None for members: callers' details are for owners and admins
 
 
 async def summary(access: Access, limits: Limits, *, now: datetime | None = None) -> Summary:
@@ -135,6 +146,29 @@ async def summary(access: Access, limits: Limits, *, now: datetime | None = None
         ),
         recent_conversations=(await conversations.recent(access))[:RECENT],
         spending=await _spending(access, limits, now) if access.role != "member" else None,
+        calls=await _calls(access, datetime.combine(local.date(), time(), local.tzinfo))
+        if access.role != "member"
+        else None,
+    )
+
+
+async def _calls(access: Access, start: datetime) -> Calls:
+    session = access.session
+    today, completed, failed, spam, seconds = (
+        await session.execute(
+            select(
+                func.count(),
+                func.count().filter(Call.status == "completed"),
+                func.count().filter(Call.status == "failed"),
+                func.count().filter(Call.screened_as_spam),
+                func.coalesce(func.sum(Call.duration_seconds), 0),
+            ).where(Call.created_at >= start)
+        )
+    ).one()
+    new_customers = await session.scalar(select(func.count()).where(Customer.created_at >= start))
+    waiting = await session.scalar(select(func.count()).where(ApprovalRequest.status == "pending"))
+    return Calls(
+        today, completed, failed, spam, -(-int(seconds) // 60), new_customers or 0, waiting or 0
     )
 
 
