@@ -3,7 +3,7 @@
 A multi-tenant SaaS platform that gives independent contractors and small businesses an AI receptionist and executive assistant:
 answering calls, scheduling, email, customer records, documents and follow-up.
 
-> **Status: Phase 1 is built; its checks on the real Claude API have not been run yet.** An owner can sign up, set up a business and its assistant, and hold a text conversation that answers only from saved records. Phone calls, email and calendars are later phases. See the [roadmap](docs/ROADMAP.md).
+> **Status: Phase 1 is complete.** An owner can sign up, set up a business and its assistant, and hold a text conversation that answers only from saved records. Phone calls, email and calendars are later phases. See the [roadmap](docs/ROADMAP.md).
 
 ## Documents
 
