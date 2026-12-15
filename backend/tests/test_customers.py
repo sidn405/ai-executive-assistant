@@ -10,7 +10,7 @@ from uuid import UUID
 import pytest
 from sqlalchemy import select
 
-from app.models import AuditEntry, Call, CustomerContact
+from app.models import AuditEntry, Call, CustomerContact, CustomerNote
 from app.services import outbox
 from app.services.calls import lock_phone
 from tests.browser import Auth
@@ -230,7 +230,16 @@ async def test_a_merge_moves_everything_and_later_calls_follow(
         "same_customer",
     )
     [logged] = await audit(line, demo, "customer.merge")
-    assert logged == {"merged": dana["id"], "contacts": 1, "calls": 1, "requests": 1, "notes": 1}
+    assert logged == {
+        "merged": dana["id"],
+        "contacts": 1,
+        "calls": 1,
+        "requests": 1,
+        "notes": 1,
+        "leads": 1,
+    }
+    [lead] = await demo.get("leads")  # made from Dana's booking request, and moved with her
+    assert lead["customer_id"] == kept["id"]
 
     # Dana rings again: the call goes to the record that was kept.
     assert (await line.post(line.params(number, From=CALLER))).status_code == 200
@@ -276,7 +285,12 @@ async def test_a_merge_waits_for_a_call_that_is_finding_its_customer(
         )
         await asyncio.sleep(0.5)
         assert not merging.done(), "the merge went ahead while a call was finding its customer"
+        # The call then saves a record pointing at Dana, as a call does. This must not deadlock
+        # with the merge, which is waiting for the number.
+        session.add(CustomerNote(tenant_id=UUID(demo.id), customer_id=UUID(dana["id"]), body="x"))
+        await asyncio.wait_for(session.flush(), timeout=5)
     assert (await merging).status_code == 200
+    assert len(await demo.get(f"customers/{kept['id']}/notes")) == 1  # moved by the merge
 
 
 async def test_members_cannot_change_customers(line: Line, demo: Shop) -> None:

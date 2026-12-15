@@ -5,7 +5,7 @@ import { useAccount } from "../hooks/useAccount";
 import { useSelectBusiness } from "../hooks/useBusiness";
 import { useSignOut } from "../hooks/useSignOut";
 import { useTheme } from "../hooks/useTheme";
-import { currentPhase, navigation } from "../navigation";
+import { isBuilt, navigation } from "../navigation";
 
 export function AppLayout() {
   const [open, setOpen] = useState(false);
@@ -50,14 +50,14 @@ export function AppLayout() {
             <div key={group} className="mb-5">
               <h2 className="px-3 pb-1 text-xs font-medium text-muted">{group}</h2>
               <ul>
-                {sections.map(({ path, label, phase, icon: Icon }) => (
+                {sections.map(({ path, label, phase, built, icon: Icon }) => (
                   <li key={path}>
                     <NavLink to={path} end={path === "/"} onClick={() => setOpen(false)}
                       className={({ isActive }) =>
                         `flex min-h-11 items-center gap-3 rounded-md px-3 text-sm lg:min-h-9 ${isActive ? "bg-canvas font-medium text-accent" : "hover:bg-canvas"}`}>
                       <Icon size={16} aria-hidden className="shrink-0" />
                       <span className="min-w-0 flex-1">{label}</span>
-                      {phase > currentPhase && <span className="text-xs text-muted">Later</span>}
+                      {!isBuilt({ phase, built }) && <span className="text-xs text-muted">Later</span>}
                     </NavLink>
                   </li>
                 ))}

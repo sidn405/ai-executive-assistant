@@ -643,6 +643,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/leads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Leads
+         * @description Open ones first, then the most recently changed; up to 500.
+         */
+        get: operations["list_leads_api_v1_leads_get"];
+        put?: never;
+        /** Create Lead */
+        post: operations["create_lead_api_v1_leads_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/leads/{lead_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Lead */
+        get: operations["get_lead_api_v1_leads__lead_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Lead
+         * @description Marking it won or lost closes it; any other stage reopens it. Leads aren't deleted.
+         */
+        patch: operations["update_lead_api_v1_leads__lead_id__patch"];
+        trace?: never;
+    };
     "/api/v1/conversations": {
         parameters: {
             query?: never;
@@ -1136,6 +1178,8 @@ export interface components {
             spending: components["schemas"]["Spending"] | null;
             /** @description Null for members */
             calls: components["schemas"]["Calls"] | null;
+            /** @description Null for members */
+            leads: components["schemas"]["Leads"] | null;
             /**
              * Not Available
              * @default [
@@ -1157,10 +1201,6 @@ export interface components {
              *       },
              *       {
              *         "metric": "revenue",
-             *         "phase": 3
-             *       },
-             *       {
-             *         "metric": "estimated_lead_value",
              *         "phase": 3
              *       },
              *       {
@@ -1267,6 +1307,79 @@ export interface components {
             /** Has Contact */
             has_contact: boolean;
         };
+        /** Lead */
+        Lead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Customer Id
+             * Format: uuid
+             */
+            customer_id: string;
+            /** Customer Name */
+            customer_name: string | null;
+            /**
+             * Call Id
+             * @description The call it came from, if any
+             */
+            call_id: string | null;
+            /** Title */
+            title: string;
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "new" | "contacted" | "quoted" | "won" | "lost";
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "call" | "manual";
+            /**
+             * Estimated Value Cents
+             * @description The owner's own estimate, never set by the assistant. Not revenue
+             */
+            estimated_value_cents: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Closed At
+             * @description When it was marked won or lost
+             */
+            closed_at: string | null;
+        };
+        /** LeadChanges */
+        LeadChanges: {
+            /** Title */
+            title?: string | null;
+            /** Stage */
+            stage?: ("new" | "contacted" | "quoted" | "won" | "lost") | null;
+            /** Estimated Value Cents */
+            estimated_value_cents?: number | null;
+        };
+        /** Leads */
+        Leads: {
+            /**
+             * Open
+             * @description New, contacted or quoted
+             */
+            open: number;
+            /**
+             * Estimated Value Cents
+             * @description The owner's own estimates for open leads that have one. Never revenue
+             */
+            estimated_value_cents: number;
+            /** Without Estimate */
+            without_estimate: number;
+            /** Won Last 30 Days */
+            won_last_30_days: number;
+        };
         /** Line */
         Line: {
             /**
@@ -1353,6 +1466,24 @@ export interface components {
              * @default true
              */
             active: boolean;
+        };
+        /** NewLead */
+        NewLead: {
+            /**
+             * Customer Id
+             * Format: uuid
+             */
+            customer_id: string;
+            /** Title */
+            title: string;
+            /**
+             * Stage
+             * @default new
+             * @enum {string}
+             */
+            stage: "new" | "contacted" | "quoted" | "won" | "lost";
+            /** Estimated Value Cents */
+            estimated_value_cents?: number | null;
         };
         /** NewMessage */
         NewMessage: {
@@ -3161,6 +3292,145 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CustomerItem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_leads_api_v1_leads_get: {
+        parameters: {
+            query?: {
+                stage?: ("new" | "contacted" | "quoted" | "won" | "lost") | "open" | null;
+                customer_id?: string | null;
+            };
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Lead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_lead_api_v1_leads_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewLead"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Lead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_lead_api_v1_leads__lead_id__get: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path: {
+                lead_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Lead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_lead_api_v1_leads__lead_id__patch: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path: {
+                lead_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LeadChanges"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Lead"];
                 };
             };
             /** @description Validation Error */

@@ -1,3 +1,4 @@
+from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import CheckConstraint, ForeignKey, ForeignKeyConstraint, Index, UniqueConstraint
@@ -58,3 +59,39 @@ class CustomerNote(TenantOwned, Base):
     customer_id: Mapped[UUID]
     body: Mapped[str]
     written_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
+
+
+class Lead(Updated, TenantOwned, Base):
+    """Work a customer might give the business, and how far it got.
+
+    The estimated value is the owner's own guess, entered by hand. It is never revenue and is
+    never added to it.
+    """
+
+    __tablename__ = "leads"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "id"),
+        ForeignKeyConstraint(["tenant_id", "customer_id"], ["customers.tenant_id", "customers.id"]),
+        ForeignKeyConstraint(["tenant_id", "call_id"], ["calls.tenant_id", "calls.id"]),
+        UniqueConstraint(
+            "tenant_id", "call_id"
+        ),  # one lead from a call, however often it is summarised
+        one_of("stage", "new", "contacted", "quoted", "won", "lost"),
+        one_of("source", "call", "manual"),
+        CheckConstraint("char_length(title) BETWEEN 1 AND 200", name="title_length"),
+        CheckConstraint(
+            "estimated_value_cents BETWEEN 0 AND 100000000", name="estimated_value_cents"
+        ),
+        CheckConstraint(
+            "(stage IN ('won', 'lost')) = (closed_at IS NOT NULL)", name="closed_when_won_or_lost"
+        ),
+        Index("ix_leads_tenant_id_stage", "tenant_id", "stage"),
+    )
+
+    customer_id: Mapped[UUID]
+    call_id: Mapped[UUID | None]
+    title: Mapped[str]
+    stage: Mapped[str] = mapped_column(server_default="new")
+    source: Mapped[str]
+    estimated_value_cents: Mapped[int | None]
+    closed_at: Mapped[datetime | None]

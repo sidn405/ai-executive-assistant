@@ -4,7 +4,7 @@ import { AuthLayout } from "./layouts/AuthLayout";
 import { RequireAccount } from "./layouts/RequireAccount";
 import { RequireBusiness } from "./layouts/RequireBusiness";
 import { Tabs } from "./layouts/Tabs";
-import { allSections, currentPhase } from "./navigation";
+import { allSections, isBuilt } from "./navigation";
 import { CreateBusiness } from "./pages/CreateBusiness";
 import { Dashboard } from "./pages/Dashboard";
 import { DevOutbox } from "./pages/DevOutbox";
@@ -15,6 +15,7 @@ import { Messages } from "./pages/calls/Messages";
 import { Receptionist } from "./pages/calls/Receptionist";
 import { CustomerDetail } from "./pages/customers/CustomerDetail";
 import { Customers } from "./pages/customers/Customers";
+import { Leads } from "./pages/customers/Leads";
 import { AssistantSettings } from "./pages/assistant/AssistantSettings";
 import { Chat } from "./pages/assistant/Chat";
 import { Permissions } from "./pages/assistant/Permissions";
@@ -77,11 +78,12 @@ export function App() {
         <Route path="/messages" element={<Messages />} />
         <Route path="/customers" element={<Customers />} />
         <Route path="/customers/:id" element={<CustomerDetail />} />
+        <Route path="/leads" element={<Leads />} />
         <Route path="/knowledge" element={<Tabs title="Knowledge Base" tabs={knowledgeTabs} />}>
           <Route index element={<Services />} />
           <Route path="faqs" element={<Faqs />} />
         </Route>
-        {allSections.filter((s) => s.phase > currentPhase).map((section) => (
+        {allSections.filter((s) => !isBuilt(s)).map((section) => (
           <Route key={section.path} path={section.path} element={<NotBuiltYet section={section} />} />
         ))}
         <Route path="*" element={

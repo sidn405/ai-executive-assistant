@@ -3,11 +3,14 @@ import {
   PhoneCall, Plug, Receipt, Settings, UserPlus, Users, Workflow, type LucideIcon,
 } from "lucide-react";
 
-/** The phase being built. Sections from later ones are marked as such in the menu. */
-export const currentPhase = 2;
+/** The phase being built. See docs/ROADMAP.md. */
+export const currentPhase = 3;
 
-/** Phase in which each section becomes usable. See docs/ROADMAP.md. */
-export interface Section { path: string; label: string; phase: number; icon: LucideIcon }
+/** Phase in which each section becomes usable. `built` marks one finished during the current phase. */
+export interface Section { path: string; label: string; phase: number; icon: LucideIcon; built?: boolean }
+
+/** Unbuilt sections say so, and are marked "Later" in the menu. */
+export const isBuilt = (section: Pick<Section, "phase" | "built">) => section.phase < currentPhase || section.built === true;
 
 export const navigation: { group: string; sections: Section[] }[] = [
   { group: "Overview", sections: [
@@ -24,7 +27,7 @@ export const navigation: { group: string; sections: Section[] }[] = [
   { group: "Business", sections: [
     { path: "/calendar", label: "Calendar", phase: 3, icon: Calendar },
     { path: "/customers", label: "Customers", phase: 2, icon: Users },
-    { path: "/leads", label: "Leads", phase: 3, icon: UserPlus },
+    { path: "/leads", label: "Leads", phase: 3, icon: UserPlus, built: true },
     { path: "/tasks", label: "Tasks and Reminders", phase: 3, icon: CheckSquare },
     { path: "/documents", label: "Documents", phase: 3, icon: FileText },
     { path: "/invoices", label: "Invoices", phase: 3, icon: Receipt },

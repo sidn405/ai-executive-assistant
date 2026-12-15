@@ -28,6 +28,15 @@ class Spending(FromService):
     limit_micros: int
 
 
+class Leads(FromService):
+    open: int = Field(description="New, contacted or quoted")
+    estimated_value_cents: int = Field(
+        description="The owner's own estimates for open leads that have one. Never revenue"
+    )
+    without_estimate: int
+    won_last_30_days: int
+
+
 class Calls(FromService):
     today: int = Field(description="Calls since midnight, in the business's time zone")
     completed: int
@@ -50,6 +59,7 @@ class DashboardSummary(FromService):
     recent_conversations: list[Conversation]
     spending: Spending | None = Field(description="Null for members")
     calls: Calls | None = Field(description="Null for members")
+    leads: Leads | None = Field(description="Null for members")
     not_available: list[NotAvailable] = [
         NotAvailable(metric=metric, phase=phase) for metric, phase in service.NOT_AVAILABLE.items()
     ]

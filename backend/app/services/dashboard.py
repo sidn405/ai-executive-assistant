@@ -18,10 +18,11 @@ from app.models import (
     Conversation,
     Customer,
     Faq,
+    Lead,
     Service,
     TenantSpend,
 )
-from app.services import conversations
+from app.services import conversations, leads
 from app.services.lookups import is_open
 from app.services.spending import Limits
 
@@ -52,7 +53,6 @@ NOT_AVAILABLE: dict[Metric, int] = {
     "pending_tasks": 3,
     "outstanding_invoices": 3,
     "revenue": 3,
-    "estimated_lead_value": 3,
     "time_saved": 4,
 }
 
@@ -89,6 +89,16 @@ class Calls:
 
 
 @dataclass(frozen=True)
+class Leads:
+    """Open leads and the owner's own estimates of their value. Never revenue."""
+
+    open: int
+    estimated_value_cents: int  # of the open leads that have an estimate
+    without_estimate: int
+    won_last_30_days: int
+
+
+@dataclass(frozen=True)
 class Summary:
     opening: Opening
     knowledge: Knowledge
@@ -96,6 +106,7 @@ class Summary:
     recent_conversations: Sequence[Conversation]
     spending: Spending | None
     calls: Calls | None  # None for members: callers' details are for owners and admins
+    leads: Leads | None  # the same
 
 
 async def summary(access: Access, limits: Limits, *, now: datetime | None = None) -> Summary:
@@ -149,6 +160,26 @@ async def summary(access: Access, limits: Limits, *, now: datetime | None = None
         calls=await _calls(access, datetime.combine(local.date(), time(), local.tzinfo))
         if access.role != "member"
         else None,
+        leads=await _leads(access, now) if access.role != "member" else None,
+    )
+
+
+async def _leads(access: Access, now: datetime) -> Leads:
+    still_open = Lead.stage.in_(leads.OPEN)
+    open_, value, unvalued, won = (
+        await access.session.execute(
+            select(
+                func.count().filter(still_open),
+                func.coalesce(func.sum(Lead.estimated_value_cents).filter(still_open), 0),
+                func.count().filter(still_open, Lead.estimated_value_cents.is_(None)),
+                func.count().filter(
+                    Lead.stage == "won", Lead.closed_at >= now - timedelta(days=30)
+                ),
+            )
+        )
+    ).one()
+    return Leads(
+        open=open_, estimated_value_cents=value, without_estimate=unvalued, won_last_30_days=won
     )
 
 

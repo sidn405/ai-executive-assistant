@@ -38,7 +38,7 @@ Full customer records and merging, leads, calendars, appointments, tasks, email,
 owner voice commands.
 
 - [ ] Fifty simultaneous attempts on one slot produce exactly one booking
-- [ ] Appointments sync with a real Google and a real Outlook calendar
+- [ ] Appointments sync both ways with a real Apple iCloud, Google and Outlook calendar
 - [ ] No email leaves without approval or an explicit category rule
 - [ ] Every generated document type previews, downloads and carries the business's branding
 - [ ] Retrieval meets an agreed accuracy on a test set, with no cross-tenant results

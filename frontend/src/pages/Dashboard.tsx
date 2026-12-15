@@ -6,7 +6,7 @@ import { Loading } from "../components/Status";
 import { SystemStatus } from "../components/SystemStatus";
 import { useBusiness } from "../hooks/useBusiness";
 import type { DashboardSummary } from "../services/api";
-import { formatCost } from "../services/money";
+import { formatCents as money, formatCost } from "../services/money";
 
 const openings = { open: "Open now", closed: "Closed now", not_set: "Not set" } as const;
 
@@ -56,6 +56,7 @@ function Overview({ data }: { data: DashboardSummary }) {
         )}
       </dl>
       {data.calls && <CallFigures calls={data.calls} />}
+      {data.leads && <LeadFigures leads={data.leads} />}
       <div className="mt-8 grid grid-cols-1 items-start gap-8 lg:grid-cols-2">
         <Readiness data={data} />
         <Recent conversations={data.recent_conversations} />
@@ -78,6 +79,24 @@ function CallFigures({ calls }: { calls: NonNullable<DashboardSummary["calls"]> 
         <Figure label="Phone minutes" value={calls.minutes} note="From the calls’ lengths" />
         <Figure label="New customers" value={calls.new_customers} note="First call today" />
         <Figure label="Waiting for your decision" value={<Link to="/messages" className="hover:text-accent">{calls.awaiting_decision}</Link>} note="From any day" />
+      </dl>
+    </section>
+  );
+}
+
+/** The owner's own estimates, shown apart from revenue and never added to it. */
+function LeadFigures({ leads }: { leads: NonNullable<DashboardSummary["leads"]> }) {
+  return (
+    <section aria-labelledby="leads-now" className="mt-8">
+      <div className="mb-3 flex items-baseline justify-between gap-4">
+        <h2 id="leads-now" className="font-medium">Leads</h2>
+        <Link to="/leads" className="shrink-0 text-sm font-medium text-accent underline">Leads</Link>
+      </div>
+      <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <Figure label="Open leads" value={leads.open} note="New, contacted or quoted" />
+        <Figure label="Estimated value of open leads" value={money(leads.estimated_value_cents)}
+          note={`Your own estimates, not revenue${leads.without_estimate ? `. ${leads.without_estimate} without an estimate` : ""}`} />
+        <Figure label="Won" value={leads.won_last_30_days} note="In the last 30 days" />
       </dl>
     </section>
   );
