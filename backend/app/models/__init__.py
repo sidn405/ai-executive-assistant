@@ -20,6 +20,7 @@ from app.models.conversation import (
     UsageEvent,
 )
 from app.models.customers import Customer, CustomerContact, CustomerNote, Lead
+from app.models.knowledge import KnowledgeChunk, KnowledgeDocument
 from app.models.outbox import OutboxEvent
 from app.models.tasks import Task
 from app.models.telephony import (
@@ -55,6 +56,8 @@ __all__ = [
     "EmailToken",
     "Faq",
     "IndustryTemplate",
+    "KnowledgeChunk",
+    "KnowledgeDocument",
     "Lead",
     "Membership",
     "Message",

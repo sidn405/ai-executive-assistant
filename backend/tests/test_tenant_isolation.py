@@ -47,11 +47,14 @@ EXTRA_POLICIES = {
     ("calls", "transcript_retention", "ALL", "vea_owner"),
     ("conversations", "transcript_retention", "ALL", "vea_owner"),
     ("messages", "transcript_retention", "ALL", "vea_owner"),
+    # For queue_missing_embeddings only: reads passages to find those without numbers.
+    ("knowledge_chunks", "embedding_sweep", "SELECT", "vea_owner"),
 }
 # Functions that run with the owner's rights. Adding one here is a security decision.
 OWNER_FUNCTIONS = {
     "claim_outbox_events",
     "erase_expired_call_transcripts",
+    "queue_missing_embeddings",
     "finish_outbox_event",
     "tenant_for_number",
 }
@@ -71,6 +74,7 @@ class Business:
     customer_id: UUID
     call_id: UUID
     document_id: UUID
+    knowledge_id: UUID
 
 
 # One valid row per table. A new tenant table without an entry here fails the tests.
@@ -163,6 +167,18 @@ ROWS: dict[str, Callable[[Business], dict[str, Any]]] = {
         "price_exception": False,
     },
     "document_sends": lambda b: {"document_id": b.document_id, "to_email": "a@example.com"},
+    "knowledge_documents": lambda b: {
+        "id": b.knowledge_id,
+        "title": "Handbook",
+        "filename": "handbook.txt",
+        "content_type": "text/plain",
+        "size_bytes": 5,
+        "content": b"Hello",
+        "sha256": "0" * 64,
+        "character_count": 5,
+        "chunk_count": 1,
+    },
+    "knowledge_chunks": lambda b: {"document_id": b.knowledge_id, "position": 0, "text": "Hello"},
     "calls": lambda b: {
         "id": b.call_id,
         "phone_number_id": b.phone_number_id,
@@ -194,6 +210,7 @@ async def create_business(database: Database) -> Business:
         customer_id=uuid4(),
         call_id=uuid4(),
         document_id=uuid4(),
+        knowledge_id=uuid4(),
     )
     async with database.tenant_session(business.tenant_id) as session:
         await session.execute(

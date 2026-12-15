@@ -15,9 +15,9 @@ from app.auth.service import delete_expired
 from app.config import Settings
 from app.database import Database
 from app.integrations.mock.mailer import DevOutboxMailer
-from app.integrations.ports import LanguageModel, TransactionalMailer
+from app.integrations.ports import Embedder, LanguageModel, TransactionalMailer
 from app.integrations.resend.mailer import ResendMailer
-from app.services import call_summaries, document_emails, tasks
+from app.services import call_summaries, document_emails, knowledge_documents, tasks
 from app.services.account_email import send_account_email
 from app.services.calls import erase_expired_transcripts
 from app.services.outbox import (
@@ -25,7 +25,9 @@ from app.services.outbox import (
     CALL_EMAIL,
     CALL_SUMMARY,
     DOCUMENT_EMAIL,
+    EMBED_DOCUMENT,
     TASK_REMINDER,
+    queue_missing_embeddings,
 )
 from app.services.spending import Limits
 
@@ -65,9 +67,11 @@ class OutboxWorker:
         origin: str,
         model: Callable[[], LanguageModel],
         limits: Limits,
+        embedder: Embedder | None = None,
     ) -> None:
         self._database, self._mailer, self._origin = database, mailer, origin
         self._model, self._limits = model, limits  # the model is looked up for each job
+        self._embedder = embedder
 
     async def run(self) -> None:
         """Run until cancelled."""
@@ -88,6 +92,11 @@ class OutboxWorker:
         """Hourly: expired sign-in data, and what callers said once its time is up."""
         await delete_expired(self._database)
         await erase_expired_transcripts(self._database)
+        if self._embedder:  # documents uploaded while embeddings were off, or by another model
+            async with self._database.system_session() as session:
+                queued = await queue_missing_embeddings(session, self._embedder.model)
+            if queued:
+                log.info("embeddings_queued", documents=queued)
 
     async def run_once(self) -> int:
         events = await self._claim()
@@ -145,6 +154,14 @@ class OutboxWorker:
         elif event.kind == DOCUMENT_EMAIL and event.tenant_id:
             await document_emails.send(
                 self._database, self._mailer, event.tenant_id, UUID(event.payload["send_id"])
+            )
+        elif event.kind == EMBED_DOCUMENT and event.tenant_id:
+            if self._embedder is None:
+                # Queued by a process that has embeddings on. Refused, not marked done, so a worker
+                # that has them picks it up when it is tried again.
+                raise LookupError("embeddings are off in this worker")
+            await knowledge_documents.embed_document(
+                self._database, self._embedder, event.tenant_id, UUID(event.payload["document_id"])
             )
         else:
             raise LookupError("no handler")

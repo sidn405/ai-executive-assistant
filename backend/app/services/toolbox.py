@@ -17,7 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, Validation
 from app.agents.instructions import Channel
 from app.agents.tools import CALL_CONTROLS, TOOLS
 from app.auth.tenancy import Access
-from app.integrations.ports import ToolDefinition
+from app.integrations.ports import Embedder, ToolDefinition
 from app.services import answering, bookings, lookups, quote_drafts
 from app.services.assistant import get_permissions_by_key
 from app.services.lookups import Facts
@@ -74,6 +74,7 @@ class Context:
     channel: Channel
     conversation_id: UUID | None
     now: datetime
+    embedder: Embedder | None = None
 
 
 @dataclass(frozen=True)
@@ -156,6 +157,13 @@ ABILITIES = {
         Search,
         lambda access, given, _: lookups.faqs(access, given.query),
     ),
+    "search_documents": Ability(
+        "Searches the documents the owner uploaded (handbooks, guides, policies) for passages "
+        "about the question. Use it when the answers to common questions don't cover it. Each "
+        "passage names its document and page.",
+        Search,
+        lambda access, given, context: lookups.documents(access, given.query, context.embedder),
+    ),
     "find_free_times": Ability(
         "Free start times for one service, from from_date (YYYY-MM-DD, the business's local "
         "date; today if left out) over the next week. `service` is its name as given by "
@@ -233,6 +241,7 @@ async def run(
     arguments: object,
     channel: Channel = "dashboard",
     conversation_id: UUID | None = None,
+    embedder: Embedder | None = None,
 ) -> Outcome:
     ability = ABILITIES.get(name)
     if ability is None or name not in TOOLS or (name in CALL_CONTROLS and channel != "phone"):
@@ -251,7 +260,8 @@ async def run(
         )
         return Outcome(f"Invalid input. {problems}", is_error=True)
     log.info("tool_run", tool=name)
-    result = await ability.run(access, given, Context(channel, conversation_id, datetime.now(UTC)))
+    context = Context(channel, conversation_id, datetime.now(UTC), embedder)
+    result = await ability.run(access, given, context)
     if isinstance(result, Outcome):
         return result
     return Outcome(json.dumps(result, ensure_ascii=False))

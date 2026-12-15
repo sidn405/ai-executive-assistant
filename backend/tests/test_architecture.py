@@ -14,6 +14,8 @@ VENDORS = {
     "msgraph": "microsoft",
     "weasyprint": "weasyprint",
     "PIL": "weasyprint",  # Pillow, for logos on documents
+    "pypdf": "pypdf",
+    "voyageai": "voyage",  # not used: the adapter calls the web API
 }
 
 
@@ -67,9 +69,12 @@ def test_routes_reach_business_data_only_through_the_membership_check() -> None:
     # services/business.py creates a business, when there is no membership to check yet.
     # services/calls.py answers a call, for the business that owns the signed, dialled number.
     # services/numbers.py connects numbers for the site's operator, audited, from the command line.
+    # services/knowledge_documents.py indexes a document in a background job, for the business
+    # the job row belongs to; that row was written under the uploader's membership check.
     assert users == {
         "auth/tenancy.py",
         "services/business.py",
         "services/calls.py",
+        "services/knowledge_documents.py",
         "services/numbers.py",
     }

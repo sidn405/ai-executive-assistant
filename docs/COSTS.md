@@ -13,7 +13,7 @@ Actual cost is recorded in `usage_events` from Phase 1, and should replace these
 | 2 | Twilio A2P 10DLC | Brand and campaign registration | **Start early.** Needed for US texting from local numbers |
 | 3 | Google Cloud | OAuth client | **Start early.** Gmail needs verification and a security assessment, see §4 |
 | 3 | Microsoft Entra | App registration | Publisher verification for outside customers |
-| 3 | Embeddings vendor | API key | New vendor, needs your decision |
+| 3 | Voyage AI | API key | **Decided 15 December 2026.** Add a payment method (for normal rate limits and to opt out of training), opt out under Organization, Terms of Service |
 | 4 | Stripe | Test keys, then live keys | Live mode needs business verification |
 | 5 | Railway | Account | Paid plan |
 | 5 | Error monitoring | Project key | Vendor to be decided |
@@ -32,6 +32,7 @@ Actual cost is recorded in `usage_events` from Phase 1, and should replace these
 | Resend | Free to 3,000 emails per month (100 per day), then from $20 |
 | Railway | $20 per month Pro including $20 usage; RAM $10/GB, CPU $20/vCPU, volume $0.15/GB monthly |
 | Stripe | 2.9% + $0.30 per US card charge, plus 0.7% for Billing |
+| Voyage AI `voyage-4-lite` | $0.02 per million tokens; the first 200 million free |
 
 ## 3. Estimated monthly cost per subscriber at full allowance
 

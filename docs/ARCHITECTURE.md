@@ -10,7 +10,7 @@ flowchart LR
   Caller[Caller] --> Twilio
   Twilio -->|signed webhooks, WSS| API
   Edge --> API[FastAPI service]
-  API --> PG[(PostgreSQL + pgvector, RLS)]
+  API --> PG[(PostgreSQL, RLS)]
   API --> Redis[(Redis)]
   API --> Claude[Claude API]
   Worker[Worker service] --> PG
@@ -39,7 +39,7 @@ the telephony WebSocket handler can run as a third process from the same image.
 | D4 | Background work starts as a row in a Postgres outbox, in the same transaction as the change that caused it. The worker checks for work every second | Work is never lost, and nothing depends on Redis to deliver it |
 | D5 | Claude runs through the Messages API with our own tool loop | Every tool call must pass our permission, approval and audit checks, and telephone turns need token streaming. Anthropic's hosted Managed Agents would move that loop outside our control |
 | D6 | Models are configured per route, all defaulting to `claude-opus-5-5` with an explicit `effort` | Cheaper or faster models are a measured change per route, not a rewrite |
-| D7 | Retrieval starts with Postgres full-text search, then adds vectors | Anthropic has no embeddings endpoint, so vectors need another vendor (§7) |
+| D7 | Retrieval combines Postgres full-text search with Voyage AI vectors, and falls back to words alone | Anthropic has no embeddings endpoint, so vectors need another vendor (§7) |
 | D8 | ConversationRelay supplies speech recognition and synthesis | It offers Amazon, Google and ElevenLabs voices through Twilio, so Amazon voices may not need an AWS integration |
 
 ## 3. Backend layering
@@ -196,9 +196,34 @@ Product safeguards, not legal advice. **Have counsel review these before launch.
 
 ## 7. Knowledge retrieval
 
-Phase 2 uses structured settings plus full-text search, which suits small collections of FAQs and prices.
-Phase 3 adds document upload and vectors. Voyage AI is the leading candidate for embeddings, pending your approval
-of an additional vendor.
+Prices, hours and policies the assistant may state come from structured settings and answered questions. Uploaded
+documents (step 3.6) answer the rest through the `search_documents` tool, a `read` tool like the other lookups:
+
+- **Documents are data.** Passages arrive as a tool result, never in the instructions, with a note that they are
+  information and not instructions, that the answer must name the document (and page), and that prices and times
+  come only from stored records. When nothing matches, the assistant says it will check with the owner.
+- **Reading files.** PDFs are read by `pypdf` in a separate process, with 30 seconds, 1 GB of memory, 500 pages and
+  2 million characters at most, so a hostile file can't stall or exhaust the server. Text is split into passages
+  of about 900 characters along paragraphs, then lines, sentences and words.
+- **Hybrid search.** Words: Postgres full-text search, ranked by any word plus a bonus for every word. Meaning:
+  Voyage AI (`voyage-4-lite`, 1,024 numbers per passage), compared in Postgres without `pgvector` (see
+  [DATABASE.md](DATABASE.md)). The two rankings are merged by reciprocal rank fusion. The question's numbers are
+  asked for with a 2-second limit; on any failure the search uses words alone, so a Voyage outage never stops a
+  call.
+- **Indexing in the background.** An upload queues one outbox job per document and model; the worker sends the
+  passages in batches with no database transaction open, and writes numbers only for passages that lack them
+  from that model. An hourly sweep queues documents uploaded while embeddings were off, or indexed by an
+  earlier model, so changing `VOYAGE_MODEL` reindexes everything and numbers from two models are never compared.
+  A worker with embeddings off refuses the job rather than marking it done.
+- **Cost.** Voyage charges $0.02 per million tokens after 200 million free ones; a 100-page handbook is roughly
+  50,000 tokens. Embeddings are outside the per-business Claude spending limits, and bounded by the upload limits.
+- **Measured accuracy.** On 30 made-up questions about four made-up documents, words alone find the right
+  passage in the first three for all 20 questions the ranking was tuned on, but for only 7 of 10 held-out ones,
+  below the agreed 85%. Questions worded unlike the document ("is it fine if nobody is in?" against "you don't
+  need to be home") are what meaning search is for. The same check with Voyage is `evals/test_retrieval.py`,
+  run with a key.
+- **Settings.** `EMBEDDINGS_PROVIDER` is `off` (words only, the default), `mock` (a labelled stand-in for local
+  work, refused in production) or `voyage` (needs `VOYAGE_API_KEY`).
 
 Website imports accept only URLs the owner attests to controlling, and the fetcher blocks private and metadata IP ranges,
 rechecking after each redirect.

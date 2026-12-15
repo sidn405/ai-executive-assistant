@@ -22,6 +22,7 @@ import { DocumentPage, Quotes } from "./pages/customers/Quotes";
 import { AssistantSettings } from "./pages/assistant/AssistantSettings";
 import { Chat } from "./pages/assistant/Chat";
 import { Permissions } from "./pages/assistant/Permissions";
+import { Documents } from "./pages/knowledge/Documents";
 import { Faqs } from "./pages/knowledge/Faqs";
 import { Services } from "./pages/knowledge/Services";
 import { Account } from "./pages/settings/Account";
@@ -84,6 +85,7 @@ export function App() {
         <Route path="/leads" element={<Leads />} />
         <Route path="/tasks" element={<Tasks />} />
         <Route path="/calendar" element={<Calendar />} />
+        <Route path="/documents" element={<Documents />} />
         <Route path="/quotes" element={<Quotes />} />
         <Route path="/quotes/:id" element={<DocumentPage />} />
         <Route path="/knowledge" element={<Tabs title="Knowledge Base" tabs={knowledgeTabs} />}>

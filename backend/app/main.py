@@ -19,6 +19,7 @@ from app.api import (
     dev_outbox,
     documents,
     health,
+    knowledge,
     leads,
     numbers,
     records,
@@ -31,7 +32,7 @@ from app.dependencies import Resources
 from app.errors import register_error_handlers
 from app.services.spending import Limits
 from app.utils.logging import configure_logging
-from app.utils.middleware import RequestContextMiddleware
+from app.utils.middleware import BodyLimitMiddleware, RequestContextMiddleware
 from app.web import serve_frontend
 from app.workers.outbox import OutboxWorker, build_mailer
 
@@ -51,6 +52,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 settings.origin,
                 lambda: resources.model,
                 Limits.from_settings(settings),
+                resources.embedder,
             )
             worker = asyncio.create_task(outbox.run())
         try:
@@ -90,6 +92,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     v1.include_router(tasks.router)
     v1.include_router(appointments.router)
     v1.include_router(documents.router)
+    v1.include_router(knowledge.router)
     v1.include_router(conversations.router)
     v1.include_router(dashboard.router)
     if settings.dev_outbox_enabled:
@@ -101,5 +104,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     if settings.web_dir:
         serve_frontend(app, settings.web_dir)
 
+    app.add_middleware(BodyLimitMiddleware)  # inside, so a refusal carries the request ID
     app.add_middleware(RequestContextMiddleware)
     return app

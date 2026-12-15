@@ -42,10 +42,10 @@ Copy `.env.example` to `.env` and fill in values locally. `.env` is ignored by G
 
 ## Setup, testing and deployment
 
-Requires [`uv`](https://docs.astral.sh/uv/) and Node.js 24. PostgreSQL 18 with pgvector, and Redis, from Homebrew:
+Requires [`uv`](https://docs.astral.sh/uv/) and Node.js 24. PostgreSQL 18 and Redis, from Homebrew:
 
 ```bash
-brew install postgresql@18 pgvector redis
+brew install postgresql@18 redis
 ```
 
 Start them. `run` lasts until you log out; use `start` instead to have them open at login:

@@ -119,8 +119,8 @@ test("says so when the API does not answer", async () => {
 
 test("unbuilt sections say so and show no figures", async () => {
   serve({});
-  open("/documents");
-  expect(await screen.findByRole("heading", { level: 1, name: "Documents" })).toBeTruthy();
+  open("/email");
+  expect(await screen.findByRole("heading", { level: 1, name: "Email Inbox" })).toBeTruthy();
   expect(screen.getByText("Not built yet. Planned for phase 3.")).toBeTruthy();
 });
 
@@ -814,4 +814,39 @@ test("practice replies are announced as such", async () => {
 
 test("has all 18 sections from the brief, each with its own path", () => {
   expect(new Set(allSections.map((s) => s.path)).size).toBe(18);
+});
+
+const handbook = {
+  id: "k1", title: "Customer guide", filename: "customer-guide.pdf", content_type: "application/pdf", size_bytes: 52_000,
+  page_count: 3, character_count: 4000, chunk_count: 6, active: true, created_at: "2026-12-15T12:00:00Z", updated_at: "2026-12-15T12:00:00Z",
+};
+
+test("documents are uploaded as base64, switched off, and searched as the assistant would", async () => {
+  const fetch = serve({
+    "GET /knowledge/documents": () => Response.json([handbook]),
+    "POST /knowledge/documents": () => Response.json({ ...handbook, id: "k2", title: "notes", chunk_count: 1 }, { status: 201 }),
+    "PATCH /knowledge/documents/k1": () => Response.json({ ...handbook, active: false }),
+    "GET /knowledge/search*": () => Response.json([{ document_id: "k1", title: "Customer guide", page: 2, text: "Granite is cleaned with a stone cleaner." }]),
+  });
+  open("/documents");
+  expect(await screen.findByText("Customer guide")).toBeTruthy();
+  expect(screen.getByText(/PDF · 3 pages · 52 KB · 6 passages/)).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Open" }).getAttribute("href")).toBe("/api/v1/knowledge/documents/k1/file?business=b1");
+
+  const big = new File(["x"], "big.pdf", { type: "application/pdf" });
+  Object.defineProperty(big, "size", { value: 10_000_001 });
+  fireEvent.change(screen.getByLabelText("Choose a file"), { target: { files: [big] } });
+  expect(await screen.findByText("Files can be up to 10 MB.")).toBeTruthy();
+  expect(sent(fetch, "POST", "/knowledge/documents")).toBeUndefined();
+
+  fireEvent.change(screen.getByLabelText("Choose a file"), { target: { files: [new File(["Hi there"], "notes.txt", { type: "text/plain" })] } });
+  expect(await screen.findByText("Added “notes”: 1 passage read.")).toBeTruthy();
+  expect(sent(fetch, "POST", "/knowledge/documents")?.body).toEqual({ filename: "notes.txt", data: btoa("Hi there") });
+
+  fireEvent.click(screen.getByLabelText("The assistant answers from this"));
+  await waitFor(() => expect(sent(fetch, "PATCH", "/knowledge/documents/k1")?.body).toEqual({ active: false }));
+
+  await fill({ "A question a customer might ask": "granite counters?" }, "Search");
+  expect(await screen.findByText("Customer guide, page 2")).toBeTruthy();
+  expect(fetch.mock.calls.some(([url]) => url === "/api/v1/knowledge/search?q=granite%20counters%3F")).toBe(true);
 });

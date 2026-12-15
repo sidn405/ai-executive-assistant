@@ -9,9 +9,11 @@ from app.config import Settings
 from app.database import Database
 from app.integrations.anthropic.model import ClaudeModel
 from app.integrations.mock.broken import SwitchedOffModel
+from app.integrations.mock.embedder import MockEmbedder
 from app.integrations.mock.model import MockModel
-from app.integrations.ports import CallProvider, LanguageModel
+from app.integrations.ports import CallProvider, Embedder, LanguageModel
 from app.integrations.twilio.calls import TwilioCalls
+from app.integrations.voyage import VoyageEmbedder
 
 # How long replies in progress may take to finish when the server stops.
 DRAIN_SECONDS = 8
@@ -48,12 +50,26 @@ def build_calls(settings: Settings) -> CallProvider:
     )
 
 
+def build_embedder(settings: Settings) -> Embedder | None:
+    """None when embeddings are off: document search then uses words alone."""
+    if settings.embeddings_provider == "mock":
+        return MockEmbedder()
+    if settings.embeddings_provider == "voyage":
+        if settings.voyage_api_key is None:
+            raise ValueError("VOYAGE_API_KEY is required")
+        return VoyageEmbedder(
+            settings.voyage_api_key.get_secret_value(), model=settings.voyage_model
+        )
+    return None
+
+
 @dataclass
 class Resources:
     database: Database | None
     redis: Redis | None
     model: LanguageModel
     calls: CallProvider
+    embedder: Embedder | None = None
     running: set[asyncio.Task[None]] = field(default_factory=set)  # replies being written
 
     @classmethod
@@ -73,6 +89,7 @@ class Resources:
             redis=redis,
             model=build_model(settings),
             calls=build_calls(settings),
+            embedder=build_embedder(settings),
         )
 
     async def close(self) -> None:
@@ -82,6 +99,8 @@ class Resources:
                 task.cancel()
             await asyncio.gather(*unfinished, return_exceptions=True)
         await self.model.close()
+        if self.embedder:
+            await self.embedder.close()
         if self.redis:
             await self.redis.aclose()
         if self.database:
