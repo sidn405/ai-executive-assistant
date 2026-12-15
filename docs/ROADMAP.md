@@ -3,7 +3,7 @@
 | Phase | Status |
 |---|---|
 | Planning | Approved |
-| 1. Foundation | In progress: all steps built. The checks on the real Claude API have not been run |
+| 1. Foundation | Complete, 14 December 2026. The checks on the real Claude passed 11 of 11 |
 | 2. AI telephone receptionist | Not started |
 | 3. Business management | Not started |
 | 4. Automation and monetization | Not started |

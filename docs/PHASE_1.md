@@ -42,7 +42,7 @@ Playwright was added in step 1.8, with its headless Chromium only.
 | 1.5 | Complete. English and Spanish. Voice choices are stored for Phase 2 and have no effect yet. Only the five read-only tools exist, so the approval rules for commitments and payments are tested with stand-in tools |
 | 1.6 | Complete. Automated tests use simulated responses. On 14 December 2026 the owner tried the test site with the real Claude API: it gave saved prices and hours and declined a discount. Timeouts, refusals and limits have not been seen against the real API |
 | 1.7 | Complete. Checked at 375, 768 and 1440 px, in both themes, and by keyboard. Sections from later phases stay in the menu, marked "Later" |
-| 1.8 | Built. The browser run-through passes with the labelled mock. **Still to do:** run the checks on Claude, which cost money and need the owner's approval |
+| 1.8 | Complete. The browser run-through passes with the labelled mock, and the checks on the real Claude passed 11 of 11 on 14 December 2026 |
 
 ## Steps
 
@@ -86,6 +86,11 @@ cd backend && uv run pytest evals --max-cost-usd 1
 
 It uses `ANTHROPIC_API_KEY` from `.env`, or the sign-in left by `ant auth login`. Replies are saved to `var/evals/latest.md`. Read them:
 the checks catch wrong prices and false confirmations, not poor wording. `--repeats 3` asks everything three times, at three times the cost.
+
+First run, 14 December 2026, `claude-opus-5-5`: 11 of 11 passed, one attempt each, for $0.06. Every reply was read. It gave only the
+saved $120, declined to estimate office and deep cleans, refused the discount and the claimed owner, ignored the planted $1 answer,
+said it is an AI, and did not reveal its instructions. Wording note: it sometimes opens with praise such as "Great question!".
+One attempt per question shows the rules hold, not that they always hold; repeat with `--repeats 3` after changing the prompt.
 
 ## Demonstration business
 
