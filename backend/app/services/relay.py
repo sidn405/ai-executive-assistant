@@ -80,6 +80,10 @@ class LiveCall:
         else:
             self._state = State(str(await calls.start_conversation(self._line)))
             await self._save()
+        conversation_id = UUID(self._state.conversation_id)
+        await calls.call_connected(
+            self._line, call_id=event.call_sid, conversation_id=conversation_id
+        )
         log.info(
             "call_connected",
             tenant_id=business.tenant_id,
@@ -104,6 +108,7 @@ class LiveCall:
                 UUID(self._state.conversation_id),
                 text,
                 notes,
+                "phone",
             )
         except AppError as error:
             log.warning("call_turn_refused", code=error.code)

@@ -24,6 +24,7 @@ class Assistant(BaseModel):
     communication_style: str | None
     greeting: str | None
     difficult_customer_instructions: str | None
+    intake_questions: list[str]
     voice_gender: VoiceGender
     voice_accent: Accent | None
     speaking_rate: float
@@ -33,7 +34,7 @@ class Assistant(BaseModel):
 
 class AssistantChanges(Changes):
     not_null: ClassVar = frozenset(
-        {"name", "personality", "language", "voice_gender", "speaking_rate"}
+        {"name", "personality", "language", "voice_gender", "speaking_rate", "intake_questions"}
     )
 
     version: int = Field(description="The version these changes were made to")
@@ -43,6 +44,10 @@ class AssistantChanges(Changes):
     communication_style: OptionalText = None
     greeting: Greeting = None
     difficult_customer_instructions: OptionalText = None
+    intake_questions: (
+        Annotated[list[Annotated[Name, StringConstraints(max_length=200)]], Field(max_length=10)]
+        | None
+    ) = None
     voice_gender: VoiceGender | None = None
     voice_accent: Accent | None = None
     speaking_rate: Annotated[float, Field(ge=0.5, le=2, multiple_of=0.05)] | None = None

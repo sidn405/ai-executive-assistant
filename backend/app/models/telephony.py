@@ -1,4 +1,7 @@
-from sqlalchemy import CheckConstraint, Index, UniqueConstraint, text
+from datetime import datetime
+from uuid import UUID
+
+from sqlalchemy import CheckConstraint, ForeignKeyConstraint, Index, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, TenantOwned, Updated, one_of
@@ -29,6 +32,45 @@ class PhoneNumber(Updated, TenantOwned, Base):
     provider_sid: Mapped[str | None]  # the provider's own id, for managing the number later
     label: Mapped[str | None]
     status: Mapped[str] = mapped_column(server_default="active")
+
+
+class Call(Updated, TenantOwned, Base):
+    """One call. What was said is the linked conversation, erased when `transcript_expires_at`
+    passes. The record of the call itself stays."""
+
+    __tablename__ = "calls"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "id"),
+        UniqueConstraint("tenant_id", "provider_call_id"),
+        ForeignKeyConstraint(
+            ["tenant_id", "phone_number_id"], ["phone_numbers.tenant_id", "phone_numbers.id"]
+        ),
+        ForeignKeyConstraint(["tenant_id", "customer_id"], ["customers.tenant_id", "customers.id"]),
+        ForeignKeyConstraint(
+            ["tenant_id", "conversation_id"], ["conversations.tenant_id", "conversations.id"]
+        ),
+        one_of("direction", "inbound"),
+        one_of("status", "ringing", "in_progress", "completed", "failed"),
+        CheckConstraint(text(f"from_number IS NULL OR from_number ~ '{E164}'"), name="from_number"),
+        Index("ix_calls_tenant_id_created_at", "tenant_id", "created_at"),
+        Index(
+            "ix_calls_transcript_expires_at",
+            "transcript_expires_at",
+            postgresql_where=text("transcript_erased_at IS NULL"),
+        ),
+    )
+
+    phone_number_id: Mapped[UUID]
+    customer_id: Mapped[UUID | None]  # none when the caller's number was withheld
+    conversation_id: Mapped[UUID | None]  # set once the live conversation starts
+    provider_call_id: Mapped[str]
+    direction: Mapped[str] = mapped_column(server_default="inbound")
+    from_number: Mapped[str | None]
+    status: Mapped[str] = mapped_column(server_default="ringing")
+    ended_at: Mapped[datetime | None]
+    duration_seconds: Mapped[int | None]
+    transcript_expires_at: Mapped[datetime]
+    transcript_erased_at: Mapped[datetime | None]
 
 
 class WebhookEvent(Base):

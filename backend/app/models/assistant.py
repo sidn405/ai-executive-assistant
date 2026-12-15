@@ -9,7 +9,9 @@ from sqlalchemy import (
     text,
     true,
 )
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.types import Text
 
 from app.models.base import Base, TenantOwned, Updated, one_of
 
@@ -22,6 +24,7 @@ class Assistant(Updated, TenantOwned, Base):
         one_of("voice_gender", "female", "male"),
         one_of("personality", "professional", "friendly", "formal", "conversational"),
         CheckConstraint("speaking_rate BETWEEN 0.5 AND 2.0", name="speaking_rate"),
+        CheckConstraint("cardinality(intake_questions) <= 10", name="intake_questions"),
     )
 
     name: Mapped[str]
@@ -33,6 +36,8 @@ class Assistant(Updated, TenantOwned, Base):
     communication_style: Mapped[str | None]
     greeting: Mapped[str | None]
     difficult_customer_instructions: Mapped[str | None]
+    # Asked of callers, one at a time where relevant. Their answers stay in the conversation.
+    intake_questions: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=text("'{}'"))
     active: Mapped[bool] = mapped_column(server_default=true())
     version: Mapped[int] = mapped_column(server_default=text("1"))
 

@@ -67,6 +67,7 @@ async def test_every_setting_can_be_edited(shop: Shop) -> None:
         "communication_style": "Frases cortas.",
         "greeting": "Hola, le atiende {assistant} de {business}.",
         "difficult_customer_instructions": "Mantenga la calma.",
+        "intake_questions": ["¿Cuál es la dirección?", "¿Tiene mascotas?"],
         "voice_gender": "male",
         "voice_accent": "mexican",
         "speaking_rate": 0.85,
@@ -96,6 +97,10 @@ async def test_every_setting_can_be_edited(shop: Shop) -> None:
         ({"active": False}, "validation_failed"),
         ({"greeting": "Hello from {company}"}, "unknown_placeholder"),
         ({"voice_accent": "mexican"}, "accent_mismatch"),
+        ({"intake_questions": None}, "validation_failed"),
+        ({"intake_questions": ["Where?"] * 11}, "validation_failed"),
+        ({"intake_questions": ["x" * 201]}, "validation_failed"),
+        ({"intake_questions": [""]}, "validation_failed"),
     ],
 )
 async def test_invalid_settings_are_refused(shop: Shop, changes: dict[str, Any], code: str) -> None:

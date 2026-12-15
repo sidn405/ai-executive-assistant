@@ -49,6 +49,7 @@ FOREIGN KEY (tenant_id, customer_id) REFERENCES customers (tenant_id, id)
 | List my businesses | Read-only policies on `memberships` and `tenants` show a user their own, and only while no tenant is set |
 | Dialled number to tenant | `tenant_for_number`, a `SECURITY DEFINER` function returning only a tenant ID, and only after the provider's signature is checked. `services/calls.py` then opens that business's data |
 | Worker claiming jobs | `SECURITY DEFINER` functions `claim_outbox_events` and `finish_outbox_event`; the job then runs in tenant context. A test lists every such function |
+| Erasing expired call transcripts | `erase_expired_call_transcripts`, run hourly by the worker for all businesses. It deletes only the messages of calls past `transcript_expires_at`, clears the conversation's title and marks the call. `transcript_retention` policies let the owner role reach `calls`, `conversations` and `messages` for it |
 
 **Other stores.** Redis keys start with `t:{tenant_id}:`. File keys start with `{tenant_id}/`. Vector searches run inside RLS.
 
@@ -83,7 +84,7 @@ Migrations run as `vea_owner`, which is also bound by RLS. A migration that chan
 Migration `0001` creates `users`, `tenants`, `memberships`, the business tables, the assistant tables and `audit_log`.
 `0002` adds `user_sessions`, `email_tokens` and `outbox_events`. `0004` gives every business exactly one assistant.
 `0003` adds `industry_templates` with its two
-rows. `0005` adds conversations, messages, usage and the daily spending totals. `0006` (Phase 2) adds `phone_numbers`, `webhook_events` and `tenant_for_number`.
+rows. `0005` adds conversations, messages, usage and the daily spending totals. `0006` (Phase 2) adds `phone_numbers`, `webhook_events` and `tenant_for_number`. `0007` adds `customers`, `customer_contacts`, `calls`, the two call settings and `erase_expired_call_transcripts`.
 
 ### Global
 
@@ -102,18 +103,21 @@ rows. `0005` adds conversations, messages, usage and the daily spending totals. 
 | Table | Columns beyond id, tenant_id and timestamps |
 |---|---|
 | `memberships` | `user_id`, `role`, `status`; unique (`tenant_id`, `user_id`) |
-| `business_profiles` | `legal_name`, `display_name`, `industry_key`, `phone`, `email`, `website`, `address` jsonb, `timezone`, `description`, `service_areas` text[], `policies` jsonb, `emergency_procedure`, `version`; one per tenant |
+| `business_profiles` | `legal_name`, `display_name`, `industry_key`, `phone`, `email`, `website`, `address` jsonb, `timezone`, `description`, `service_areas` text[], `policies` jsonb, `emergency_procedure`, `call_transcript_days` (1 to 365, default 90), `version`; one per tenant |
 | `business_hours` | `weekday` (0 is Monday), `opens_at`, `closes_at`; several rows per day allowed. Closing at or before opening means the next day, so 00:00 to 00:00 is open all day |
 | `business_closures` | `starts_on`, `ends_on`, `reason` |
 | `services` | `name`, `description`, `price_type` (fixed, starting_at, hourly, quote_only), `price_minor`, `currency`, `duration_minutes`, `is_quotable`, `active`. A `CHECK` requires a price unless `quote_only`; unique (`tenant_id`, `lower(name)`) so one name never has two prices |
 | `faqs` | `question`, `answer`, `search` tsvector, `active`. A `CHECK` refuses an active question with no answer |
-| `assistants` | `name`, `voice_gender`, `voice_accent`, `speaking_rate`, `personality`, `language`, `communication_style`, `greeting`, `difficult_customer_instructions`, `active` (not used yet), `version`; one per tenant, created with the business |
+| `assistants` | `name`, `voice_gender`, `voice_accent`, `speaking_rate`, `personality`, `language`, `communication_style`, `greeting`, `difficult_customer_instructions`, `intake_questions` (up to 10), `active` (not used yet), `version`; one per tenant, created with the business |
 | `assistant_permissions` | `assistant_id`, `tool_key`, `mode` (allow, ask, deny); unique per tool |
 | `conversations` | `channel` (dashboard, phone, sms, email), `user_id` (none for a call), `title`, `busy_until` (one reply at a time; expires by itself after a crash) |
 | `messages` | `conversation_id`, `sequence`, `role`, `content` jsonb (provider blocks kept intact), `stop_reason`; unique (`conversation_id`, `sequence`). `vea_app` may insert and read only |
 | `usage_events` | `provider`, `model`, `metric`, `quantity`, `unit_cost_micros`, `cost_micros`, `source_type`, `source_id`, `occurred_at`; append-only |
 | `tenant_spend` | `day` (UTC), `cost_micros`, including amounts held for calls in progress; unique per day |
 | `outbox_events` | `kind`, `payload`, `dedupe_key`, `status`, `attempts`, `available_at`, `locked_until`, `last_error`; unique (`tenant_id`, `kind`, `dedupe_key`). `tenant_id` is null for account email only; a separate insert-only policy lets `vea_app` add those rows, and only the claim function reads them |
+| `customers` | `display_name` (unknown until given), `source` (phone, manual). Phase 3 adds the full record and merging |
+| `customer_contacts` | `customer_id`, `kind` (phone, email), `value` (E.164 or lower-case email); unique (`tenant_id`, `kind`, `value`), so one number is one customer per business. A new number takes an advisory lock, so two calls at once make one customer |
+| `calls` | `phone_number_id`, `customer_id` (none if the number was withheld), `conversation_id` (what was said), `provider_call_id` unique per tenant, `direction`, `from_number`, `status` (ringing, in_progress, completed, failed), `ended_at`, `duration_seconds`, `transcript_expires_at`, `transcript_erased_at`. Kept when the transcript is erased |
 | `phone_numbers` | `e164`, `provider`, `provider_sid`, `label`, `status` (active, released). A partial unique index allows each number to be active for one business only. Released, never deleted. `tenant_for_number` reads it through a `SELECT` policy for `vea_owner` |
 | `audit_log` | `actor_type`, `actor_id`, `action`, `target_type`, `target_id`, `changes` jsonb, `request_id`; `vea_app` may insert and read only |
 
@@ -121,7 +125,7 @@ rows. `0005` adds conversations, messages, usage and the daily spending totals. 
 
 | Phase | Tables |
 |---|---|
-| 2 | `answering_rules`, `calls`, `call_turns`, `call_summaries`, `consent_records`, `webhook_events`, `customers`, `customer_contacts`, `service_requests`, `approval_requests`, `notifications` |
+| 2 | `answering_rules`, `call_summaries`, `consent_records`, `service_requests`, `approval_requests`, `notifications` |
 | 3 | `integrations`, `appointments`, `tasks`, `email_threads`, `emails`, `knowledge_sources`, `knowledge_chunks`, `documents`, `document_templates`, `invoices`, `invoice_lines`, `files` |
 | 4 | `automations`, `automation_runs`, `outbound_call_requests`, `opt_outs`, `plans`, `plan_features`, `subscriptions`, `usage_counters`, `promo_codes`, `feature_flags`, `support_requests`, `platform_admins`, `platform_access_log` |
 

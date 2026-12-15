@@ -161,6 +161,7 @@ async def test_every_profile_field_can_be_edited(shop: Shop) -> None:
         "service_areas": ["Springfield", "Shelbyville"],
         "policies": {"cancellation": "24 hours' notice."},
         "emergency_procedure": "Call 911 first.",
+        "call_transcript_days": 30,
         "hours": [{"weekday": 0, "opens_at": "09:00", "closes_at": "17:00"}],
         "closures": [{"starts_on": "2027-01-01", "ends_on": "2027-01-02", "reason": "Holiday"}],
     }
@@ -177,6 +178,7 @@ async def test_every_profile_field_can_be_edited(shop: Shop) -> None:
     assert saved["policies"]["cancellation"] == "24 hours' notice."
     assert saved["hours"] == [{"weekday": 0, "opens_at": "09:00:00", "closes_at": "17:00:00"}]
     assert saved["closures"] == changes["closures"]
+    assert saved["call_transcript_days"] == 30
     for field in ("display_name", "legal_name", "industry_key", "timezone", "description"):
         assert saved[field] == changes[field]
     assert (await shop.get("auth/me"))["businesses"][0]["name"] == "Bright Harbor Cleaning"
@@ -213,6 +215,9 @@ async def test_a_stale_save_does_not_overwrite_a_newer_one(shop: Shop) -> None:
         {"hours": [{"weekday": 1, "opens_at": "09:00:30", "closes_at": "17:00"}]},
         {"closures": [{"starts_on": "2027-01-02", "ends_on": "2027-01-01"}]},
         {"service_areas": ["x"] * 51},
+        {"call_transcript_days": 0},
+        {"call_transcript_days": 366},
+        {"call_transcript_days": None},
         {"nickname": "unknown field"},
         {"tenant_id": str(uuid4())},
     ],

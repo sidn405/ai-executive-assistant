@@ -17,8 +17,9 @@ from app.models.conversation import (
     TenantSpend,
     UsageEvent,
 )
+from app.models.customers import Customer, CustomerContact
 from app.models.outbox import OutboxEvent
-from app.models.telephony import PhoneNumber, WebhookEvent
+from app.models.telephony import Call, PhoneNumber, WebhookEvent
 
 __all__ = [
     "Assistant",
@@ -28,7 +29,10 @@ __all__ = [
     "BusinessClosure",
     "BusinessHours",
     "BusinessProfile",
+    "Call",
     "Conversation",
+    "Customer",
+    "CustomerContact",
     "EmailToken",
     "Faq",
     "IndustryTemplate",

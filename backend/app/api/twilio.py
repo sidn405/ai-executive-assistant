@@ -85,6 +85,8 @@ async def incoming_call(
     if first:
         known = business is not None
         log.info("call_received", known_number=known, tenant_id=business and business.tenant_id)
+    if business is not None:  # on a repeat too, in case the first attempt failed part-way
+        await calls.record_call(database, business, call_id=call_sid, caller=params.get("From", ""))
     if business is None:
         text, language = calls.trouble(None)
         return xml(provider.say_and_hang_up(text, language=language))
@@ -105,6 +107,14 @@ async def conversation_ended(
     """Twilio asks what to do once the live conversation is over."""
     status = params.get("SessionStatus", "")
     log.info("call_session_ended", status=status, error_code=params.get("ErrorCode"))
+    duration = params.get("SessionDuration", "")
+    await calls.call_ended(
+        database,
+        params.get("To", ""),
+        call_id=params.get("CallSid", ""),
+        failed=status == "failed",
+        seconds=int(duration) if duration.isdigit() else None,
+    )
     if status == "failed":
         business = await calls.find(database, params.get("To", ""))
         text, language = calls.trouble(business)

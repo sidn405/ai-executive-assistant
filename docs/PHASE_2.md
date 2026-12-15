@@ -48,6 +48,7 @@ Text messages, if you want them later: 10DLC sole-proprietor registration is abo
 | Step | State |
 |---|---|
 | 2.1 | Complete. `twilio` 9.14 added. Tested with the labelled mock, which signs with a key made up at start-up, so the real Twilio cannot reach it. Five deliberate faults were each caught. Numbers can only be assigned in the database until step 2.7 adds the settings page |
+| 2.3 | Complete. Callers become customers by phone number; withheld numbers are recorded without one. Owners set questions for callers (Assistant settings) and how long transcripts are kept (Business details, default 90 days). Answers to the questions stay in the transcript; step 2.4's summary will pull them out, including the caller's name. Six deliberate faults were each caught, two only after the tests were strengthened |
 | 2.2 | Complete. `websockets` 17.4 added. Tested only with the pretend Twilio line in `tests/phone.py`: five deliberate faults were each caught. Not yet seen against the real Twilio, in particular which address it signs when opening the connection |
 
 ## Steps

@@ -12,7 +12,7 @@ from uuid import UUID
 
 import structlog
 
-from app.agents.instructions import Instructions
+from app.agents.instructions import Channel, Instructions
 from app.auth.tenancy import OpensBusiness
 from app.errors import AppError
 from app.integrations.ports import (
@@ -69,6 +69,7 @@ async def prepare(
     conversation_id: UUID,
     question: str,
     notes: Sequence[str] = (),
+    channel: Channel = "dashboard",
 ) -> Turn:
     """Everything that can be refused before a reply starts."""
     async with business.open("member") as access:
@@ -78,7 +79,7 @@ async def prepare(
             model,
             limits,
             conversation_id,
-            await assistant.get_instructions(access),
+            await assistant.get_instructions(access, channel),
             await toolbox.offered(access),
             history,
             question,
