@@ -1068,6 +1068,8 @@ export interface components {
             redis: "up" | "down" | "not_configured";
             /** Mocked Providers */
             mocked_providers: string[];
+            /** Faults */
+            faults: string[];
         };
         /** Registration */
         Registration: {

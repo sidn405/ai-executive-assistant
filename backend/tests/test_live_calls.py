@@ -13,7 +13,7 @@ from app.errors import AppError
 from app.models import Conversation, Message
 from app.services.calls import CallerLine
 from tests.browser import Auth
-from tests.chat import failure, says, use_model, uses
+from tests.chat import says, use_model, uses
 from tests.demo import open_demo
 from tests.phone import ACTION, Line, give_number, new_number
 from tests.shop import Shop
@@ -169,18 +169,6 @@ async def test_a_reconnected_call_carries_on_where_it_left_off(
     await other.hang_up()
 
 
-async def test_a_failed_reply_is_apologised_for_and_the_call_goes_on(
-    auth: Auth, line: Line, number: str
-) -> None:
-    use_model(auth, failure("unavailable"), says("It is $120."))
-    call = await line.call(number)
-    await call.send(type="prompt", voicePrompt=PRICE, lang="en-US", last=True)
-    assert "Could you say that again?" in await call.reply()
-    await call.send(type="prompt", voicePrompt=PRICE, lang="en-US", last=True)
-    assert await call.reply() == "It is $120."
-    await call.hang_up()
-
-
 async def test_an_unsigned_or_wrongly_signed_connection_is_refused(
     line: Line, demo: Shop, number: str
 ) -> None:
@@ -221,13 +209,13 @@ async def test_malformed_messages_are_skipped(auth: Auth, line: Line, number: st
     await call.hang_up()
 
 
-async def test_when_the_conversation_fails_the_caller_is_told_in_their_language(
+async def test_when_the_conversation_fails_the_caller_is_asked_for_a_message(
     line: Line, demo: Shop, number: str
 ) -> None:
     params = line.params(number, SessionStatus="failed", ErrorCode="39001")
     response = await line.post(params, path=ACTION)
     assert response.status_code == 200
-    assert "having trouble" in response.text and "<Hangup" in response.text
+    assert "having trouble" in response.text and "<Gather" in response.text
 
     finished = await line.post(line.params(number, SessionStatus="completed"), path=ACTION)
     assert "<Say" not in finished.text and "<Hangup" in finished.text

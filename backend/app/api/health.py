@@ -27,6 +27,7 @@ class Ready(BaseModel):
     database: DependencyStatus
     redis: DependencyStatus
     mocked_providers: list[str]
+    faults: list[str]  # fault switches that are on: claude_off, relay_off
 
 
 async def check(name: str, probe: Callable[[], Awaitable[object]] | None) -> DependencyStatus:
@@ -69,4 +70,5 @@ async def ready(request: Request, response: Response) -> Ready:
         database=database_status,
         redis=redis_status,
         mocked_providers=settings.mocked_providers,
+        faults=settings.faults,
     )

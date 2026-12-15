@@ -7,7 +7,7 @@ import { allSections } from "./navigation";
 import { parsePrice } from "./services/money";
 
 const account = { id: "1", email: "owner@example.com", full_name: "Test Owner", businesses: [{ id: "b1", name: "Example Co", status: "onboarding", role: "owner", is_demo: false }] };
-const ready = { status: "ready", database: "up", redis: "up", mocked_providers: ["mail"] };
+const ready = { status: "ready", database: "up", redis: "up", mocked_providers: ["mail"], faults: [] };
 
 const summary = {
   opening: "closed", conversations_today: 2, spending: { used_micros: 4000, limit_micros: 1_000_000 },
@@ -58,12 +58,18 @@ async function fill(values: Record<string, string>, button: string) {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 test("shows dependency status from a 503 answer", async () => {
-  const body = { status: "not_ready", database: "down", redis: "not_configured", mocked_providers: ["llm"] };
+  const body = { status: "not_ready", database: "down", redis: "not_configured", mocked_providers: ["llm"], faults: [] };
   serve({ "GET /health/ready": () => Response.json(body, { status: 503 }) });
   open("/");
   expect(await screen.findByText("Not reachable")).toBeTruthy();
   expect(screen.getByText("Not set up")).toBeTruthy();
   expect(screen.getByText(/Development mocks in use: Claude/)).toBeTruthy();
+});
+
+test("a fault switch that is on is announced", async () => {
+  serve({ "GET /health/ready": () => Response.json({ ...ready, faults: ["claude_off"] }) });
+  open("/");
+  expect(await screen.findByText(/Fault switch on for testing: Claude switched off/)).toBeTruthy();
 });
 
 test("the dashboard shows real figures and gives none for what isn’t built", async () => {

@@ -24,6 +24,25 @@ log = structlog.get_logger()
 
 STATE_SECONDS = 4 * 60 * 60
 NOTE = "[Note from the phone system, not from the caller] "
+# If Claude has written nothing after HOLD_SECONDS, the caller hears that it is coming. After
+# GIVE_UP_SECONDS, or if Claude fails, the rest of the call is a scripted message-taker.
+HOLD_SECONDS = 4.0
+GIVE_UP_SECONDS = 12.0
+HOLD = {"en": "One moment, please.", "es": "Un momento, por favor."}
+TAKE_MESSAGE = {
+    "en": "Sorry, I can't answer questions right now. I can take a message for the owner. "
+    "Please tell me your name, your phone number, and what you'd like to pass on.",
+    "es": "Lo siento, ahora no puedo responder preguntas. Puedo tomar un mensaje para el dueño. "
+    "Dígame su nombre, su número de teléfono y lo que quiere que le transmita.",
+}
+ANYTHING_ELSE = {
+    "en": "Thank you. Is there anything else you'd like to add?",
+    "es": "Gracias. ¿Quiere añadir algo más?",
+}
+GOODBYE = {
+    "en": "Thank you. I'll pass that on to the owner. Goodbye.",
+    "es": "Gracias. Se lo transmitiré al dueño. Adiós.",
+}
 SORRY = {
     "en": "Sorry, I couldn't get that answer just now. Could you say that again?",
     "es": "Lo siento, no pude obtener esa respuesta. ¿Podría repetirlo?",
@@ -42,6 +61,8 @@ class State:
     conversation_id: str
     note: str | None = None
     replied: bool = False  # whether any reply has been stored, as against only the greeting
+    taking_message: bool = False  # Claude failed: the script takes a message instead
+    message_parts: int = 0
 
 
 class LiveCall:
@@ -88,10 +109,11 @@ class LiveCall:
             self._state = State(**json.loads(saved))
         else:
             # A new conversation on a call that already had one: back from a transfer.
-            earlier, transfer = await calls.resumed(self._line, event.call_sid)
+            earlier, transfer, fallback = await calls.resumed(self._line, event.call_sid)
             if earlier:
                 note = UNANSWERED if transfer == "unanswered" else None
                 self._state = State(str(earlier), note, replied=True)
+                self._state.taking_message = fallback == "message_mode"
             else:
                 self._state = State(str(await calls.start_conversation(self._line)))
             await self._save()
@@ -111,6 +133,9 @@ class LiveCall:
         """The caller finished saying something."""
         if not text.strip():
             return
+        if self._state.taking_message:
+            await self._take(text)
+            return
         unanswered = await self._stop_reply()
         notes = [n for n in (self._state.note, self._unheard(unanswered)) if n]
         if self._line is None:
@@ -127,7 +152,7 @@ class LiveCall:
             )
         except AppError as error:
             log.warning("call_turn_refused", code=error.code)
-            await self._speak(SORRY[self._language], True)
+            await self._fall_back(text)
             return
         self._state.note = None
         await self._save()
@@ -177,8 +202,28 @@ class LiveCall:
 
         runner = asyncio.create_task(work())
         action: dict[str, object] | None = None
+        loop = asyncio.get_running_loop()
+        began, held, spoken = loop.time(), False, False
         try:
-            while (event := await queue.get()) is not None:
+            while True:
+                wait = None if spoken else (GIVE_UP_SECONDS if held else HOLD_SECONDS)
+                try:
+                    async with asyncio.timeout(
+                        None if wait is None else max(0.0, began + wait - loop.time())
+                    ):
+                        event = await queue.get()
+                except TimeoutError:
+                    if not held:
+                        held = True
+                        await self._speak(HOLD[self._language], True)
+                        continue
+                    log.warning("call_reply_too_slow")
+                    runner.cancel()
+                    await asyncio.wait([runner])
+                    await self._fall_back(self._asked)
+                    return
+                if event is None:
+                    break
                 if event.name == "call.action":
                     action = event.data
                     assert self._line is not None  # noqa: S101 - set by start()
@@ -187,6 +232,7 @@ class LiveCall:
                         self._line, self._call_sid, kind, str(reason) if reason else None
                     )
                 elif event.name == "text.delta":
+                    spoken = True
                     await self._speak(str(event.data["text"]), False)
                 elif event.name == "message.end":
                     self._asked = None
@@ -197,13 +243,48 @@ class LiveCall:
                     if action:  # after the last words, so the caller hears them first
                         log.info("call_handed_over", kind=action["kind"])
                         await self._hand_over(json.dumps(action))
-                elif event.name == "error":
+                elif event.name == "error" and event.data.get("code") == "assistant_declined":
                     self._asked = None
                     await self._speak(SORRY[self._language], True)
+                elif event.name == "error":  # Claude is down, busy or over its limit
+                    await self._fall_back(self._asked)
         finally:
             if not runner.done():
                 runner.cancel()
             await asyncio.wait([runner])  # lets the turn free the conversation
+
+    async def _fall_back(self, question: str | None) -> None:
+        """From now on, the call takes a message without Claude."""
+        self._asked = None
+        if self._line is None:
+            return
+        log.warning("call_fell_back", reason="claude")
+        prompt = TAKE_MESSAGE[self._language]
+        said = [("user", question)] if question else []
+        await calls.fell_back(
+            self._line,
+            self._call_sid,
+            UUID(self._state.conversation_id),
+            [*said, ("assistant", prompt)],
+        )
+        self._state.taking_message = True
+        await self._save()
+        await self._speak(prompt, True)
+
+    async def _take(self, text: str) -> None:
+        assert self._line is not None  # noqa: S101 - set by start()
+        self._state.message_parts += 1
+        done = self._state.message_parts >= 2
+        reply = (GOODBYE if done else ANYTHING_ELSE)[self._language]
+        await calls.message_words(
+            self._line,
+            UUID(self._state.conversation_id),
+            [("user", text), ("assistant", reply)],
+        )
+        await self._save()
+        await self._speak(reply, True)
+        if done:
+            await self._hand_over(json.dumps({"kind": "end", "reason": "message_taken"}))
 
     async def _stop_reply(self) -> str | None:
         """Stops a reply in progress. Returns its question if the reply was never stored."""

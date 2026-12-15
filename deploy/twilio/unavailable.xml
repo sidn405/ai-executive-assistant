@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Kept at Twilio, not served by the app: it is what callers hear when the app does not answer
+     at all. At step 2.7 it is pasted into a TwiML Bin, which is set as the number's "Primary
+     handler fails" address. No message can be taken here, so it asks the caller to try later. -->
+<Response>
+  <Say language="en-US">Sorry, we can't take your call right now because of a technical problem. Please call back in a little while. Goodbye.</Say>
+  <Hangup/>
+</Response>

@@ -130,6 +130,11 @@ class CallProvider(Protocol):
         """The reply that ends the call."""
         ...
 
+    def take_message(self, *, prompt: str, language: str, action_url: str) -> str:
+        """The reply that reads `prompt`, then sends what the caller says, as text, to
+        `action_url`. The provider recognises the speech; nothing is recorded."""
+        ...
+
     def transfer(self, *, number: str, action_url: str, ring_seconds: int) -> str:
         """The reply that rings `number` and connects the caller if it answers. The provider asks
         `action_url` what to do once that call ends or goes unanswered."""

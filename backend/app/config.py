@@ -40,6 +40,10 @@ class Settings(BaseSettings):
     twilio_account_sid: str | None = None
     twilio_auth_token: SecretStr | None = None
 
+    # Fault switches, for proving a caller can still leave a message. Refused in production.
+    fault_claude_off: bool = False  # every request to the model fails at once
+    fault_relay_off: bool = False  # the live conversation's connection is refused
+
     # Convenient locally. Deployed environments run `python -m app.workers` separately.
     worker_in_api: bool = False
     dev_outbox_dir: Path = REPO_ROOT / "var" / "dev-outbox"
@@ -72,6 +76,11 @@ class Settings(BaseSettings):
         }
         return [name for name, value in providers.items() if value == "mock"]
 
+    @property
+    def faults(self) -> list[str]:
+        switches = {"claude_off": self.fault_claude_off, "relay_off": self.fault_relay_off}
+        return [name for name, on in switches.items() if on]
+
     @model_validator(mode="after")
     def check_configuration(self) -> Self:
         problems: list[str] = []
@@ -90,6 +99,8 @@ class Settings(BaseSettings):
         if self.app_env == "production":
             if self.mocked_providers:
                 problems.append(f"mocks are refused in production: {self.mocked_providers}")
+            if self.faults:
+                problems.append(f"fault switches are refused in production: {self.faults}")
         if self.app_env in ("staging", "production"):
             # Session cookies are only marked Secure over https.
             if not self.public_app_url.startswith("https://"):

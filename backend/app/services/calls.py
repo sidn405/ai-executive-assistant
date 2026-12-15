@@ -5,9 +5,10 @@ has been checked. That is why this module may open a business's data without a s
 """
 
 import re
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from datetime import timedelta
 from uuid import UUID
 
 import structlog
@@ -26,6 +27,7 @@ from app.models import (
     Conversation,
     Customer,
     CustomerContact,
+    Message,
     PhoneNumber,
     Tenant,
     WebhookEvent,
@@ -73,14 +75,25 @@ BLOCKED = {
     "en": "Sorry, this business can't take your call. Goodbye.",
     "es": "Lo sentimos, este negocio no puede atender su llamada. Adiós.",
 }
+# When the live connection fails for good, Twilio's own speech recognition takes the message.
+SPEECH_PROMPT = {
+    "en": "Sorry, this line is having trouble. Please say your name, your phone number, and "
+    "your message for the owner now.",
+    "es": "Lo sentimos, esta línea tiene problemas. Diga ahora su nombre, su número de teléfono "
+    "y su mensaje para el dueño.",
+}
+SPEECH_THANKS = {
+    "en": "Thank you. Your message will be passed on. Goodbye.",
+    "es": "Gracias. Su mensaje será transmitido. Adiós.",
+}
+SPEECH_NOTHING = {
+    "en": "Sorry, I didn't hear a message. Please call back later. Goodbye.",
+    "es": "Lo siento, no escuché ningún mensaje. Por favor, llame más tarde. Adiós.",
+}
 # Said when a transfer to the owner goes unanswered and the assistant takes the call back.
 NOT_ANSWERED = {
     "en": "Sorry, they couldn't come to the phone. I can take a message for them.",
     "es": "Lo siento, no pudieron atender. Puedo tomarle un mensaje.",
-}
-TROUBLE = {
-    "en": "Sorry, this line is having trouble. Please call back later. Goodbye.",
-    "es": "Lo sentimos, esta línea tiene problemas. Por favor, llame más tarde. Adiós.",
 }
 
 
@@ -190,18 +203,19 @@ async def call_connected(line: "CallerLine", *, call_id: str, conversation_id: U
         )
 
 
-async def resumed(line: "CallerLine", call_id: str) -> tuple[UUID | None, str | None]:
-    """The conversation already held on this call, and how any transfer went. A new live
-    conversation after an unanswered transfer carries on from the first."""
+async def resumed(line: "CallerLine", call_id: str) -> tuple[UUID | None, str | None, str | None]:
+    """The conversation already held on this call, how any transfer went, and whether a
+    message was being taken without Claude. A new live conversation carries on from the
+    first."""
     async with line.open("member") as access:
         found = (
             await access.session.execute(
-                select(Call.conversation_id, Call.transfer_status).where(
+                select(Call.conversation_id, Call.transfer_status, Call.fallback).where(
                     Call.provider_call_id == call_id
                 )
             )
         ).first()
-    return (found[0], found[1]) if found else (None, None)
+    return (found[0], found[1], found[2]) if found else (None, None, None)
 
 
 async def handed_over(line: "CallerLine", call_id: str, kind: str, reason: str | None) -> None:
@@ -251,7 +265,13 @@ async def is_blocked(database: Database, business: Business, caller: str) -> boo
 
 
 async def call_ended(
-    database: Database, dialled: str, *, call_id: str, failed: bool, seconds: int | None
+    database: Database,
+    dialled: str,
+    *,
+    call_id: str,
+    failed: bool,
+    seconds: int | None,
+    summary_after: timedelta | None = None,
 ) -> None:
     """Twilio reported the end of the conversation. Works even if the business has since closed."""
     tenant_id = await owner_of(database, dialled)
@@ -273,15 +293,67 @@ async def call_ended(
         )
         if ended:  # in the same transaction, so a call is never closed without its summary
             await outbox.enqueue_for_call(
-                session, tenant_id, outbox.CALL_SUMMARY, ended, outbox.SUMMARY_DELAY
+                session,
+                tenant_id,
+                outbox.CALL_SUMMARY,
+                ended,
+                summary_after or outbox.SUMMARY_DELAY,
             )
 
 
-def trouble(business: Business | None) -> tuple[str, str]:
-    """What to say when the live conversation could not continue, and in which language."""
-    if business is None:
-        return NOT_IN_SERVICE, "en-US"
-    return TROUBLE[business.language.split("-")[0]], business.language
+async def add_words(access: Access, conversation_id: UUID, said: Sequence[tuple[str, str]]) -> None:
+    """Stores what was said without Claude, as (role, text), after what is there already."""
+    last = await access.session.scalar(
+        select(func.max(Message.sequence)).where(Message.conversation_id == conversation_id)
+    )
+    access.session.add_all(
+        Message(
+            tenant_id=access.tenant_id,
+            conversation_id=conversation_id,
+            sequence=(last or 0) + number,
+            role=role,
+            content=[{"type": "text", "text": text.replace("\x00", "")}],
+        )
+        for number, (role, text) in enumerate(said, start=1)
+    )
+
+
+async def fell_back(
+    line: CallerLine, call_id: str, conversation_id: UUID, said: Sequence[tuple[str, str]]
+) -> None:
+    """Claude failed during the call: the assistant's script takes a message instead."""
+    async with line.open("member") as access:
+        await access.session.execute(
+            update(Call).where(Call.provider_call_id == call_id).values(fallback="message_mode")
+        )
+        await add_words(access, conversation_id, said)
+
+
+async def message_words(
+    line: CallerLine, conversation_id: UUID, said: Sequence[tuple[str, str]]
+) -> None:
+    async with line.open("member") as access:
+        await add_words(access, conversation_id, said)
+
+
+async def left_by_speech(
+    database: Database, dialled: str, call_id: str, prompt: str, words: str
+) -> None:
+    """The message Twilio's speech recognition took after the live connection failed."""
+    tenant_id = await owner_of(database, dialled)
+    if tenant_id is None:
+        return
+    async with CallerLine(database, tenant_id).open("member") as access:
+        call = await access.session.scalar(select(Call).where(Call.provider_call_id == call_id))
+        if call is None:
+            return
+        if call.conversation_id is None:  # the live connection never opened
+            conversation = Conversation(tenant_id=tenant_id, channel="phone")
+            access.session.add(conversation)
+            await access.session.flush()
+            call.conversation_id = conversation.id
+        call.fallback = "speech"
+        await add_words(access, call.conversation_id, [("assistant", prompt), ("user", words)])
 
 
 async def start_conversation(line: CallerLine) -> UUID:

@@ -20,6 +20,7 @@ async def test_ready_reports_missing_configuration(client: AsyncClient) -> None:
         "database": "not_configured",
         "redis": "not_configured",
         "mocked_providers": ["llm", "mail", "telephony"],
+        "faults": [],
     }
 
 

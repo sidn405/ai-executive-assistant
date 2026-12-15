@@ -64,3 +64,10 @@ def test_secrets_are_not_shown_in_configuration_errors() -> None:
     with pytest.raises(ValidationError) as caught:
         Settings(**values)
     assert "very-secret-value" not in str(caught.value)
+
+
+@pytest.mark.parametrize("switch", ["fault_claude_off", "fault_relay_off"])
+def test_fault_switches_are_refused_in_production(switch: str) -> None:
+    with pytest.raises(ValidationError, match="fault switches are refused in production"):
+        Settings(**(PRODUCTION | {switch: True}))
+    assert Settings(**(PRODUCTION | {"app_env": "staging", switch: True})).faults

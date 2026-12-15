@@ -8,6 +8,7 @@ from redis.asyncio import Redis
 from app.config import Settings
 from app.database import Database
 from app.integrations.anthropic.model import ClaudeModel
+from app.integrations.mock.broken import SwitchedOffModel
 from app.integrations.mock.model import MockModel
 from app.integrations.ports import CallProvider, LanguageModel
 from app.integrations.twilio.calls import TwilioCalls
@@ -17,6 +18,8 @@ DRAIN_SECONDS = 8
 
 
 def build_model(settings: Settings) -> LanguageModel:
+    if settings.fault_claude_off:
+        return SwitchedOffModel()
     if settings.llm_provider == "mock":
         return MockModel()
     if settings.anthropic_api_key is None:
