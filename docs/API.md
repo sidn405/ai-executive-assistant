@@ -49,6 +49,13 @@ Roles: `owner` > `admin` > `member`. Platform administrators are separate and ha
 | `POST /leads`, `GET`, `PATCH /leads/{id}` | Admin | `title`, `stage`, `estimated_value_cents` (strict whole cents, or null). Won or lost sets `closed_at`; another stage clears it. No delete. A call whose summary asks for a booking or quote makes one lead itself, with no value |
 | `GET /tasks` | Admin | `status` = open (default), done or all; `customer_id` to filter. Open ones by due time, those with none last; up to 500 |
 | `POST /tasks`, `PATCH`, `DELETE /tasks/{id}` | Admin | `title`, `notes`, `due_at`, `remind_at` (with a time zone), `customer_id`; `done` in a change. `422 reminder_in_past` for a reminder more than 5 minutes past. A new reminder time gets its own reminder; null stops it. A call whose summary asks for a callback makes one task itself, with no due time |
+| `GET /appointments` | Admin | By start, up to 500. `starts_from`, `starts_before`, `status` (pending, confirmed, declined, cancelled), `customer_id` to filter |
+| `POST /appointments` | Admin | `starts_at` (with a time zone), `service_id` and/or `title` and `minutes` (5 to 1440), `customer_id`, `notes`. Confirmed at once, at any time the owner chooses. `409 time_taken` if it overlaps another pending or confirmed appointment and its buffer; `422 length_needed`, `title_needed` |
+| `PATCH /appointments/{id}` | Admin | `title`, `notes`, `starts_at` (keeps the length and buffer). `409 time_taken`; `409 not_active` once declined or cancelled |
+| `POST /appointments/{id}/decision` | Admin | `{"decision": "approved" \| "declined"}` for one the assistant held. Declining frees the time. Contacts nobody. `409 already_decided` |
+| `POST /appointments/{id}/cancel` | Admin | Frees the time. `409 not_active` |
+| `GET /appointments/free-times` | Admin | `service_id`, `from_date`: the start times the assistant would offer over seven days |
+| `GET`, `PUT /appointments/settings` | Admin | `buffer_minutes` (0 to 240), `booking_days_ahead` (1 to 365). Audited |
 | `GET /approvals` | Admin | `status` = pending, approved or declined. Newest first, up to 200 |
 | `POST /approvals/{id}/decision` | Admin | `{"decision": "approved" \| "declined"}`. Records the decision once (`409 already_decided` after), audited. It books, sends and promises nothing |
 | `GET /phone-numbers` | Admin | The business's active numbers. Numbers are connected by the site's operator with `python -m app.operator connect-number`, which points the number at this site at Twilio, and is audited as `platform_admin` with a reason and the number's last four digits |

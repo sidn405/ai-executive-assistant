@@ -238,6 +238,7 @@ async def test_a_merge_moves_everything_and_later_calls_follow(
         "notes": 1,
         "leads": 1,
         "tasks": 0,  # Dana asked for a booking, not a callback
+        "appointments": 0,
     }
     [lead] = await demo.get("leads")  # made from Dana's booking request, and moved with her
     assert lead["customer_id"] == kept["id"]

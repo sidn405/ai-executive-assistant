@@ -1,7 +1,7 @@
 """Input types shared by the API. Messages are shown to people, so they say what to enter."""
 
 import re
-from datetime import time
+from datetime import datetime, time
 from typing import Annotated, Any, ClassVar, Self
 from urllib.parse import urlsplit
 from zoneinfo import available_timezones
@@ -132,3 +132,12 @@ class Changes(Input):
 
     def sent(self) -> dict[str, Any]:
         return {name: getattr(self, name) for name in self.model_fields_set}
+
+
+def _with_zone(value: datetime) -> datetime:
+    if value.tzinfo is None:
+        raise ValueError("include the time zone, as in 2027-01-08T09:00:00-06:00")
+    return value
+
+
+Moment = Annotated[datetime, AfterValidator(_with_zone)]

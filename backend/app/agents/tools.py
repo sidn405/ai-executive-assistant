@@ -54,6 +54,17 @@ TOOLS = catalog(
     Tool("list_services", "Describe your services", "read"),
     Tool("get_service_price", "Give the prices you marked as shareable", "read"),
     Tool("search_faqs", "Use your answers to common questions", "read"),
+    Tool(
+        "find_free_times",
+        "Offer free appointment times, from your hours, closures and service lengths",
+        "read",
+    ),
+    # A commitment: under "ask" it only holds the time, and the owner approves or declines.
+    Tool(
+        "hold_appointment",
+        "Hold a free time a caller asks for, until you approve or decline it",
+        "commitment",
+    ),
     # Phone calls only. Each also follows the answering rules.
     Tool(
         "transfer_call",

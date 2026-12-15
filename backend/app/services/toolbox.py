@@ -7,7 +7,9 @@ off takes effect in the middle of a conversation.
 import json
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from datetime import UTC, date, datetime
 from typing import Annotated, Any, Literal
+from uuid import UUID
 
 import structlog
 from pydantic import BaseModel, ConfigDict, StringConstraints, ValidationError
@@ -16,7 +18,7 @@ from app.agents.instructions import Channel
 from app.agents.tools import CALL_CONTROLS, TOOLS
 from app.auth.tenancy import Access
 from app.integrations.ports import ToolDefinition
-from app.services import answering, lookups
+from app.services import answering, bookings, lookups
 from app.services.assistant import get_permissions_by_key
 from app.services.lookups import Facts
 
@@ -44,6 +46,27 @@ class Ending(Nothing):
     reason: Literal["finished", "spam"]
 
 
+class FreeTimesWanted(ServiceName):
+    from_date: date | None = None
+
+
+class Holding(ServiceName):
+    start: Annotated[
+        str,
+        StringConstraints(strip_whitespace=True, pattern=r"^(\w+ )?\d{4}-\d{2}-\d{2} \d{2}:\d{2}$"),
+    ]
+    notes: Phrase | None = None
+
+
+@dataclass(frozen=True)
+class Context:
+    """Known to the server, never taken from the model."""
+
+    channel: Channel
+    conversation_id: UUID | None
+    now: datetime
+
+
 @dataclass(frozen=True)
 class CallAction:
     """What happens to the phone call once the reply has been spoken."""
@@ -63,10 +86,12 @@ class Outcome:
 class Ability:
     description: str
     arguments: type[BaseModel]
-    run: Callable[[Access, Any], Awaitable[Facts | Outcome]]
+    run: Callable[[Access, Any, Context], Awaitable[Facts | Outcome]]
+    # Runs under "ask" too, because all it does is wait for the owner's decision.
+    waits_for_owner: bool = False
 
 
-async def _transfer(access: Access, _: Nothing) -> Outcome:
+async def _transfer(access: Access, _: Nothing, __: Context) -> Outcome:
     rules = await answering.get_rules(access)
     if not rules.transfers_now(await answering.open_now(access)):
         return Outcome(
@@ -83,7 +108,7 @@ async def _transfer(access: Access, _: Nothing) -> Outcome:
     )
 
 
-async def _end(access: Access, given: Ending) -> Outcome:
+async def _end(access: Access, given: Ending, _: Context) -> Outcome:
     if given.reason == "spam" and not (await answering.get_rules(access)).screen_spam:
         return Outcome("Spam screening is off. Take a message instead.", is_error=True)
     return Outcome(
@@ -97,30 +122,55 @@ ABILITIES = {
         "Contact details, address, areas served, and the policies on appointments, cancellations, "
         "refunds and payment.",
         Nothing,
-        lambda access, _: lookups.business_info(access),
+        lambda access, _, __: lookups.business_info(access),
     ),
     "get_business_hours": Ability(
         "The current local time, whether the business is open now, its weekly opening hours and "
         "its upcoming closures. Use it for any question about days or times.",
         Nothing,
-        lambda access, _: lookups.business_hours(access),
+        lambda access, _, __: lookups.business_hours(access),
     ),
     "list_services": Ability(
         "The services offered, with descriptions and usual length. It does not include prices.",
         Nothing,
-        lambda access, _: lookups.services(access),
+        lambda access, _, __: lookups.services(access),
     ),
     "get_service_price": Ability(
         "The approved price of one service. `service` is its name as given by list_services. "
         "This is the only source of prices.",
         ServiceName,
-        lambda access, given: lookups.service_price(access, given.service),
+        lambda access, given, _: lookups.service_price(access, given.service),
     ),
     "search_faqs": Ability(
         "Searches the owner's answers to common questions. If nothing matches, it lists the "
         "questions that have answers.",
         Search,
-        lambda access, given: lookups.faqs(access, given.query),
+        lambda access, given, _: lookups.faqs(access, given.query),
+    ),
+    "find_free_times": Ability(
+        "Free start times for one service, from from_date (YYYY-MM-DD, the business's local "
+        "date; today if left out) over the next week. `service` is its name as given by "
+        "list_services. Offer only times it gives.",
+        FreeTimesWanted,
+        lambda access, given, context: bookings.free_times(
+            access, given.service, given.from_date, context.now
+        ),
+    ),
+    "hold_appointment": Ability(
+        "Holds one time that find_free_times gave, for the caller, until the owner approves or "
+        "declines it. `start` is that date and time as given. It is not a confirmed booking: "
+        "tell the caller the owner will confirm. Use it only after the caller chose the time.",
+        Holding,
+        lambda access, given, context: bookings.hold(
+            access,
+            given.service,
+            given.start,
+            given.notes,
+            phone=context.channel == "phone",
+            conversation_id=context.conversation_id,
+            now=context.now,
+        ),
+        waits_for_owner=True,
     ),
     "transfer_call": Ability(
         "Puts the caller through to the owner's phone after your reply. Use it only when the "
@@ -145,18 +195,26 @@ async def offered(access: Access, channel: Channel = "dashboard") -> list[ToolDe
     return [
         ToolDefinition(key, ability.description, ability.arguments.model_json_schema())
         for key, ability in ABILITIES.items()
-        if modes[key] == "allow" and (channel == "phone" or key not in CALL_CONTROLS)
+        if _runs(ability, modes[key]) and (channel == "phone" or key not in CALL_CONTROLS)
     ]
 
 
+def _runs(ability: Ability, mode: str) -> bool:
+    return mode == "allow" or (mode == "ask" and ability.waits_for_owner)
+
+
 async def run(
-    access: Access, name: str, arguments: object, channel: Channel = "dashboard"
+    access: Access,
+    name: str,
+    arguments: object,
+    channel: Channel = "dashboard",
+    conversation_id: UUID | None = None,
 ) -> Outcome:
     ability = ABILITIES.get(name)
     if ability is None or name not in TOOLS or (name in CALL_CONTROLS and channel != "phone"):
         return Outcome("There is no such tool.", is_error=True)
-    # "ask" does not run either. Approval requests arrive with the first tool that needs them.
-    if (await get_permissions_by_key(access))[name] != "allow":
+    # Under "ask" only tools whose whole effect is to wait for the owner's decision run.
+    if not _runs(ability, (await get_permissions_by_key(access))[name]):
         log.info("tool_refused", tool=name)
         return Outcome(
             "The owner has not allowed this. Say you need to check with the owner.", is_error=True
@@ -169,7 +227,7 @@ async def run(
         )
         return Outcome(f"Invalid input. {problems}", is_error=True)
     log.info("tool_run", tool=name)
-    result = await ability.run(access, given)
+    result = await ability.run(access, given, Context(channel, conversation_id, datetime.now(UTC)))
     if isinstance(result, Outcome):
         return result
     return Outcome(json.dumps(result, ensure_ascii=False))

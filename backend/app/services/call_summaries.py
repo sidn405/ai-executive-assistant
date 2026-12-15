@@ -8,6 +8,7 @@ an idempotency key for the provider in case the mark is lost).
 import json
 from collections.abc import Sequence
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 import structlog
 from pydantic import ValidationError
@@ -28,6 +29,7 @@ from app.integrations.ports import (
     TransactionalMailer,
 )
 from app.models import (
+    Appointment,
     ApprovalRequest,
     Assistant,
     BusinessProfile,
@@ -204,6 +206,8 @@ async def _save(line: CallerLine, call_id: UUID, summary: Summary, source: str) 
             # Kept for the record, so the owner can check the screening, but no email.
             log.info("call_summarised", source=source, spam=True)
             return
+        # A time the assistant held is already waiting for the owner, as an appointment.
+        held = await session.scalar(select(func.count()).where(Appointment.call_id == call_id))
         session.add_all(
             ApprovalRequest(
                 tenant_id=access.tenant_id,
@@ -213,6 +217,7 @@ async def _save(line: CallerLine, call_id: UUID, summary: Summary, source: str) 
                 details=decision.details,
             )
             for decision in summary.owner_decisions
+            if not (held and decision.kind == "booking")
         )
         requests = [(d.kind, d.details) for d in summary.owner_decisions]
         await leads.from_call(session, access.tenant_id, call, requests)
@@ -240,7 +245,16 @@ async def email_owner(
         summary = await session.scalar(select(CallSummary).where(CallSummary.call_id == call_id))
         if summary is None:
             raise LookupError("no summary")  # retried; the summary job creates it first
-        business = await session.scalar(select(BusinessProfile.display_name))
+        business, zone = (
+            await session.execute(select(BusinessProfile.display_name, BusinessProfile.timezone))
+        ).one()
+        held = (
+            await session.execute(
+                select(Appointment.starts_at, Appointment.title, Appointment.status)
+                .where(Appointment.call_id == call_id)
+                .order_by(Appointment.starts_at)
+            )
+        ).all()
         approvals = (
             await session.scalars(
                 select(ApprovalRequest)
@@ -259,7 +273,11 @@ async def email_owner(
                 )
             )
         ).all()
-        subject, text = _email(business or "your business", call, summary, approvals, origin)
+        times = [
+            (f"{start.astimezone(ZoneInfo(zone)):%A %B %-d, %-I:%M %p}", title, status)
+            for start, title, status in held
+        ]
+        subject, text = _email(business or "your business", call, summary, approvals, times, origin)
         for user_id, email in owners:
             await mailer.send(
                 to=email, subject=subject, text=text, idempotency_key=f"call-{call_id}-{user_id}"
@@ -273,6 +291,7 @@ def _email(
     call: Call,
     summary: CallSummary,
     approvals: Sequence[ApprovalRequest],
+    held: Sequence[tuple[str, str, str]],
     origin: str,
 ) -> tuple[str, str]:
     who = summary.caller_name or call.from_number or "a caller who withheld their number"
@@ -308,7 +327,17 @@ def _email(
     if approvals:
         lines += ["", "Waiting for your decision (the assistant promised nothing):"]
         lines += [f"- {a.kind.replace('_', ' ').capitalize()}: {a.details}" for a in approvals]
-        lines.append("Contact the caller to confirm. Approving in the dashboard comes later.")
+        lines.append(
+            "Contact the caller yourself to confirm, then record your decision under Messages: "
+            f"{origin}/messages"
+        )
+    if held:
+        lines += ["", "Times the assistant held for you to approve (not confirmed to the caller):"]
+        lines += [
+            f"- {title}, {when}" + ("" if status == "pending" else f" ({status})")
+            for when, title, status in held
+        ]
+        lines.append(f"Approve or decline them in your calendar: {origin}/calendar")
     if summary.source == "mock":
         lines += ["", "[MOCK] This summary was made by the practice model, not Claude."]
     lines += ["", f"Your dashboard: {origin}/"]

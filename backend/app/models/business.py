@@ -35,6 +35,8 @@ class BusinessProfile(Updated, TenantOwned, Base):
     __table_args__ = (
         UniqueConstraint("tenant_id"),
         CheckConstraint("call_transcript_days BETWEEN 1 AND 365", name="call_transcript_days"),
+        CheckConstraint("buffer_minutes BETWEEN 0 AND 240", name="buffer_minutes"),
+        CheckConstraint("booking_days_ahead BETWEEN 1 AND 365", name="booking_days_ahead"),
     )
 
     display_name: Mapped[str]
@@ -51,6 +53,9 @@ class BusinessProfile(Updated, TenantOwned, Base):
     emergency_procedure: Mapped[str | None]
     # How long what callers said is kept. The record that a call happened stays.
     call_transcript_days: Mapped[int] = mapped_column(SmallInteger, server_default=text("90"))
+    # Appointments: time kept free after each one, and how far ahead the assistant may offer.
+    buffer_minutes: Mapped[int] = mapped_column(SmallInteger, server_default=text("0"))
+    booking_days_ahead: Mapped[int] = mapped_column(SmallInteger, server_default=text("30"))
     version: Mapped[int] = mapped_column(server_default=text("1"))
 
 
@@ -97,6 +102,7 @@ class Service(Updated, TenantOwned, Base):
         CheckConstraint("(price_type = 'quote_only') = (price_minor IS NULL)", name="price"),
         CheckConstraint("price_minor >= 0", name="price_not_negative"),
         CheckConstraint("duration_minutes > 0", name="duration"),
+        UniqueConstraint("tenant_id", "id"),  # for appointments' composite foreign key
     )
 
     name: Mapped[str]

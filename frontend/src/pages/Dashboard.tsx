@@ -56,6 +56,7 @@ function Overview({ data }: { data: DashboardSummary }) {
         )}
       </dl>
       {data.calls && <CallFigures calls={data.calls} />}
+      {data.appointments && <AppointmentFigures appointments={data.appointments} />}
       {data.tasks && <TaskFigures tasks={data.tasks} />}
       {data.leads && <LeadFigures leads={data.leads} />}
       <div className="mt-8 grid grid-cols-1 items-start gap-8 lg:grid-cols-2">
@@ -80,6 +81,22 @@ function CallFigures({ calls }: { calls: NonNullable<DashboardSummary["calls"]> 
         <Figure label="Phone minutes" value={calls.minutes} note="From the calls’ lengths" />
         <Figure label="New customers" value={calls.new_customers} note="First call today" />
         <Figure label="Waiting for your decision" value={<Link to="/messages" className="hover:text-accent">{calls.awaiting_decision}</Link>} note="From any day" />
+      </dl>
+    </section>
+  );
+}
+
+function AppointmentFigures({ appointments }: { appointments: NonNullable<DashboardSummary["appointments"]> }) {
+  return (
+    <section aria-labelledby="appointments-now" className="mt-8">
+      <div className="mb-3 flex items-baseline justify-between gap-4">
+        <h2 id="appointments-now" className="font-medium">Appointments</h2>
+        <Link to="/calendar" className="shrink-0 text-sm font-medium text-accent underline">Calendar</Link>
+      </div>
+      <dl className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <Figure label="Waiting for your approval" value={appointments.waiting} note="Held by the assistant on calls" />
+        <Figure label="Later today" value={appointments.today} note="Confirmed, in your business’s time zone" />
+        <Figure label="Next 7 days" value={appointments.next_7_days} note="Confirmed" />
       </dl>
     </section>
   );

@@ -394,7 +394,8 @@ async def test_denied_tools_are_neither_offered_nor_run(auth: Auth, shop: Shop) 
     model = use_model(auth, uses("get_service_price", service="Any"), says("I'll check."))
     await ask(shop, await new_chat(shop))
     assert "get_service_price" not in [tool.name for tool in model.requests[0].tools]
-    assert len(model.requests[0].tools) == 4
+    # Five lookups, and holding a time, which waits for the owner. Call controls are for calls.
+    assert len(model.requests[0].tools) == 6
     assert model.last_result["is_error"] is True
     assert "not allowed" in model.last_result["content"]
 

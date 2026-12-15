@@ -1,4 +1,5 @@
 from app.models.accounts import EmailToken, Membership, Tenant, User, UserSession
+from app.models.appointments import Appointment
 from app.models.assistant import Assistant, AssistantPermission
 from app.models.audit import AuditEntry
 from app.models.base import Base
@@ -31,6 +32,7 @@ from app.models.telephony import (
 
 __all__ = [
     "AnsweringRules",
+    "Appointment",
     "ApprovalRequest",
     "Assistant",
     "AssistantPermission",

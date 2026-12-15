@@ -1,24 +1,15 @@
 """Tasks and reminders. Owners and admins only: tasks from calls name callers."""
 
 from datetime import UTC, datetime
-from typing import Annotated, ClassVar, Literal
+from typing import ClassVar, Literal
 from uuid import UUID
 
 from fastapi import APIRouter
-from pydantic import AfterValidator, BaseModel, Field
+from pydantic import BaseModel, Field
 
-from app.api.fields import Changes, Input, Name, OptionalText
+from app.api.fields import Changes, Input, Moment, Name, OptionalText
 from app.auth.tenancy import CurrentBusiness
 from app.services import tasks as service
-
-
-def _with_zone(value: datetime) -> datetime:
-    if value.tzinfo is None:
-        raise ValueError("include the time zone, as in 2027-01-08T09:00:00-06:00")
-    return value
-
-
-Moment = Annotated[datetime, AfterValidator(_with_zone)]
 
 
 class Task(BaseModel):
