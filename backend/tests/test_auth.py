@@ -5,6 +5,7 @@ import re
 from collections.abc import Callable
 from pathlib import Path
 from random import randrange
+from typing import Any
 from uuid import uuid4
 
 import pytest
@@ -426,9 +427,7 @@ class FlakyMailer:
     def __init__(self, failures: int, succeed: Callable[[str], None]) -> None:
         self.failures, self._succeed = failures, succeed
 
-    async def send(
-        self, *, to: str, subject: str, text: str, idempotency_key: str | None = None
-    ) -> None:
+    async def send(self, *, to: str, subject: str, text: str, **extra: Any) -> None:
         if self.failures:
             self.failures -= 1
             raise ConnectionError(f"could not reach {to}")

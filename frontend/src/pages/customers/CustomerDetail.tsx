@@ -4,13 +4,14 @@ import { Link, useParams } from "react-router";
 import { Field, FormError, SaveBar, Select, TextArea, textButton } from "../../components/Form";
 import { Loading } from "../../components/Status";
 import { useBusiness } from "../../hooks/useBusiness";
-import type { Appointment, CallItem, CustomerItem, CustomerNote, Lead, Task } from "../../services/api";
+import type { Appointment, BillingDocument, CallItem, CustomerItem, CustomerNote, Lead, Task } from "../../services/api";
 import { OwnersOnly } from "../calls/OwnersOnly";
 import { CallList, when } from "../calls/parts";
 import { button, contacts, name, quiet, useCustomers } from "./Customers";
 import { LeadList, NewLead } from "./Leads";
 import { NewTask, TaskList } from "./Tasks";
 import { AppointmentList, NewAppointment } from "./Calendar";
+import { DocumentList, NewDocument } from "./Quotes";
 
 export function CustomerDetail() {
   return <OwnersOnly title="Customer"><Customer /></OwnersOnly>;
@@ -20,7 +21,7 @@ export function CustomerDetail() {
 function useRefresh() {
   const { key } = useBusiness();
   const queryClient = useQueryClient();
-  return () => Promise.all(["customers", "calls", "approvals", "leads", "tasks", "appointments", "dashboard"].map((k) => queryClient.invalidateQueries({ queryKey: [...key, k] })));
+  return () => Promise.all(["customers", "calls", "approvals", "leads", "tasks", "appointments", "documents", "dashboard"].map((k) => queryClient.invalidateQueries({ queryKey: [...key, k] })));
 }
 
 function Customer() {
@@ -51,6 +52,7 @@ function Customer() {
       <CustomerLeads customer={c} />
       <CustomerTasks customer={c} />
       <CustomerAppointments customer={c} />
+      <CustomerDocuments customer={c} />
       <Notes id={c.id} />
       <section aria-labelledby="calls">
         <h2 id="calls" className="mb-2 font-medium">Calls</h2>
@@ -227,6 +229,27 @@ function CustomerAppointments({ customer }: { customer: CustomerItem }) {
       {appointments.data
         ? <AppointmentList appointments={appointments.data} empty="None yet." showDay showCustomer={false} />
         : <Loading error={appointments.error} retry={appointments.refetch} />}
+    </section>
+  );
+}
+
+function CustomerDocuments({ customer }: { customer: CustomerItem }) {
+  const { api, key } = useBusiness();
+  const [adding, setAdding] = useState(false);
+  const documents = useQuery({
+    queryKey: [...key, "documents", "customer", customer.id],
+    queryFn: () => api.get<BillingDocument[]>(`/documents?customer_id=${customer.id}`),
+  });
+  return (
+    <section aria-labelledby="documents">
+      <div className="mb-2 flex items-baseline justify-between gap-4">
+        <h2 id="documents" className="font-medium">Quotes and invoices</h2>
+        {!adding && <button type="button" className={textButton} onClick={() => setAdding(true)}>New quote</button>}
+      </div>
+      {adding && <div className="mb-4"><NewDocument kind="quote" customer={customer} close={() => setAdding(false)} /></div>}
+      {documents.data
+        ? <DocumentList documents={documents.data} empty="None yet." showCustomer={false} />
+        : <Loading error={documents.error} retry={documents.refetch} />}
     </section>
   );
 }

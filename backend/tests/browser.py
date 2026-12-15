@@ -5,6 +5,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 from random import randrange
+from typing import Any
 from uuid import uuid4
 
 from fastapi import FastAPI
@@ -38,7 +39,7 @@ class Auth:
             headers={"Origin": ORIGIN, "X-Requested-With": "vea"},
         )
 
-    async def emails(self, to: str) -> list[dict[str, str]]:
+    async def emails(self, to: str) -> list[dict[str, Any]]:
         while await self.worker.run_once():
             pass
         paths = sorted(self.outbox.glob("*.json"))

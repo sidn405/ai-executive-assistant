@@ -12,6 +12,11 @@ RUN npm run build
 FROM ghcr.io/astral-sh/uv:0.13.15 AS uv
 
 FROM python:3.13-slim
+# Pango for WeasyPrint, which makes quote and invoice PDFs, and one font family to set them in.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fonts-dejavu-core \
+    && rm -rf /var/lib/apt/lists/*
 COPY --from=uv /uv /usr/local/bin/uv
 WORKDIR /srv/backend
 ENV UV_COMPILE_BYTECODE=1 UV_PYTHON_DOWNLOADS=never PYTHONUNBUFFERED=1

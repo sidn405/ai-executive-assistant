@@ -6,7 +6,7 @@ import { Loading } from "../components/Status";
 import { SystemStatus } from "../components/SystemStatus";
 import { useBusiness } from "../hooks/useBusiness";
 import type { DashboardSummary } from "../services/api";
-import { formatCents as money, formatCost } from "../services/money";
+import { formatCents as money, formatCost, formatMoney } from "../services/money";
 
 const openings = { open: "Open now", closed: "Closed now", not_set: "Not set" } as const;
 
@@ -57,6 +57,7 @@ function Overview({ data }: { data: DashboardSummary }) {
       </dl>
       {data.calls && <CallFigures calls={data.calls} />}
       {data.appointments && <AppointmentFigures appointments={data.appointments} />}
+      {data.invoices && <InvoiceFigures invoices={data.invoices} />}
       {data.tasks && <TaskFigures tasks={data.tasks} />}
       {data.leads && <LeadFigures leads={data.leads} />}
       <div className="mt-8 grid grid-cols-1 items-start gap-8 lg:grid-cols-2">
@@ -97,6 +98,28 @@ function AppointmentFigures({ appointments }: { appointments: NonNullable<Dashbo
         <Figure label="Waiting for your approval" value={appointments.waiting} note="Held by the assistant on calls" />
         <Figure label="Later today" value={appointments.today} note="Confirmed, in your business’s time zone" />
         <Figure label="Next 7 days" value={appointments.next_7_days} note="Confirmed" />
+      </dl>
+    </section>
+  );
+}
+
+function amounts(list: { currency: string; cents: number }[]) {
+  return list.length === 0 ? formatMoney(0, "USD") : list.map((a) => formatMoney(a.cents, a.currency)).join(" + ");
+}
+
+function InvoiceFigures({ invoices }: { invoices: NonNullable<DashboardSummary["invoices"]> }) {
+  return (
+    <section aria-labelledby="invoices-now" className="mt-8">
+      <div className="mb-3 flex items-baseline justify-between gap-4">
+        <h2 id="invoices-now" className="font-medium">Quotes and invoices</h2>
+        <Link to="/quotes" className="shrink-0 text-sm font-medium text-accent underline">Quotes and Invoices</Link>
+      </div>
+      <dl className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <Figure label="Outstanding invoices" value={invoices.outstanding}
+          note={`${amounts(invoices.outstanding_amounts)}${invoices.overdue ? `, ${invoices.overdue} past due` : ""}`} />
+        <Figure label="Marked paid, last 30 days" value={amounts(invoices.paid_last_30_days)}
+          note="As you recorded them. Not revenue: payments aren’t taken in the app yet" />
+        <Figure label="Quotes to check" value={invoices.quotes_to_check} note="Drafted by the assistant on calls" />
       </dl>
     </section>
   );

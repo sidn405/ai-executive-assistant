@@ -17,6 +17,7 @@ dependencies = [
     "structlog>=26.1.0",
     "twilio>=9",
     "uvicorn>=0.56.0",
+    "weasyprint>=70.0",
     "websockets>=15",
 ]
 
@@ -59,6 +60,6 @@ dev = [
 ]
 
 [[tool.mypy.overrides]]
-# Twilio's SDK ships without type information.
-module = ["twilio.*"]
+# These ship without type information.
+module = ["twilio.*", "weasyprint.*", "cffi.*"]
 ignore_missing_imports = true

@@ -180,16 +180,21 @@ async def choose(shop: Shop, **permissions: str) -> Response:
 async def test_owners_choose_what_the_assistant_may_do(shop: Shop, database: Database) -> None:
     listed = await shop.get("assistant/permissions")
     assert [p["key"] for p in listed] == list(tools.TOOLS)
-    # Holding a time is a commitment: it waits for the owner. Everything else only reads.
+    # Holding a time is a commitment and drafting a quote is financial: both wait for the owner,
+    # and neither can be allowed. Everything else only reads.
     assert {p["key"]: p["mode"] for p in listed if p["mode"] != "allow"} == {
-        "hold_appointment": "ask"
+        "hold_appointment": "ask",
+        "draft_quote": "ask",
     }
-    assert next(p for p in listed if p["key"] == "hold_appointment")["modes"] == ["ask", "deny"]
+    for key in ("hold_appointment", "draft_quote"):
+        assert next(p for p in listed if p["key"] == key)["modes"] == ["ask", "deny"]
+    refused(await choose(shop, draft_quote="allow"), 422, "mode_not_allowed")
 
     changed = await choose(shop, get_service_price="deny")
     assert changed.status_code == 200
     modes = {p["key"]: p["mode"] for p in await shop.get("assistant/permissions")}
     assert (modes.pop("get_service_price"), modes.pop("hold_appointment")) == ("deny", "ask")
+    assert modes.pop("draft_quote") == "ask"
     assert set(modes.values()) == {"allow"}
 
     assert (await choose(shop)).status_code == 200  # leaving a tool out restores its default

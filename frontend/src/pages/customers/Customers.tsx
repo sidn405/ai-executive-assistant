@@ -107,7 +107,9 @@ function NewCustomer({ close }: { close: () => void }) {
 }
 
 /** Search for a customer and choose one, or remove the choice. */
-export function CustomerPicker({ chosen, choose }: { chosen: CustomerItem | null; choose: (c: CustomerItem | null) => void }) {
+export function CustomerPicker({ chosen, choose, label = "Customer (optional)" }: {
+  chosen: CustomerItem | null; choose: (c: CustomerItem | null) => void; label?: string;
+}) {
   const [q, setQ] = useState("");
   const found = useCustomers(q);
   const id = useId();
@@ -116,7 +118,7 @@ export function CustomerPicker({ chosen, choose }: { chosen: CustomerItem | null
   }
   return (
     <div className="mb-4">
-      <label htmlFor={id} className="mb-1 block text-sm font-medium">Customer (optional)</label>
+      <label htmlFor={id} className="mb-1 block text-sm font-medium">{label}</label>
       <input id={id} type="search" value={q} onChange={(e) => setQ(e.target.value)} maxLength={200}
         placeholder="Name, phone number or email" className="min-h-11 w-full rounded-md border border-line bg-canvas px-3 text-base" />
       {q.trim() && found.data && (

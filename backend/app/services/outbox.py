@@ -14,6 +14,7 @@ ACCOUNT_EMAIL = "account_email"
 CALL_SUMMARY = "call_summary"
 CALL_EMAIL = "call_email"
 TASK_REMINDER = "task_reminder"
+DOCUMENT_EMAIL = "document_email"
 # The caller's last words can still be being stored when Twilio reports the end of the call.
 SUMMARY_DELAY = timedelta(seconds=15)
 AccountEmailPurpose = Literal["verify", "reset", "password_changed"]
@@ -64,6 +65,19 @@ async def enqueue_reminder(
             payload={"task_id": str(task_id), "remind_at": remind_at.isoformat()},
             dedupe_key=f"{task_id}:{remind_at.isoformat()}",
             available_at=remind_at,
+        )
+        .on_conflict_do_nothing(index_elements=["tenant_id", "kind", "dedupe_key"])
+    )
+
+
+async def enqueue_document_email(session: AsyncSession, tenant_id: UUID, send_id: UUID) -> None:
+    await session.execute(
+        pg_insert(OutboxEvent)
+        .values(
+            tenant_id=tenant_id,
+            kind=DOCUMENT_EMAIL,
+            payload={"send_id": str(send_id)},
+            dedupe_key=str(send_id),
         )
         .on_conflict_do_nothing(index_elements=["tenant_id", "kind", "dedupe_key"])
     )

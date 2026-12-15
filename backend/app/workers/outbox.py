@@ -17,10 +17,16 @@ from app.database import Database
 from app.integrations.mock.mailer import DevOutboxMailer
 from app.integrations.ports import LanguageModel, TransactionalMailer
 from app.integrations.resend.mailer import ResendMailer
-from app.services import call_summaries, tasks
+from app.services import call_summaries, document_emails, tasks
 from app.services.account_email import send_account_email
 from app.services.calls import erase_expired_transcripts
-from app.services.outbox import ACCOUNT_EMAIL, CALL_EMAIL, CALL_SUMMARY, TASK_REMINDER
+from app.services.outbox import (
+    ACCOUNT_EMAIL,
+    CALL_EMAIL,
+    CALL_SUMMARY,
+    DOCUMENT_EMAIL,
+    TASK_REMINDER,
+)
 from app.services.spending import Limits
 
 log = structlog.get_logger()
@@ -135,6 +141,10 @@ class OutboxWorker:
                 event.tenant_id,
                 UUID(event.payload["task_id"]),
                 datetime.fromisoformat(event.payload["remind_at"]),
+            )
+        elif event.kind == DOCUMENT_EMAIL and event.tenant_id:
+            await document_emails.send(
+                self._database, self._mailer, event.tenant_id, UUID(event.payload["send_id"])
             )
         else:
             raise LookupError("no handler")

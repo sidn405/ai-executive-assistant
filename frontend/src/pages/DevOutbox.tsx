@@ -27,7 +27,12 @@ export function DevOutbox() {
         {data?.map((message) => (
           <li key={message.id} className="rounded-lg border border-line bg-surface p-5">
             <h2 className="font-medium">{message.subject}</h2>
-            <p className="mt-1 text-sm break-all text-muted">To {message.to}, {new Date(message.sent_at).toLocaleString()}</p>
+            <p className="mt-1 text-sm break-all text-muted">
+              To {message.to}, {new Date(message.sent_at).toLocaleString()}{message.reply_to ? `. Replies to ${message.reply_to}` : ""}
+            </p>
+            {(message.attachments ?? []).map((a) => (
+              <p key={a.filename} className="mt-1 text-sm text-muted">Attached: {a.filename} ({Math.ceil(a.size / 1024)} KB, not kept here)</p>
+            ))}
             <p className="mt-4 text-sm whitespace-pre-wrap">{withLinks(message.text)}</p>
           </li>
         ))}

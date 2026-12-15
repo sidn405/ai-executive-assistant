@@ -3,6 +3,7 @@ from app.models.appointments import Appointment
 from app.models.assistant import Assistant, AssistantPermission
 from app.models.audit import AuditEntry
 from app.models.base import Base
+from app.models.billing import BillingDocument, DocumentLine, DocumentSend, DocumentSettings
 from app.models.business import (
     BusinessClosure,
     BusinessHours,
@@ -38,6 +39,7 @@ __all__ = [
     "AssistantPermission",
     "AuditEntry",
     "Base",
+    "BillingDocument",
     "BusinessClosure",
     "BusinessHours",
     "BusinessProfile",
@@ -47,6 +49,9 @@ __all__ = [
     "Customer",
     "CustomerContact",
     "CustomerNote",
+    "DocumentLine",
+    "DocumentSend",
+    "DocumentSettings",
     "EmailToken",
     "Faq",
     "IndustryTemplate",

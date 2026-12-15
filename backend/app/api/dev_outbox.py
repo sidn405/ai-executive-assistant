@@ -9,12 +9,19 @@ from app.integrations.mock.mailer import read_messages
 router = APIRouter(prefix="/dev", tags=["development"])
 
 
+class DevAttachment(BaseModel):
+    filename: str
+    size: int
+
+
 class DevMessage(BaseModel):
     id: str
     sent_at: str
     to: str
     subject: str
     text: str
+    reply_to: str | None = None
+    attachments: list[DevAttachment] = []
 
 
 @router.get("/outbox")

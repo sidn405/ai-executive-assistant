@@ -2,7 +2,7 @@
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Literal
 from zoneinfo import ZoneInfo
 
@@ -12,6 +12,7 @@ from app.auth.tenancy import Access
 from app.models import (
     Appointment,
     ApprovalRequest,
+    BillingDocument,
     BusinessClosure,
     BusinessHours,
     BusinessProfile,
@@ -51,8 +52,7 @@ Metric = Literal[
 # that nobody called. Revenue and the estimated value of leads stay separate figures.
 NOT_AVAILABLE: dict[Metric, int] = {
     "important_emails": 3,
-    "outstanding_invoices": 3,
-    "revenue": 3,
+    "revenue": 4,  # payments are taken with Stripe in Phase 4
     "time_saved": 4,
 }
 
@@ -106,6 +106,23 @@ class Appointments:
 
 
 @dataclass(frozen=True)
+class Amount:
+    currency: str
+    cents: int
+
+
+@dataclass(frozen=True)
+class Invoices:
+    """Issued invoices, and those the owner marked paid. Not revenue: no payment is taken here."""
+
+    outstanding: int
+    overdue: int  # outstanding and past their due date, in the business's time zone
+    outstanding_amounts: Sequence[Amount]  # one per currency, never added together
+    paid_last_30_days: Sequence[Amount]  # marked paid by the owner
+    quotes_to_check: int  # drafted by the assistant, still drafts
+
+
+@dataclass(frozen=True)
 class Tasks:
     open: int
     overdue: int
@@ -123,6 +140,7 @@ class Summary:
     leads: Leads | None  # the same
     tasks: Tasks | None  # the same: tasks from calls name callers
     appointments: Appointments | None  # the same
+    invoices: Invoices | None  # the same
 
 
 async def summary(access: Access, limits: Limits, *, now: datetime | None = None) -> Summary:
@@ -185,6 +203,49 @@ async def summary(access: Access, limits: Limits, *, now: datetime | None = None
         )
         if access.role != "member"
         else None,
+        invoices=await _invoices(access, local.date()) if access.role != "member" else None,
+    )
+
+
+async def _invoices(access: Access, today: date) -> Invoices:
+    invoice = BillingDocument.kind == "invoice"
+    issued = invoice & (BillingDocument.status == "issued")
+    paid = (
+        invoice
+        & (BillingDocument.status == "paid")
+        & (BillingDocument.paid_on > today - timedelta(days=30))
+    )
+    counts = (
+        await access.session.execute(
+            select(
+                func.count().filter(issued),
+                func.count().filter(issued, BillingDocument.due_on < today),
+                func.count().filter(
+                    BillingDocument.kind == "quote",
+                    BillingDocument.status == "draft",
+                    BillingDocument.source == "assistant",
+                ),
+            )
+        )
+    ).one()
+    sums = (
+        await access.session.execute(
+            select(
+                BillingDocument.currency,
+                func.coalesce(func.sum(BillingDocument.total_cents).filter(issued), 0),
+                func.coalesce(func.sum(BillingDocument.total_cents).filter(paid), 0),
+            )
+            .where(issued | paid)
+            .group_by(BillingDocument.currency)
+            .order_by(BillingDocument.currency)
+        )
+    ).all()
+    return Invoices(
+        outstanding=counts[0],
+        overdue=counts[1],
+        quotes_to_check=counts[2],
+        outstanding_amounts=[Amount(c, owed) for c, owed, _ in sums if owed],
+        paid_last_30_days=[Amount(c, got) for c, _, got in sums if got],
     )
 
 

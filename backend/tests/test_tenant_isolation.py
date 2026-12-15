@@ -70,6 +70,7 @@ class Business:
     phone_number_id: UUID
     customer_id: UUID
     call_id: UUID
+    document_id: UUID
 
 
 # One valid row per table. A new tenant table without an entry here fails the tests.
@@ -142,6 +143,26 @@ ROWS: dict[str, Callable[[Business], dict[str, Any]]] = {
     "answering_rules": lambda b: {"transfer_number": "+13125550100", "transfer_when": "always"},
     "call_summaries": lambda b: {"call_id": b.call_id, "source": "silent", "summary": "Hung up."},
     "approval_requests": lambda b: {"call_id": b.call_id, "kind": "booking", "details": "Friday"},
+    "document_settings": lambda b: {"tax_rate_bp": 825},
+    "billing_documents": lambda b: {
+        "id": b.document_id,
+        "kind": "quote",
+        "customer_id": b.customer_id,
+        "call_id": b.call_id,
+        "source": "assistant",
+        "tax_label": "Sales tax",
+        "tax_rate_bp": 0,
+    },
+    "document_lines": lambda b: {
+        "document_id": b.document_id,
+        "position": 1,
+        "description": "Deep clean",
+        "quantity": 1,
+        "unit_price_cents": 22000,
+        "line_total_cents": 22000,
+        "price_exception": False,
+    },
+    "document_sends": lambda b: {"document_id": b.document_id, "to_email": "a@example.com"},
     "calls": lambda b: {
         "id": b.call_id,
         "phone_number_id": b.phone_number_id,
@@ -172,6 +193,7 @@ async def create_business(database: Database) -> Business:
         phone_number_id=uuid4(),
         customer_id=uuid4(),
         call_id=uuid4(),
+        document_id=uuid4(),
     )
     async with database.tenant_session(business.tenant_id) as session:
         await session.execute(
@@ -487,6 +509,8 @@ async def test_application_role_has_only_the_expected_rights(database: Database)
     expected |= {"answering_rules": read_write}
     expected |= {"leads": read_write}  # closed as lost, never deleted
     expected |= {"appointments": read_write}  # cancelled or declined, never deleted
+    # Settings and emails are kept; only drafts are deleted, which the service checks.
+    expected |= {"document_settings": read_write, "document_sends": read_write}
     expected |= {"webhook_events": {"SELECT", "INSERT"}}
     expected |= {"messages": {"SELECT", "INSERT"}, "usage_events": {"SELECT", "INSERT"}}
     async with database._engine.connect() as connection:

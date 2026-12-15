@@ -12,13 +12,13 @@ from typing import Annotated, Any, Literal
 from uuid import UUID
 
 import structlog
-from pydantic import BaseModel, ConfigDict, StringConstraints, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 
 from app.agents.instructions import Channel
 from app.agents.tools import CALL_CONTROLS, TOOLS
 from app.auth.tenancy import Access
 from app.integrations.ports import ToolDefinition
-from app.services import answering, bookings, lookups
+from app.services import answering, bookings, lookups, quote_drafts
 from app.services.assistant import get_permissions_by_key
 from app.services.lookups import Facts
 
@@ -44,6 +44,15 @@ class Search(Nothing):
 
 class Ending(Nothing):
     reason: Literal["finished", "spam"]
+
+
+class QuoteItem(ServiceName):
+    quantity: Annotated[int, Field(ge=1, le=20)] = 1
+
+
+class QuoteWanted(Nothing):
+    items: Annotated[list[QuoteItem], Field(min_length=1, max_length=5)]
+    notes: Phrase | None = None
 
 
 class FreeTimesWanted(ServiceName):
@@ -169,6 +178,21 @@ ABILITIES = {
             phone=context.channel == "phone",
             conversation_id=context.conversation_id,
             now=context.now,
+        ),
+        waits_for_owner=True,
+    ),
+    "draft_quote": Ability(
+        "Drafts a quote for the caller from stored prices, for the owner to check and send. "
+        "`items` are services by their names from list_services, each with a quantity (hours, "
+        "for an hourly service). Use it only when the caller asks for a quote. It is a draft: "
+        "tell the caller the owner will check it and send the quote; agree no price.",
+        QuoteWanted,
+        lambda access, given, context: quote_drafts.draft(
+            access,
+            [(item.service, item.quantity) for item in given.items],
+            given.notes,
+            phone=context.channel == "phone",
+            conversation_id=context.conversation_id,
         ),
         waits_for_owner=True,
     ),
