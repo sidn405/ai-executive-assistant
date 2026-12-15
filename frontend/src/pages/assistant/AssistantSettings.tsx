@@ -112,7 +112,7 @@ function SettingsForm({ data, canEdit, save }: FormProps) {
           hint="Up to 10, one per line. The assistant asks the ones that apply, one at a time, and doesn’t insist." />
 
         <h2 className={heading}>Voice</h2>
-        <p className="-mt-3 mb-4 text-sm text-muted">Phone calls aren’t connected yet. Your choices are kept for then, when you’ll be able to hear them first.</p>
+        <p className="-mt-3 mb-4 text-sm text-muted">On calls, US English with an American accent or no preference uses the female or male voice you choose. Other accents, Spanish and the speed aren’t available on calls yet: those calls use Twilio’s standard voice for the language, at its usual speed. Call your number to hear it.</p>
         <div className="grid gap-x-4 sm:grid-cols-3">
           <Select label="Voice" name="voice_gender" defaultValue={data.voice_gender}
             options={[{ value: "female", label: "Female" }, { value: "male", label: "Male" }]} />

@@ -39,6 +39,9 @@ class Settings(BaseSettings):
     # Twilio signs its requests with the account's auth token, so checking them needs it.
     twilio_account_sid: str | None = None
     twilio_auth_token: SecretStr | None = None
+    # Optional, for managing numbers: a restricted API key, preferred over the auth token.
+    twilio_api_key_sid: str | None = None
+    twilio_api_key_secret: SecretStr | None = None
 
     # Fault switches, for proving a caller can still leave a message. Refused in production.
     fault_claude_off: bool = False  # every request to the model fails at once

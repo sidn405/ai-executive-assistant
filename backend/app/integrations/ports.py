@@ -105,6 +105,14 @@ class Other:
 CallEvent = Started | Said | Interrupted | Other
 
 
+@dataclass(frozen=True)
+class Voice:
+    """The assistant's voice as the owner chose it. A provider uses the nearest voice it has."""
+
+    gender: str  # female, male
+    accent: str | None  # e.g. american; None for the language's usual one
+
+
 class CallProvider(Protocol):
     """A telephone service that sends us signed requests and takes instructions in reply."""
 
@@ -118,8 +126,16 @@ class CallProvider(Protocol):
         """True if the request names our own account at the provider."""
         ...
 
-    def connect(self, *, greeting: str, language: str, relay_url: str, action_url: str) -> str:
+    def connect(
+        self, *, greeting: str, language: str, voice: Voice, relay_url: str, action_url: str
+    ) -> str:
         """The reply that greets the caller and opens a live conversation at `relay_url`."""
+        ...
+
+    async def point_number(self, e164: str, *, voice_url: str, fallback_url: str | None) -> str:
+        """Sends calls to `e164`, a number in our provider account, to `voice_url`, and to
+        `fallback_url` when that does not answer. Returns the provider's id for the number.
+        Raises LookupError if the account has no such number."""
         ...
 
     def say_and_hang_up(self, text: str, *, language: str) -> str:

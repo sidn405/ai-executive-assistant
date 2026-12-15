@@ -64,4 +64,10 @@ def test_routes_reach_business_data_only_through_the_membership_check() -> None:
     }
     # services/business.py creates a business, when there is no membership to check yet.
     # services/calls.py answers a call, for the business that owns the signed, dialled number.
-    assert users == {"auth/tenancy.py", "services/business.py", "services/calls.py"}
+    # services/numbers.py connects numbers for the site's operator, audited, from the command line.
+    assert users == {
+        "auth/tenancy.py",
+        "services/business.py",
+        "services/calls.py",
+        "services/numbers.py",
+    }

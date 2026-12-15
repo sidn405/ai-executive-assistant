@@ -20,6 +20,7 @@ from app.agents.instructions import opening
 from app.auth.tenancy import Access, Role
 from app.database import Database
 from app.errors import AppError
+from app.integrations.ports import Voice
 from app.models import (
     Assistant,
     BusinessProfile,
@@ -50,6 +51,7 @@ class Business:
     language: str  # BCP 47, e.g. en-US
     phone_number_id: UUID
     transcript_days: int
+    voice: Voice
 
 
 @dataclass(frozen=True)
@@ -143,6 +145,7 @@ async def find(database: Database, dialled: str) -> Business | None:
         assistant.language,
         number_id,
         profile.call_transcript_days,
+        Voice(assistant.voice_gender, assistant.voice_accent),
     )
 
 

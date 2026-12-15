@@ -36,7 +36,16 @@ def build_calls(settings: Settings) -> CallProvider:
         return TwilioCalls.mock()
     if not (settings.twilio_account_sid and settings.twilio_auth_token):
         raise ValueError("TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN are required")
-    return TwilioCalls(settings.twilio_account_sid, settings.twilio_auth_token.get_secret_value())
+    api_key = (
+        (settings.twilio_api_key_sid, settings.twilio_api_key_secret.get_secret_value())
+        if settings.twilio_api_key_sid and settings.twilio_api_key_secret
+        else None
+    )
+    return TwilioCalls(
+        settings.twilio_account_sid,
+        settings.twilio_auth_token.get_secret_value(),
+        api_key=api_key,
+    )
 
 
 @dataclass
