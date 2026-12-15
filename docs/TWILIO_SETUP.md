@@ -27,5 +27,11 @@ paste a secret into a chat.
 6. **Real test calls, with your approval:** the acceptance script in [PHASE_2.md](PHASE_2.md),
    and 50 measured turns.
 
+To measure replies after test calls (figures only, from our side):
+
+```bash
+railway logs --service app | scripts/reply-timings.py
+```
+
 To stop calls reaching the business, run `release-number` with the same `--business`,
 `--number` and `--reason`. The number stays in the Twilio account until you release it there.
