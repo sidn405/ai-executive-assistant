@@ -21,6 +21,7 @@ from tests.browser import Auth
 
 VOICE = "/api/v1/webhooks/twilio/voice"
 ACTION = "/api/v1/webhooks/twilio/connect-action"
+DIAL = "/api/v1/webhooks/twilio/dial-action"
 RELAY = "/api/v1/webhooks/twilio/relay"
 ACCOUNT = "AC" + "0" * 32
 

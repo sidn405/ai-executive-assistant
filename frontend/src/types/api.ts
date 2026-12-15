@@ -388,6 +388,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/answering-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Rules */
+        get: operations["get_rules_api_v1_answering_rules_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Rules */
+        patch: operations["update_rules_api_v1_answering_rules_patch"];
+        trace?: never;
+    };
     "/api/v1/conversations": {
         parameters: {
             query?: never;
@@ -490,6 +508,51 @@ export interface components {
             postal_code?: string | null;
             /** Country */
             country?: string | null;
+        };
+        /** AnsweringChanges */
+        AnsweringChanges: {
+            /**
+             * Version
+             * @description The version these changes were made to
+             */
+            version: number;
+            /** Transfer Number */
+            transfer_number?: string | null;
+            /** Transfer When */
+            transfer_when?: ("never" | "open_hours" | "always") | null;
+            /** After Hours */
+            after_hours?: ("answer" | "message_only") | null;
+            /** Screen Spam */
+            screen_spam?: boolean | null;
+            /** Blocked Numbers */
+            blocked_numbers?: string[] | null;
+        };
+        /** AnsweringRules */
+        AnsweringRules: {
+            /**
+             * Transfer Number
+             * @description The owner's phone, in E.164
+             */
+            transfer_number: string | null;
+            /**
+             * Transfer When
+             * @enum {string}
+             */
+            transfer_when: "never" | "open_hours" | "always";
+            /**
+             * After Hours
+             * @enum {string}
+             */
+            after_hours: "answer" | "message_only";
+            /** Screen Spam */
+            screen_spam: boolean;
+            /** Blocked Numbers */
+            blocked_numbers: string[];
+            /**
+             * Version
+             * @description 0 until first saved
+             */
+            version: number;
         };
         /** Assistant */
         Assistant: {
@@ -881,7 +944,7 @@ export interface components {
              * Risk
              * @enum {string}
              */
-            risk: "read" | "internal_write" | "external_message" | "commitment" | "financial";
+            risk: "read" | "call_control" | "internal_write" | "external_message" | "commitment" | "financial";
             /**
              * Mode
              * @enum {string}
@@ -1990,6 +2053,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Permission"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_rules_api_v1_answering_rules_get: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnsweringRules"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_rules_api_v1_answering_rules_patch: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnsweringChanges"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnsweringRules"];
                 };
             };
             /** @description Validation Error */

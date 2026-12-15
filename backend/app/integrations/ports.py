@@ -130,6 +130,11 @@ class CallProvider(Protocol):
         """The reply that ends the call."""
         ...
 
+    def transfer(self, *, number: str, action_url: str, ring_seconds: int) -> str:
+        """The reply that rings `number` and connects the caller if it answers. The provider asks
+        `action_url` what to do once that call ends or goes unanswered."""
+        ...
+
 
 class TransactionalMailer(Protocol):
     async def send(

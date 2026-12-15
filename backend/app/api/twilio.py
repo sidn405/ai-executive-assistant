@@ -1,5 +1,6 @@
 """Requests from Twilio. No cookie: each is trusted only after its signature checks out."""
 
+import json
 import re
 from contextlib import suppress
 from typing import Annotated
@@ -10,6 +11,7 @@ from fastapi import APIRouter, Depends, Request, Response, WebSocket, WebSocketD
 
 from app.auth.dependencies import AppDatabase, AppSettings
 from app.config import Settings
+from app.database import Database
 from app.dependencies import Resources
 from app.errors import AppError
 from app.integrations.ports import CallProvider, Interrupted, Other, Said, Started
@@ -25,6 +27,8 @@ MOST_BYTES = 16_384  # Twilio's call requests are about 1 KB
 CALL_SID = re.compile(r"^CA[0-9a-f]{32}$")
 RELAY_PATH = "/api/v1/webhooks/twilio/relay"
 ACTION_PATH = "/api/v1/webhooks/twilio/connect-action"
+DIAL_PATH = "/api/v1/webhooks/twilio/dial-action"
+RING_SECONDS = 20  # then the caller comes back to the assistant
 # Policy violation: a 4xx-style refusal, so Twilio does not keep reconnecting.
 REFUSED = 1008
 
@@ -85,28 +89,49 @@ async def incoming_call(
     if first:
         known = business is not None
         log.info("call_received", known_number=known, tenant_id=business and business.tenant_id)
-    if business is not None:  # on a repeat too, in case the first attempt failed part-way
-        await calls.record_call(database, business, call_id=call_sid, caller=params.get("From", ""))
     if business is None:
         text, language = calls.trouble(None)
         return xml(provider.say_and_hang_up(text, language=language))
-    return xml(
-        provider.connect(
-            greeting=business.greeting,
-            language=business.language,
-            relay_url=socket_origin(settings) + RELAY_PATH,
-            action_url=settings.origin + ACTION_PATH,
-        )
+    caller = params.get("From", "")
+    if await calls.is_blocked(database, business, caller):
+        if first:
+            log.info("call_blocked", tenant_id=business.tenant_id)
+        short = business.language.split("-")[0]
+        return xml(provider.say_and_hang_up(calls.BLOCKED[short], language=business.language))
+    # On a repeat too, in case the first attempt failed part-way.
+    await calls.record_call(database, business, call_id=call_sid, caller=caller)
+    return xml(connect(provider, settings, business, business.greeting))
+
+
+def connect(
+    provider: CallProvider, settings: Settings, business: calls.Business, greeting: str
+) -> str:
+    return provider.connect(
+        greeting=greeting,
+        language=business.language,
+        relay_url=socket_origin(settings) + RELAY_PATH,
+        action_url=settings.origin + ACTION_PATH,
     )
 
 
 @router.post("/connect-action")
 async def conversation_ended(
-    params: SignedParams, database: AppDatabase, provider: Calls
+    params: SignedParams, database: AppDatabase, provider: Calls, settings: AppSettings
 ) -> Response:
     """Twilio asks what to do once the live conversation is over."""
     status = params.get("SessionStatus", "")
     log.info("call_session_ended", status=status, error_code=params.get("ErrorCode"))
+    dialled, call_sid = params.get("To", ""), params.get("CallSid", "")
+    if status != "failed" and handoff(params).get("kind") == "transfer":
+        number = await calls.transfer_target(database, dialled, call_sid)
+        if number:
+            log.info("call_transferring")
+            return xml(
+                provider.transfer(
+                    number=number, action_url=settings.origin + DIAL_PATH, ring_seconds=RING_SECONDS
+                )
+            )
+        return await taken_back(params, database, provider, settings)
     duration = params.get("SessionDuration", "")
     await calls.call_ended(
         database,
@@ -120,6 +145,45 @@ async def conversation_ended(
         text, language = calls.trouble(business)
         return xml(provider.say_and_hang_up(text, language=language))
     return xml(provider.hang_up())
+
+
+@router.post("/dial-action")
+async def transfer_ended(
+    params: SignedParams, database: AppDatabase, provider: Calls, settings: AppSettings
+) -> Response:
+    """The owner's phone was rung. If they talked, the call is over; if not, it comes back."""
+    answered = params.get("DialCallStatus") == "completed"
+    log.info("call_transfer_ended", answered=answered, status=params.get("DialCallStatus"))
+    dialled, call_sid = params.get("To", ""), params.get("CallSid", "")
+    await calls.transfer_ended(database, dialled, call_sid, answered=answered)
+    # The caller may have hung up while the owner's phone was ringing.
+    if answered or params.get("CallStatus") == "completed":
+        await calls.call_ended(database, dialled, call_id=call_sid, failed=False, seconds=None)
+        return xml(provider.hang_up())
+    return await taken_back(params, database, provider, settings)
+
+
+async def taken_back(
+    params: dict[str, str], database: Database, provider: CallProvider, settings: Settings
+) -> Response:
+    """The assistant takes the call again, to take a message."""
+    dialled, call_sid = params.get("To", ""), params.get("CallSid", "")
+    await calls.transfer_ended(database, dialled, call_sid, answered=False)
+    business = await calls.find(database, dialled)
+    if business is None:
+        await calls.call_ended(database, dialled, call_id=call_sid, failed=False, seconds=None)
+        return xml(provider.hang_up())
+    sorry = calls.NOT_ANSWERED[business.language.split("-")[0]]
+    return xml(connect(provider, settings, business, sorry))
+
+
+def handoff(params: dict[str, str]) -> dict[str, object]:
+    """What our own server passed when it ended the conversation. Signed by Twilio with the rest."""
+    try:
+        found = json.loads(params.get("HandoffData") or "{}")
+    except ValueError:
+        return {}
+    return found if isinstance(found, dict) else {}
 
 
 @router.websocket("/relay")
@@ -146,6 +210,9 @@ async def live_call(websocket: WebSocket) -> None:
     async def speak(text: str, last: bool) -> None:
         await websocket.send_text(messages.token(text, last=last))
 
+    async def hand_over(handoff: str) -> None:
+        await websocket.send_text(messages.end(handoff))
+
     call = LiveCall(
         database=resources.database,
         redis=resources.redis,
@@ -153,6 +220,7 @@ async def live_call(websocket: WebSocket) -> None:
         limits=Limits.from_settings(settings),
         provider=provider,
         speak=speak,
+        hand_over=hand_over,
     )
     try:
         while True:

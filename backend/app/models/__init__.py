@@ -19,9 +19,17 @@ from app.models.conversation import (
 )
 from app.models.customers import Customer, CustomerContact
 from app.models.outbox import OutboxEvent
-from app.models.telephony import ApprovalRequest, Call, CallSummary, PhoneNumber, WebhookEvent
+from app.models.telephony import (
+    AnsweringRules,
+    ApprovalRequest,
+    Call,
+    CallSummary,
+    PhoneNumber,
+    WebhookEvent,
+)
 
 __all__ = [
+    "AnsweringRules",
     "ApprovalRequest",
     "Assistant",
     "AssistantPermission",

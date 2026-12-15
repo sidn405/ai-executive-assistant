@@ -9,12 +9,16 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal
 
-Risk = Literal["read", "internal_write", "external_message", "commitment", "financial"]
+# call_control: what happens to the phone call itself, within the owner's answering rules.
+Risk = Literal[
+    "read", "call_control", "internal_write", "external_message", "commitment", "financial"
+]
 Mode = Literal["allow", "ask", "deny"]
 
 # The first mode is the default.
 MODES: dict[Risk, tuple[Mode, ...]] = {
     "read": ("allow", "deny"),
+    "call_control": ("allow", "deny"),
     "internal_write": ("ask", "allow", "deny"),
     "external_message": ("ask", "allow", "deny"),
     "commitment": ("ask", "deny"),
@@ -50,7 +54,19 @@ TOOLS = catalog(
     Tool("list_services", "Describe your services", "read"),
     Tool("get_service_price", "Give the prices you marked as shareable", "read"),
     Tool("search_faqs", "Use your answers to common questions", "read"),
+    # Phone calls only. Each also follows the answering rules.
+    Tool(
+        "transfer_call",
+        "Put callers through to your phone, when your answering rules allow",
+        "call_control",
+    ),
+    Tool(
+        "end_call", "End a call after saying goodbye, or a robocall or sales call", "call_control"
+    ),
 )
+
+# Tools that act on the live call, offered only on the phone.
+CALL_CONTROLS = frozenset({"transfer_call", "end_call"})
 
 
 def effective_mode(tool: Tool, stored: Mapping[str, str]) -> Mode:

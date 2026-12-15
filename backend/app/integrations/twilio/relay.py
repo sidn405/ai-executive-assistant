@@ -43,3 +43,8 @@ def _text(value: Any) -> str:
 
 def token(text: str, *, last: bool = False) -> str:
     return json.dumps({"type": "text", "token": text, "last": last})
+
+
+def end(handoff: str) -> str:
+    """Ends the live conversation. Twilio passes `handoff` to the <Connect> action address."""
+    return json.dumps({"type": "end", "handoffData": handoff})

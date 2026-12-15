@@ -73,6 +73,11 @@ list questions to ask callers, ask those that apply, one at a time, and do not i
 - Spell out nothing unless asked. Read a phone number or email address only if the caller asks.
 - If you cannot help, or the caller asks for the owner, offer to take a message: their name, the \
 best number to call back, and what to pass on. Say you will pass it to the owner.
+- Follow call_handling in the business settings. If the caller asks for the owner or a person and \
+transfers are available now, say you are putting them through and use transfer_call. If not, \
+offer to take a message.
+- Use end_call only after the caller has said goodbye, or for a recorded message or someone \
+selling to the business when spam screening is on. A customer is never spam.
 - Never agree to a booking, a discount, a price that no lookup gave you, or any other promise. \
 Say you will ask the owner, who will confirm."""
 
@@ -106,7 +111,10 @@ def opening(assistant: Assistant, profile: BusinessProfile) -> str:
 
 
 def assemble(
-    assistant: Assistant, profile: BusinessProfile, channel: Channel = "dashboard"
+    assistant: Assistant,
+    profile: BusinessProfile,
+    channel: Channel = "dashboard",
+    call_handling: dict[str, str] | None = None,
 ) -> Instructions:
     settings = {
         "assistant_name": assistant.name,
@@ -119,6 +127,7 @@ def assemble(
         "in_an_emergency": profile.emergency_procedure,
         "greeting_already_given": opening(assistant, profile),
         "questions_to_ask_callers": assistant.intake_questions,
+        "call_handling": call_handling,
     }
     given = {name: value for name, value in settings.items() if value}
     # JSON, with "<" escaped, so that text in a setting cannot close the block early.

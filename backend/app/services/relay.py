@@ -30,6 +30,11 @@ SORRY = {
 }
 
 Speak = Callable[[str, bool], Awaitable[None]]  # text, and whether the reply is finished
+HandOver = Callable[[str], Awaitable[None]]  # ends the live conversation, passing this on
+UNANSWERED = (
+    f"{NOTE}You tried to put the caller through to the owner, but nobody answered. The caller "
+    "has just been told so and offered to leave a message. Take the message."
+)
 
 
 @dataclass
@@ -49,9 +54,12 @@ class LiveCall:
         limits: spending.Limits,
         provider: CallProvider,
         speak: Speak,
+        hand_over: HandOver,
     ) -> None:
         self._database, self._redis, self._model = database, redis, model
         self._limits, self._provider, self._speak = limits, provider, speak
+        self._hand_over = hand_over
+        self._call_sid = ""
         self._business: calls.Business | None = None
         self._line: calls.CallerLine | None = None
         self._key = ""
@@ -75,10 +83,17 @@ class LiveCall:
         self._business, self._line = business, calls.CallerLine(self._database, business.tenant_id)
         self._key = f"t:{business.tenant_id}:call:{event.session_id}"
         saved = await self._redis.get(self._key)
+        self._call_sid = event.call_sid
         if saved:
             self._state = State(**json.loads(saved))
         else:
-            self._state = State(str(await calls.start_conversation(self._line)))
+            # A new conversation on a call that already had one: back from a transfer.
+            earlier, transfer = await calls.resumed(self._line, event.call_sid)
+            if earlier:
+                note = UNANSWERED if transfer == "unanswered" else None
+                self._state = State(str(earlier), note, replied=True)
+            else:
+                self._state = State(str(await calls.start_conversation(self._line)))
             await self._save()
         conversation_id = UUID(self._state.conversation_id)
         await calls.call_connected(
@@ -161,9 +176,17 @@ class LiveCall:
                 queue.put_nowait(None)
 
         runner = asyncio.create_task(work())
+        action: dict[str, object] | None = None
         try:
             while (event := await queue.get()) is not None:
-                if event.name == "text.delta":
+                if event.name == "call.action":
+                    action = event.data
+                    assert self._line is not None  # noqa: S101 - set by start()
+                    kind, reason = str(action["kind"]), action.get("reason")
+                    await calls.handed_over(
+                        self._line, self._call_sid, kind, str(reason) if reason else None
+                    )
+                elif event.name == "text.delta":
                     await self._speak(str(event.data["text"]), False)
                 elif event.name == "message.end":
                     self._asked = None
@@ -171,6 +194,9 @@ class LiveCall:
                         self._state.replied = True
                         await self._save()
                     await self._speak("", True)
+                    if action:  # after the last words, so the caller hears them first
+                        log.info("call_handed_over", kind=action["kind"])
+                        await self._hand_over(json.dumps(action))
                 elif event.name == "error":
                     self._asked = None
                     await self._speak(SORRY[self._language], True)

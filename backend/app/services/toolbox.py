@@ -7,15 +7,16 @@ off takes effect in the middle of a conversation.
 import json
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 import structlog
 from pydantic import BaseModel, ConfigDict, StringConstraints, ValidationError
 
-from app.agents.tools import TOOLS
+from app.agents.instructions import Channel
+from app.agents.tools import CALL_CONTROLS, TOOLS
 from app.auth.tenancy import Access
 from app.integrations.ports import ToolDefinition
-from app.services import lookups
+from app.services import answering, lookups
 from app.services.assistant import get_permissions_by_key
 from app.services.lookups import Facts
 
@@ -39,17 +40,56 @@ class Search(Nothing):
     query: Phrase
 
 
+class Ending(Nothing):
+    reason: Literal["finished", "spam"]
+
+
 @dataclass(frozen=True)
-class Ability:
-    description: str
-    arguments: type[BaseModel]
-    run: Callable[[Access, Any], Awaitable[Facts]]
+class CallAction:
+    """What happens to the phone call once the reply has been spoken."""
+
+    kind: Literal["transfer", "end"]
+    reason: str | None = None
 
 
 @dataclass(frozen=True)
 class Outcome:
     content: str
     is_error: bool = False
+    action: CallAction | None = None
+
+
+@dataclass(frozen=True)
+class Ability:
+    description: str
+    arguments: type[BaseModel]
+    run: Callable[[Access, Any], Awaitable[Facts | Outcome]]
+
+
+async def _transfer(access: Access, _: Nothing) -> Outcome:
+    rules = await answering.get_rules(access)
+    if not rules.transfers_now(await answering.open_now(access)):
+        return Outcome(
+            "Transfers are not available right now. Offer to take a message.", is_error=True
+        )
+    return Outcome(
+        json.dumps(
+            {
+                "result": "The call goes to the owner's phone once you finish speaking. "
+                "Say one short sentence telling the caller you are putting them through."
+            }
+        ),
+        action=CallAction("transfer"),
+    )
+
+
+async def _end(access: Access, given: Ending) -> Outcome:
+    if given.reason == "spam" and not (await answering.get_rules(access)).screen_spam:
+        return Outcome("Spam screening is off. Take a message instead.", is_error=True)
+    return Outcome(
+        json.dumps({"result": "The call ends once you finish speaking. Say a short goodbye."}),
+        action=CallAction("end", given.reason),
+    )
 
 
 ABILITIES = {
@@ -82,22 +122,38 @@ ABILITIES = {
         Search,
         lambda access, given: lookups.faqs(access, given.query),
     ),
+    "transfer_call": Ability(
+        "Puts the caller through to the owner's phone after your reply. Use it only when the "
+        "caller asks for the owner or a person and call_handling says transfers are available. "
+        "If the owner does not answer, the call comes back to you.",
+        Nothing,
+        _transfer,
+    ),
+    "end_call": Ability(
+        "Hangs up after your reply. reason=finished once the caller has said goodbye; "
+        "reason=spam only for a recorded message or someone selling to the business. When "
+        "unsure, it is not spam.",
+        Ending,
+        _end,
+    ),
 }
 
 
-async def offered(access: Access) -> list[ToolDefinition]:
+async def offered(access: Access, channel: Channel = "dashboard") -> list[ToolDefinition]:
     """The tools to tell the model about: only those that may run."""
     modes = await get_permissions_by_key(access)
     return [
         ToolDefinition(key, ability.description, ability.arguments.model_json_schema())
         for key, ability in ABILITIES.items()
-        if modes[key] == "allow"
+        if modes[key] == "allow" and (channel == "phone" or key not in CALL_CONTROLS)
     ]
 
 
-async def run(access: Access, name: str, arguments: object) -> Outcome:
+async def run(
+    access: Access, name: str, arguments: object, channel: Channel = "dashboard"
+) -> Outcome:
     ability = ABILITIES.get(name)
-    if ability is None or name not in TOOLS:
+    if ability is None or name not in TOOLS or (name in CALL_CONTROLS and channel != "phone"):
         return Outcome("There is no such tool.", is_error=True)
     # "ask" does not run either. Approval requests arrive with the first tool that needs them.
     if (await get_permissions_by_key(access))[name] != "allow":
@@ -113,4 +169,7 @@ async def run(access: Access, name: str, arguments: object) -> Outcome:
         )
         return Outcome(f"Invalid input. {problems}", is_error=True)
     log.info("tool_run", tool=name)
-    return Outcome(json.dumps(await ability.run(access, given), ensure_ascii=False))
+    result = await ability.run(access, given)
+    if isinstance(result, Outcome):
+        return result
+    return Outcome(json.dumps(result, ensure_ascii=False))

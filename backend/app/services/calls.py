@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from uuid import UUID
 
 import structlog
-from sqlalchemy import func, select, update
+from sqlalchemy import Integer, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -31,7 +31,7 @@ from app.models import (
     WebhookEvent,
 )
 from app.models.telephony import E164
-from app.services import outbox
+from app.services import answering, outbox
 
 log = structlog.get_logger()
 
@@ -69,6 +69,15 @@ class CallerLine:
 
 
 NOT_IN_SERVICE = "Sorry, this number is not in service. Goodbye."
+BLOCKED = {
+    "en": "Sorry, this business can't take your call. Goodbye.",
+    "es": "Lo sentimos, este negocio no puede atender su llamada. Adiós.",
+}
+# Said when a transfer to the owner goes unanswered and the assistant takes the call back.
+NOT_ANSWERED = {
+    "en": "Sorry, they couldn't come to the phone. I can take a message for them.",
+    "es": "Lo siento, no pudieron atender. Puedo tomarle un mensaje.",
+}
 TROUBLE = {
     "en": "Sorry, this line is having trouble. Please call back later. Goodbye.",
     "es": "Lo sentimos, esta línea tiene problemas. Por favor, llame más tarde. Adiós.",
@@ -181,6 +190,66 @@ async def call_connected(line: "CallerLine", *, call_id: str, conversation_id: U
         )
 
 
+async def resumed(line: "CallerLine", call_id: str) -> tuple[UUID | None, str | None]:
+    """The conversation already held on this call, and how any transfer went. A new live
+    conversation after an unanswered transfer carries on from the first."""
+    async with line.open("member") as access:
+        found = (
+            await access.session.execute(
+                select(Call.conversation_id, Call.transfer_status).where(
+                    Call.provider_call_id == call_id
+                )
+            )
+        ).first()
+    return (found[0], found[1]) if found else (None, None)
+
+
+async def handed_over(line: "CallerLine", call_id: str, kind: str, reason: str | None) -> None:
+    """The assistant chose to transfer or end the call."""
+    values: dict[str, object] = {"transfer_status": "requested"} if kind == "transfer" else {}
+    if kind == "end" and reason == "spam":
+        values = {"screened_as_spam": True}
+    if values:
+        async with line.open("member") as access:
+            await access.session.execute(
+                update(Call).where(Call.provider_call_id == call_id).values(**values)
+            )
+
+
+async def transfer_target(database: Database, dialled: str, call_id: str) -> str | None:
+    """The owner's number, if the assistant asked to transfer this call and the answering rules
+    still allow it now. Checked again here: the rules may have changed during the call."""
+    tenant_id = await owner_of(database, dialled)
+    if tenant_id is None:
+        return None
+    async with CallerLine(database, tenant_id).open("member") as access:
+        asked = await access.session.scalar(
+            select(Call.id).where(
+                Call.provider_call_id == call_id, Call.transfer_status == "requested"
+            )
+        )
+        rules = await answering.get_rules(access)
+        allowed = rules.transfers_now(await answering.open_now(access))
+    return rules.transfer_number if asked and allowed else None
+
+
+async def transfer_ended(database: Database, dialled: str, call_id: str, *, answered: bool) -> None:
+    tenant_id = await owner_of(database, dialled)
+    if tenant_id is None:
+        return
+    async with database.tenant_session(tenant_id) as session:
+        await session.execute(
+            update(Call)
+            .where(Call.provider_call_id == call_id, Call.transfer_status == "requested")
+            .values(transfer_status="answered" if answered else "unanswered")
+        )
+
+
+async def is_blocked(database: Database, business: Business, caller: str) -> bool:
+    async with CallerLine(database, business.tenant_id).open("member") as access:
+        return caller in (await answering.get_rules(access)).blocked_numbers
+
+
 async def call_ended(
     database: Database, dialled: str, *, call_id: str, failed: bool, seconds: int | None
 ) -> None:
@@ -195,7 +264,10 @@ async def call_ended(
             .values(
                 status="failed" if failed else "completed",
                 ended_at=func.now(),
-                duration_seconds=seconds,
+                # Without a figure from Twilio, the whole call, from the first ring.
+                duration_seconds=seconds
+                if seconds is not None
+                else func.extract("epoch", func.now() - Call.created_at).cast(Integer),
             )
             .returning(Call.id)
         )

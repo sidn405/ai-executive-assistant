@@ -324,6 +324,33 @@ test("only the owner sees permissions", async () => {
   expect(await screen.findByText(/Only the owner can see/)).toBeTruthy();
 });
 
+// Calls
+
+const rules = { transfer_number: null, transfer_when: "never", after_hours: "answer", screen_spam: true, blocked_numbers: [], version: 0 };
+
+test("answering rules are saved as the owner set them", async () => {
+  const fetch = serve({
+    "GET /answering-rules": () => Response.json(rules),
+    "PATCH /answering-rules": () => Response.json({ ...rules, transfer_number: "+12025550123", transfer_when: "open_hours", version: 1 }),
+  });
+  open("/settings/calls");
+  expect(await screen.findByText(/Phone calls aren’t connected yet/)).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("Blocked numbers"), { target: { value: " +13125550100 \n\n" } });
+  fireEvent.click(screen.getByLabelText(/End recorded messages/));
+  await fill({ "Your phone number": "(202) 555-0123", "Put callers through": "open_hours" }, "Save changes");
+  expect(await screen.findByText("Saved")).toBeTruthy();
+  expect(sent(fetch, "PATCH", "/answering-rules")?.body).toEqual({
+    version: 0, transfer_number: "(202) 555-0123", transfer_when: "open_hours", after_hours: "answer",
+    screen_spam: false, blocked_numbers: ["+13125550100"],
+  });
+});
+
+test("only the owner sees the answering rules", async () => {
+  serve({ "GET /auth/me": () => Response.json({ ...account, businesses: [{ ...account.businesses[0], role: "admin" }] }) });
+  open("/settings/calls");
+  expect(await screen.findByText(/Only the owner can see and change how calls/)).toBeTruthy();
+});
+
 // Conversation
 
 const events = (...parts: [string, object][]): Answer => () =>
