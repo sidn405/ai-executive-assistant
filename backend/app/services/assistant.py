@@ -7,7 +7,7 @@ from typing import Any
 
 from sqlalchemy import delete, select
 
-from app.agents.instructions import PLACEHOLDER, Instructions, assemble, opening
+from app.agents.instructions import PLACEHOLDER, Channel, Instructions, assemble, opening
 from app.agents.tools import TOOLS, Mode, Tool, effective_mode
 from app.auth.tenancy import Access
 from app.errors import AppError
@@ -33,8 +33,8 @@ async def get_settings(access: Access) -> Settings:
     return Settings(assistant, opening(assistant, profile))
 
 
-async def get_instructions(access: Access) -> Instructions:
-    return assemble(*await _load(access))
+async def get_instructions(access: Access, channel: Channel = "dashboard") -> Instructions:
+    return assemble(*await _load(access), channel)
 
 
 async def update_settings(access: Access, *, version: int, values: dict[str, Any]) -> Settings:

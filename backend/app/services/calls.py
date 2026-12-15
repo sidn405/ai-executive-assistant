@@ -4,21 +4,38 @@ The business is found from the number that was dialled, and only after the provi
 has been checked. That is why this module may open a business's data without a signed-in member.
 """
 
+import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from uuid import UUID
 
-from sqlalchemy import func, select
+import structlog
+from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.instructions import opening
 from app.auth.tenancy import Access, Role
 from app.database import Database
 from app.errors import AppError
-from app.models import Assistant, BusinessProfile, Conversation, Tenant, WebhookEvent
+from app.models import (
+    Assistant,
+    BusinessProfile,
+    Call,
+    Conversation,
+    Customer,
+    CustomerContact,
+    PhoneNumber,
+    Tenant,
+    WebhookEvent,
+)
+from app.models.telephony import E164
+
+log = structlog.get_logger()
 
 CLOSED_STATUSES = ("suspended", "deleting")
+E164_PATTERN = re.compile(E164)
 
 
 @dataclass(frozen=True)
@@ -28,6 +45,8 @@ class Business:
     tenant_id: UUID
     greeting: str
     language: str  # BCP 47, e.g. en-US
+    phone_number_id: UUID
+    transcript_days: int
 
 
 @dataclass(frozen=True)
@@ -67,19 +86,117 @@ async def first_time(database: Database, provider: str, event_key: str) -> bool:
         return await session.scalar(statement) is not None
 
 
-async def find(database: Database, dialled: str) -> Business | None:
-    """The business that answers this number, if one does and it is open for calls."""
+async def owner_of(database: Database, dialled: str) -> UUID | None:
     async with database.system_session() as session:
         tenant_id: UUID | None = await session.scalar(select(func.tenant_for_number(dialled)))
+    return tenant_id
+
+
+async def find(database: Database, dialled: str) -> Business | None:
+    """The business that answers this number, if one does and it is open for calls."""
+    tenant_id = await owner_of(database, dialled)
     if tenant_id is None:
         return None
     async with database.tenant_session(tenant_id) as session:
         tenant = await session.get(Tenant, tenant_id)
         profile = await session.scalar(select(BusinessProfile))
         assistant = await session.scalar(select(Assistant))
-    if tenant is None or tenant.status in CLOSED_STATUSES or profile is None or assistant is None:
+        number_id = await session.scalar(
+            select(PhoneNumber.id).where(
+                PhoneNumber.e164 == dialled, PhoneNumber.status == "active"
+            )
+        )
+    if (
+        tenant is None
+        or tenant.status in CLOSED_STATUSES
+        or profile is None
+        or assistant is None
+        or number_id is None
+    ):
         return None
-    return Business(tenant_id, opening(assistant, profile), assistant.language)
+    return Business(
+        tenant_id,
+        opening(assistant, profile),
+        assistant.language,
+        number_id,
+        profile.call_transcript_days,
+    )
+
+
+async def record_call(database: Database, business: Business, *, call_id: str, caller: str) -> None:
+    """The call's record, with the customer it came from when the caller's number is shown.
+
+    A repeat of the same call changes nothing.
+    """
+    async with database.tenant_session(business.tenant_id) as session:
+        number = caller if E164_PATTERN.match(caller) else None  # withheld, or not a phone
+        customer_id = await _customer_for(session, business.tenant_id, number) if number else None
+        # Whole 24-hour days: "90 days" in local time can come out an hour short around DST.
+        expires = func.now() + func.make_interval(0, 0, 0, 0, 24 * business.transcript_days)
+        await session.execute(
+            insert(Call)
+            .values(
+                tenant_id=business.tenant_id,
+                phone_number_id=business.phone_number_id,
+                customer_id=customer_id,
+                provider_call_id=call_id,
+                from_number=number,
+                transcript_expires_at=expires,
+            )
+            .on_conflict_do_nothing(index_elements=["tenant_id", "provider_call_id"])
+        )
+
+
+async def _customer_for(session: AsyncSession, tenant_id: UUID, number: str) -> UUID:
+    """The customer with this phone number, created if there is none."""
+    # Two calls from a new number at once must not make two customers.
+    await session.execute(
+        select(func.pg_advisory_xact_lock(func.hashtextextended(f"{tenant_id}:{number}", 0)))
+    )
+    found: UUID | None = await session.scalar(
+        select(CustomerContact.customer_id).where(
+            CustomerContact.kind == "phone", CustomerContact.value == number
+        )
+    )
+    if found:
+        return found
+    customer = Customer(tenant_id=tenant_id, source="phone")
+    session.add(customer)
+    await session.flush()
+    session.add(
+        CustomerContact(tenant_id=tenant_id, customer_id=customer.id, kind="phone", value=number)
+    )
+    await session.flush()
+    return customer.id
+
+
+async def call_connected(line: "CallerLine", *, call_id: str, conversation_id: UUID) -> None:
+    """The live conversation started. On a reconnect the same conversation is given again."""
+    async with line.open("member") as access:
+        await access.session.execute(
+            update(Call)
+            .where(Call.provider_call_id == call_id)
+            .values(conversation_id=conversation_id, status="in_progress")
+        )
+
+
+async def call_ended(
+    database: Database, dialled: str, *, call_id: str, failed: bool, seconds: int | None
+) -> None:
+    """Twilio reported the end of the conversation. Works even if the business has since closed."""
+    tenant_id = await owner_of(database, dialled)
+    if tenant_id is None:
+        return
+    async with database.tenant_session(tenant_id) as session:
+        await session.execute(
+            update(Call)
+            .where(Call.provider_call_id == call_id, Call.ended_at.is_(None))
+            .values(
+                status="failed" if failed else "completed",
+                ended_at=func.now(),
+                duration_seconds=seconds,
+            )
+        )
 
 
 def trouble(business: Business | None) -> tuple[str, str]:
@@ -96,3 +213,22 @@ async def start_conversation(line: CallerLine) -> UUID:
         access.session.add(conversation)
         await access.session.flush()
         return conversation.id
+
+
+ERASE_BATCH = 200
+
+
+async def erase_expired_transcripts(database: Database) -> int:
+    """Erase what callers said once each business's retention period has passed."""
+    erased = 0
+    while True:
+        async with database.system_session() as session:
+            count = int(
+                await session.scalar(select(func.erase_expired_call_transcripts(ERASE_BATCH))) or 0
+            )
+        erased += count
+        if count < ERASE_BATCH:
+            break
+    if erased:
+        log.info("call_transcripts_erased", count=erased)
+    return erased

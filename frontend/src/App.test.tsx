@@ -172,7 +172,7 @@ test("signing out returns to the sign-in page", async () => {
 
 const profile = {
   display_name: "Example Co", legal_name: null, industry_key: "general", phone: null, email: null, website: null,
-  address: {}, timezone: "America/Chicago", description: null, service_areas: [], policies: {}, emergency_procedure: null,
+  address: {}, timezone: "America/Chicago", description: null, service_areas: [], policies: {}, emergency_procedure: null, call_transcript_days: 90,
   hours: [], closures: [], version: 3,
 };
 const service = {
@@ -254,7 +254,7 @@ test("members see hours but cannot edit them", async () => {
 test("business details point to where prices are kept", async () => {
   const profile = {
     version: 1, display_name: "Example Co", legal_name: null, industry_key: "general", description: null, phone: null,
-    email: null, website: null, address: {}, timezone: "America/Chicago", service_areas: [], policies: {}, emergency_procedure: null,
+    email: null, website: null, address: {}, timezone: "America/Chicago", service_areas: [], policies: {}, emergency_procedure: null, call_transcript_days: 90,
   };
   serve({
     "GET /business-profile": () => Response.json(profile),
@@ -284,7 +284,7 @@ test("hours are saved against the version that was opened", async () => {
 
 const assistant = {
   name: "Ava", personality: "friendly", language: "en-US", communication_style: null, greeting: "Hi!",
-  difficult_customer_instructions: null, voice_gender: "female", voice_accent: "british", speaking_rate: 1,
+  difficult_customer_instructions: null, intake_questions: [], voice_gender: "female", voice_accent: "british", speaking_rate: 1,
   opening: "This is Ava, an AI assistant. Hi!", version: 4,
 };
 

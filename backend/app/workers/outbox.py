@@ -17,6 +17,7 @@ from app.integrations.mock.mailer import DevOutboxMailer
 from app.integrations.ports import TransactionalMailer
 from app.integrations.resend.mailer import ResendMailer
 from app.services.account_email import send_account_email
+from app.services.calls import erase_expired_transcripts
 from app.services.outbox import ACCOUNT_EMAIL
 
 log = structlog.get_logger()
@@ -58,13 +59,18 @@ class OutboxWorker:
             handled = 0
             try:
                 if time.monotonic() >= next_cleanup:
-                    await delete_expired(self._database)
+                    await self.clean_up()
                     next_cleanup = time.monotonic() + CLEANUP_SECONDS
                 handled = await self.run_once()
             except Exception as error:
                 log.error("worker_error", error_type=type(error).__name__)
             if not handled:
                 await asyncio.sleep(POLL_SECONDS)
+
+    async def clean_up(self) -> None:
+        """Hourly: expired sign-in data, and what callers said once its time is up."""
+        await delete_expired(self._database)
+        await erase_expired_transcripts(self._database)
 
     async def run_once(self) -> int:
         events = await self._claim()

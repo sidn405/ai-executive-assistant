@@ -42,6 +42,7 @@ export function BusinessDetails() {
         refund: value("refund"), payment: value("payment"),
       },
       emergency_procedure: value("emergency_procedure"),
+      call_transcript_days: Number(value("call_transcript_days")),
     });
   }
 
@@ -86,6 +87,11 @@ export function BusinessDetails() {
         <TextArea label="Payment" name="payment" defaultValue={policies.payment ?? ""} />
         <TextArea label="Emergencies" name="emergency_procedure" defaultValue={data.emergency_procedure ?? ""}
           hint="What a customer with an urgent problem should do" />
+
+        <h2 className={heading}>Calls</h2>
+        <Field label="Keep what callers said for (days)" name="call_transcript_days" type="number" min={1} max={365}
+          inputMode="numeric" defaultValue={data.call_transcript_days}
+          hint="Then it’s erased. The record that a call happened, and who called, stays. From 1 to 365 days." />
       </fieldset>
       <FormError error={save.error} />
       {canEdit && <SaveBar pending={save.isPending} saved={save.isSuccess} />}

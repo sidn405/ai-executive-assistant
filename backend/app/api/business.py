@@ -103,6 +103,7 @@ class Profile(BaseModel):
     service_areas: list[str]
     policies: Policies
     emergency_procedure: str | None
+    call_transcript_days: int = Field(description="Days what callers said is kept")
     hours: list[Hours]
     closures: list[Closure]
     version: int
@@ -110,7 +111,16 @@ class Profile(BaseModel):
 
 class ProfileChanges(Changes):
     not_null: ClassVar = frozenset(
-        {"display_name", "timezone", "address", "service_areas", "policies", "hours", "closures"}
+        {
+            "display_name",
+            "timezone",
+            "address",
+            "service_areas",
+            "policies",
+            "hours",
+            "closures",
+            "call_transcript_days",
+        }
     )
 
     version: int = Field(description="The version these changes were made to")
@@ -126,6 +136,7 @@ class ProfileChanges(Changes):
     service_areas: Annotated[list[Name], Field(max_length=50)] | None = None
     policies: Policies | None = None
     emergency_procedure: OptionalText = None
+    call_transcript_days: Annotated[int, Field(ge=1, le=365)] | None = None
     hours: Annotated[list[Hours], Field(max_length=70)] | None = None
     closures: Annotated[list[Closure], Field(max_length=100)] | None = None
 
@@ -145,6 +156,7 @@ def present(profile: business.Profile) -> Profile:
         service_areas=details.service_areas,
         policies=Policies.model_validate(details.policies),
         emergency_procedure=details.emergency_procedure,
+        call_transcript_days=details.call_transcript_days,
         hours=[Hours.model_validate(h) for h in profile.hours],
         closures=[Closure.model_validate(c) for c in profile.closures],
         version=details.version,

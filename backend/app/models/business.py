@@ -32,7 +32,10 @@ class IndustryTemplate(Updated, Base):
 
 class BusinessProfile(Updated, TenantOwned, Base):
     __tablename__ = "business_profiles"
-    __table_args__ = (UniqueConstraint("tenant_id"),)
+    __table_args__ = (
+        UniqueConstraint("tenant_id"),
+        CheckConstraint("call_transcript_days BETWEEN 1 AND 365", name="call_transcript_days"),
+    )
 
     display_name: Mapped[str]
     legal_name: Mapped[str | None]
@@ -46,6 +49,8 @@ class BusinessProfile(Updated, TenantOwned, Base):
     service_areas: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=text("'{}'"))
     policies: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'"))
     emergency_procedure: Mapped[str | None]
+    # How long what callers said is kept. The record that a call happened stays.
+    call_transcript_days: Mapped[int] = mapped_column(SmallInteger, server_default=text("90"))
     version: Mapped[int] = mapped_column(server_default=text("1"))
 
 

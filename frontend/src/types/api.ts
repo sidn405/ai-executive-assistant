@@ -511,6 +511,8 @@ export interface components {
             greeting: string | null;
             /** Difficult Customer Instructions */
             difficult_customer_instructions: string | null;
+            /** Intake Questions */
+            intake_questions: string[];
             /**
              * Voice Gender
              * @enum {string}
@@ -547,6 +549,8 @@ export interface components {
             greeting?: string | null;
             /** Difficult Customer Instructions */
             difficult_customer_instructions?: string | null;
+            /** Intake Questions */
+            intake_questions?: string[] | null;
             /** Voice Gender */
             voice_gender?: ("female" | "male") | null;
             /** Voice Accent */
@@ -934,6 +938,11 @@ export interface components {
             policies: components["schemas"]["Policies"];
             /** Emergency Procedure */
             emergency_procedure: string | null;
+            /**
+             * Call Transcript Days
+             * @description Days what callers said is kept
+             */
+            call_transcript_days: number;
             /** Hours */
             hours: components["schemas"]["Hours"][];
             /** Closures */
@@ -970,6 +979,8 @@ export interface components {
             policies?: components["schemas"]["Policies"] | null;
             /** Emergency Procedure */
             emergency_procedure?: string | null;
+            /** Call Transcript Days */
+            call_transcript_days?: number | null;
             /** Hours */
             hours?: components["schemas"]["Hours"][] | null;
             /** Closures */

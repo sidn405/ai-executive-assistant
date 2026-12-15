@@ -78,6 +78,7 @@ function SettingsForm({ data, canEdit, save }: FormProps) {
       communication_style: value("communication_style"),
       greeting: value("greeting"),
       difficult_customer_instructions: value("difficult_customer_instructions"),
+      intake_questions: value("intake_questions").split("\n").map((q) => q.trim()).filter(Boolean),
       voice_gender: value("voice_gender") as Assistant["voice_gender"],
       voice_accent: (value("voice_accent") || null) as Assistant["voice_accent"],
       speaking_rate: Number(value("speaking_rate")),
@@ -106,8 +107,12 @@ function SettingsForm({ data, canEdit, save }: FormProps) {
         <TextArea label="With difficult customers" name="difficult_customer_instructions" defaultValue={data.difficult_customer_instructions ?? ""}
           hint="For example: apologize once, then offer a call back from the owner" />
 
+        <h2 className={heading}>Questions for callers</h2>
+        <TextArea label="Questions to ask" name="intake_questions" defaultValue={data.intake_questions.join("\n")}
+          hint="Up to 10, one per line. The assistant asks the ones that apply, one at a time, and doesn’t insist." />
+
         <h2 className={heading}>Voice</h2>
-        <p className="-mt-3 mb-4 text-sm text-muted">Phone calls aren’t built yet. Your choices are kept for then, when you’ll be able to hear them first.</p>
+        <p className="-mt-3 mb-4 text-sm text-muted">Phone calls aren’t connected yet. Your choices are kept for then, when you’ll be able to hear them first.</p>
         <div className="grid gap-x-4 sm:grid-cols-3">
           <Select label="Voice" name="voice_gender" defaultValue={data.voice_gender}
             options={[{ value: "female", label: "Female" }, { value: "male", label: "Male" }]} />

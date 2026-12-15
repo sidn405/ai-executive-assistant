@@ -3,7 +3,7 @@
 import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import date, time
+from datetime import UTC, date, datetime, time
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -43,9 +43,18 @@ EXTRA_POLICIES = {
     ("outbox_events", "account_email", "INSERT", "vea_app"),
     ("outbox_events", "worker", "ALL", "vea_owner"),  # not available to the application role
     ("phone_numbers", "number_lookup", "SELECT", "vea_owner"),  # for tenant_for_number only
+    # For erase_expired_call_transcripts only.
+    ("calls", "transcript_retention", "ALL", "vea_owner"),
+    ("conversations", "transcript_retention", "ALL", "vea_owner"),
+    ("messages", "transcript_retention", "ALL", "vea_owner"),
 }
 # Functions that run with the owner's rights. Adding one here is a security decision.
-OWNER_FUNCTIONS = {"claim_outbox_events", "finish_outbox_event", "tenant_for_number"}
+OWNER_FUNCTIONS = {
+    "claim_outbox_events",
+    "erase_expired_call_transcripts",
+    "finish_outbox_event",
+    "tenant_for_number",
+}
 TENANT_TABLES = sorted(
     (t for t in Base.metadata.tables.values() if t.name not in GLOBAL_TABLES),
     key=lambda t: t.name,
@@ -58,6 +67,8 @@ class Business:
     user_id: UUID
     assistant_id: UUID
     conversation_id: UUID
+    phone_number_id: UUID
+    customer_id: UUID
 
 
 # One valid row per table. A new tenant table without an entry here fails the tests.
@@ -94,7 +105,23 @@ ROWS: dict[str, Callable[[Business], dict[str, Any]]] = {
     "tenant_spend": lambda b: {"day": date(2027, 1, 1), "cost_micros": 40},
     "outbox_events": lambda b: {"kind": "example", "payload": {}, "dedupe_key": "1"},
     # Random, because a number can be active for only one business at a time.
-    "phone_numbers": lambda b: {"e164": f"+1999{b.tenant_id.int % 10**10:010d}"},
+    "phone_numbers": lambda b: {
+        "id": b.phone_number_id,
+        "e164": f"+1999{b.tenant_id.int % 10**10:010d}",
+    },
+    "customers": lambda b: {"id": b.customer_id},
+    "customer_contacts": lambda b: {
+        "customer_id": b.customer_id,
+        "kind": "phone",
+        "value": "+13125550100",
+    },
+    "calls": lambda b: {
+        "phone_number_id": b.phone_number_id,
+        "customer_id": b.customer_id,
+        "conversation_id": b.conversation_id,
+        "provider_call_id": "CA" + "0" * 32,
+        "transcript_expires_at": datetime(2027, 1, 1, tzinfo=UTC),
+    },
 }
 
 
@@ -110,7 +137,12 @@ def row(table: Table, business: Business) -> dict[str, Any]:
 async def create_business(database: Database) -> Business:
     """A business with one row in every tenant table, written as the application role."""
     business = Business(
-        tenant_id=uuid4(), user_id=uuid4(), assistant_id=uuid4(), conversation_id=uuid4()
+        tenant_id=uuid4(),
+        user_id=uuid4(),
+        assistant_id=uuid4(),
+        conversation_id=uuid4(),
+        phone_number_id=uuid4(),
+        customer_id=uuid4(),
     )
     async with database.tenant_session(business.tenant_id) as session:
         await session.execute(
@@ -421,7 +453,7 @@ async def test_application_role_has_only_the_expected_rights(database: Database)
     expected |= {"user_sessions": expected["services"], "email_tokens": expected["services"]}
     expected |= {"industry_templates": {"SELECT"}}
     expected |= {"conversations": read_write, "tenant_spend": read_write}
-    expected |= {"platform_spend": read_write, "phone_numbers": read_write}
+    expected |= {"platform_spend": read_write, "phone_numbers": read_write, "calls": read_write}
     expected |= {"webhook_events": {"SELECT", "INSERT"}}
     expected |= {"messages": {"SELECT", "INSERT"}, "usage_events": {"SELECT", "INSERT"}}
     async with database._engine.connect() as connection:
