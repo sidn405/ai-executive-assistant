@@ -48,7 +48,7 @@ Text messages, if you want them later: 10DLC sole-proprietor registration is abo
 | Step | State |
 |---|---|
 | 2.1 | Complete. `twilio` 9.14 added. Tested with the labelled mock, which signs with a key made up at start-up, so the real Twilio cannot reach it. Five deliberate faults were each caught. Numbers can only be assigned in the database until step 2.7 adds the settings page |
-| 2.2 | Complete. `websockets` 17.4 added. Tested only with the pretend Twilio line in `tests/phone.py`: six deliberate faults were each caught. Not yet seen against the real Twilio, in particular which address it signs when opening the connection |
+| 2.2 | Complete. `websockets` 17.4 added. Tested only with the pretend Twilio line in `tests/phone.py`: five deliberate faults were each caught. Not yet seen against the real Twilio, in particular which address it signs when opening the connection |
 
 ## Steps
 
