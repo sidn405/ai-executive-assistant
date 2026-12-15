@@ -109,7 +109,7 @@ rows. `0005` adds conversations, messages, usage and the daily spending totals. 
 | `faqs` | `question`, `answer`, `search` tsvector, `active`. A `CHECK` refuses an active question with no answer |
 | `assistants` | `name`, `voice_gender`, `voice_accent`, `speaking_rate`, `personality`, `language`, `communication_style`, `greeting`, `difficult_customer_instructions`, `active` (not used yet), `version`; one per tenant, created with the business |
 | `assistant_permissions` | `assistant_id`, `tool_key`, `mode` (allow, ask, deny); unique per tool |
-| `conversations` | `channel` (dashboard, phone, sms, email), `user_id`, `title`, `busy_until` (one reply at a time; expires by itself after a crash) |
+| `conversations` | `channel` (dashboard, phone, sms, email), `user_id` (none for a call), `title`, `busy_until` (one reply at a time; expires by itself after a crash) |
 | `messages` | `conversation_id`, `sequence`, `role`, `content` jsonb (provider blocks kept intact), `stop_reason`; unique (`conversation_id`, `sequence`). `vea_app` may insert and read only |
 | `usage_events` | `provider`, `model`, `metric`, `quantity`, `unit_cost_micros`, `cost_micros`, `source_type`, `source_id`, `occurred_at`; append-only |
 | `tenant_spend` | `day` (UTC), `cost_micros`, including amounts held for calls in progress; unique per day |

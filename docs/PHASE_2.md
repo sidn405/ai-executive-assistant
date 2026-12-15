@@ -14,7 +14,7 @@ booking (Phase 3). Recording stays off; the switch for it, with its disclosure a
 | Phone service | Twilio, with ConversationRelay for speech (D8) | The owner already has an account. Twilio does speech-to-text and text-to-speech, so no voice vendor is added |
 | Where Twilio sends calls during development | The Railway test site, which is already public | No tunnel vendor is needed. On this Mac, a labelled call simulator speaks ConversationRelay's messages to the API |
 | Owner notifications | Email through Resend | Texts need 10DLC registration first. Registering can start now; it is not needed for Phase 2 |
-| Python package | `twilio`, only inside `app/integrations/twilio/` | Official SDK, for signature checks and number lookups. **Needs your approval** |
+| Python packages | `twilio`, only inside `app/integrations/twilio/`; `websockets` | Official SDK, for signature checks and call instructions (approved). `websockets` lets the web server accept the live connection at all |
 | Model for calls | Start with `claude-opus-5-5` at `low` effort, then measure | Opus 5.5 always thinks, which may miss the latency target. If it does, the measured alternative is `claude-sonnet-5-5`, which can turn thinking off. That is your decision, with numbers |
 | Owner's existing number | The owner's carrier forwards it to the Twilio number | Nobody gives up a number |
 
@@ -48,6 +48,7 @@ Text messages, if you want them later: 10DLC sole-proprietor registration is abo
 | Step | State |
 |---|---|
 | 2.1 | Complete. `twilio` 9.14 added. Tested with the labelled mock, which signs with a key made up at start-up, so the real Twilio cannot reach it. Five deliberate faults were each caught. Numbers can only be assigned in the database until step 2.7 adds the settings page |
+| 2.2 | Complete. `websockets` 17.4 added. Tested only with the pretend Twilio line in `tests/phone.py`: six deliberate faults were each caught. Not yet seen against the real Twilio, in particular which address it signs when opening the connection |
 
 ## Steps
 

@@ -2,74 +2,30 @@
 
 from collections.abc import AsyncIterator, Mapping, Sequence
 from typing import Any
-from urllib.parse import urlencode
-from uuid import UUID, uuid4
+from uuid import UUID
 
 import pytest
-from httpx import ASGITransport, AsyncClient, Response
 from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from structlog.testing import capture_logs
-from twilio.request_validator import RequestValidator
 
-from app.database import Database
 from app.integrations.twilio.calls import TwilioCalls
 from app.models import PhoneNumber, Tenant, WebhookEvent
 from tests.browser import Auth
 from tests.demo import open_demo
+from tests.phone import VOICE, Line, give_number, new_number
 from tests.shop import Shop
 
-PATH = "/api/v1/webhooks/twilio/voice"
 
-
-class Line:
-    """Twilio, as far as our API can tell: signed form posts to the voice webhook."""
-
-    def __init__(self, auth: Auth) -> None:
-        self.calls: TwilioCalls = auth.app.state.resources.calls
-        self.origin: str = auth.app.state.settings.origin
-        self.database: Database = auth.app.state.resources.database
-        self.http = AsyncClient(transport=ASGITransport(app=auth.app), base_url="http://internal")
-
-    def params(self, dialled: str, **changes: str) -> dict[str, str]:
-        return {
-            "AccountSid": "AC" + "0" * 32,
-            "CallSid": "CA" + uuid4().hex,
-            "From": "+13125550199",
-            "To": dialled,
-            "CallStatus": "ringing",
-        } | changes
-
-    def sign(self, params: dict[str, str], *, key: str | None = None, url: str = "") -> str:
-        validator = RequestValidator(key or self.calls.signing_key)
-        return str(validator.compute_signature(url or self.origin + PATH, params))
-
-    async def post(self, params: dict[str, str], signature: str | None = None) -> Response:
-        headers = {"Content-Type": "application/x-www-form-urlencoded"}
-        if signature is None:
-            signature = self.sign(params)
-        if signature:
-            headers["X-Twilio-Signature"] = signature
-        return await self.http.post(PATH, content=urlencode(params), headers=headers)
-
-    async def seen(self, params: dict[str, str]) -> int:
-        async with self.database.system_session() as session:
-            key = f"voice:{params['CallSid']}"
-            count = select(func.count()).where(WebhookEvent.event_key == key)
-            return int(await session.scalar(count) or 0)
+async def seen(line: Line, params: dict[str, str]) -> int:
+    async with line.database.system_session() as session:
+        key = f"voice:{params['CallSid']}"
+        count = select(func.count()).where(WebhookEvent.event_key == key)
+        return int(await session.scalar(count) or 0)
 
 
 def events(logs: Sequence[Mapping[str, Any]]) -> list[str]:
     return [log["event"] for log in logs if log["event"] != "request"]
-
-
-def new_number() -> str:
-    return f"+1312555{uuid4().int % 10_000:04d}"
-
-
-async def give_number(database: Database, tenant_id: str, number: str) -> None:
-    async with database.tenant_session(UUID(tenant_id)) as session:
-        session.add(PhoneNumber(tenant_id=UUID(tenant_id), e164=number))
 
 
 @pytest.fixture
@@ -94,11 +50,13 @@ async def test_a_call_to_a_business_hears_its_greeting_and_the_ai_disclosure(
     response = await line.post(line.params(number))
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("application/xml")
+    assert "<ConversationRelay" in response.text
+    assert 'url="ws://localhost:5173/api/v1/webhooks/twilio/relay"' in response.text
+    assert 'action="http://localhost:5173/api/v1/webhooks/twilio/connect-action"' in response.text
+    assert 'applicationReconnect="true"' in response.text
     assert "Bright Harbor Cleaning" in response.text
     assert "AI assistant" in response.text
-    assert "can't take calls on this line yet" in response.text
     assert 'language="en-US"' in response.text
-    assert "<Hangup" in response.text
 
 
 async def test_the_greeting_follows_the_assistants_language(line: Line, demo: Shop) -> None:
@@ -109,7 +67,7 @@ async def test_the_greeting_follows_the_assistants_language(line: Line, demo: Sh
     assert changed.status_code == 200, changed.text
     response = await line.post(line.params(number))
     assert 'language="es-US"' in response.text
-    assert "Todavía no puedo atender llamadas" in response.text
+    assert "inteligencia artificial" in response.text
 
 
 async def test_an_unknown_number_is_not_in_service(line: Line) -> None:
@@ -164,7 +122,7 @@ async def test_forged_requests_are_refused_and_change_nothing(line: Line, demo: 
             response = await line.post(params, signature)
         assert response.status_code == 403, name
         assert "Bright Harbor" not in response.text, name
-        assert await line.seen(params) == 0, name
+        assert await seen(line, params) == 0, name
         assert events(logs) == ["webhook_rejected"], name
         assert number not in str(logs), name
 
@@ -179,7 +137,7 @@ async def test_a_replayed_call_gets_the_same_answer_and_is_recorded_once(
         first, again = await line.post(params), await line.post(params)
     assert first.status_code == again.status_code == 200
     assert first.text == again.text
-    assert await line.seen(params) == 1
+    assert await seen(line, params) == 1
     assert events(logs) == ["call_received"]
     assert number not in str(logs) and params["From"] not in str(logs)
 
@@ -192,7 +150,7 @@ async def test_oversized_or_malformed_bodies_are_refused(
     line: Line, content: str, status: int
 ) -> None:
     headers = {"Content-Type": "application/x-www-form-urlencoded", "X-Twilio-Signature": "x"}
-    response = await line.http.post(PATH, content=content, headers=headers)
+    response = await line.http.post(VOICE, content=content, headers=headers)
     assert response.status_code == status
 
 

@@ -153,8 +153,10 @@ sequenceDiagram
 ```
 
 - **Latency target** (to be measured, not yet demonstrated): median under 1.5 s and p95 under 2.5 s from end of caller speech to first audio.
-- **State:** live state in Redis; each finished turn also in Postgres.
-- **Reconnects:** `applicationReconnect` is off by default and a dropped socket then fails the call. We turn it on and handle `connectionType: "reconnect"`.
+- **State:** live state in Redis (`t:{tenant}:call:{sessionId}`, four hours); each finished turn also in Postgres, as a conversation with `channel = 'phone'` and no member, so it never shows in anyone's chat list.
+- **Who acts:** a call has no signed-in member. `CallerLine` opens the business with the role `caller`, enough for the assistant's tools and refused for anything needing a member.
+- **Interruptions:** a reply cut off while being written is cancelled and not stored. The next question carries a note, marked as coming from the phone system, saying what the caller heard. Spoken text cannot be withdrawn, so on the phone a remark before a lookup, such as "let me check", is heard; in the chat it is hidden.
+- **Reconnects:** `applicationReconnect` is off by default and a dropped socket then fails the call. We turn it on, and on `connectionType: "reconnect"` load the saved state by `sessionId`.
 - **Failure:** if Claude does not produce a token in time, speak a holding line, then fall back to transfer or message-taking. The action callback covers loss of the WebSocket. A static TwiML fallback URL covers loss of the API itself.
 - **Owner numbers:** existing numbers are forwarded by the owner's carrier, so nobody gives up a number.
 

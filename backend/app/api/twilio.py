@@ -1,22 +1,32 @@
 """Requests from Twilio. No cookie: each is trusted only after its signature checks out."""
 
 import re
+from contextlib import suppress
 from typing import Annotated
 from urllib.parse import parse_qsl
 
 import structlog
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, Request, Response, WebSocket, WebSocketDisconnect
 
 from app.auth.dependencies import AppDatabase, AppSettings
+from app.config import Settings
+from app.dependencies import Resources
 from app.errors import AppError
-from app.integrations.ports import CallProvider
+from app.integrations.ports import CallProvider, Interrupted, Other, Said, Started
+from app.integrations.twilio import relay as messages
 from app.services import calls
+from app.services.relay import LiveCall
+from app.services.spending import Limits
 
 router = APIRouter(prefix="/webhooks/twilio", tags=["webhooks"], include_in_schema=False)
 log = structlog.get_logger()
 
 MOST_BYTES = 16_384  # Twilio's call requests are about 1 KB
 CALL_SID = re.compile(r"^CA[0-9a-f]{32}$")
+RELAY_PATH = "/api/v1/webhooks/twilio/relay"
+ACTION_PATH = "/api/v1/webhooks/twilio/connect-action"
+# Policy violation: a 4xx-style refusal, so Twilio does not keep reconnecting.
+REFUSED = 1008
 
 
 def get_calls(request: Request) -> CallProvider:
@@ -25,6 +35,15 @@ def get_calls(request: Request) -> CallProvider:
 
 
 Calls = Annotated[CallProvider, Depends(get_calls)]
+
+
+def public_url(settings: Settings, path: str, query: str) -> str:
+    """Twilio signs the address it was given: the public one, not what the proxy forwards."""
+    return settings.origin + path + (f"?{query}" if query else "")
+
+
+def socket_origin(settings: Settings) -> str:
+    return settings.origin.replace("https://", "wss://", 1).replace("http://", "ws://", 1)
 
 
 async def signed_params(request: Request, settings: AppSettings, provider: Calls) -> dict[str, str]:
@@ -38,12 +57,13 @@ async def signed_params(request: Request, settings: AppSettings, provider: Calls
         params = dict(parse_qsl(body.decode(), keep_blank_values=True, strict_parsing=bool(body)))
     except (UnicodeDecodeError, ValueError):
         params = None
-    # Twilio signs the address it was given, which is the public one, not what the proxy forwards.
-    url = (
-        settings.origin + request.url.path + (f"?{request.url.query}" if request.url.query else "")
-    )
+    url = public_url(settings, request.url.path, request.url.query)
     signature = request.headers.get("x-twilio-signature", "")
-    if params is None or not provider.is_genuine(url, params, signature):
+    if (
+        params is None
+        or not provider.is_signed(url, params, signature)
+        or not provider.is_ours(params.get("AccountSid", ""))
+    ):
         log.warning("webhook_rejected", provider=provider.name, path=request.url.path)
         raise AppError(403, "invalid_signature", "The request signature is not valid.")
     return params
@@ -53,16 +73,102 @@ SignedParams = Annotated[dict[str, str], Depends(signed_params)]
 
 
 @router.post("/voice")
-async def incoming_call(params: SignedParams, database: AppDatabase, provider: Calls) -> Response:
+async def incoming_call(
+    params: SignedParams, database: AppDatabase, provider: Calls, settings: AppSettings
+) -> Response:
     call_sid, dialled = params.get("CallSid", ""), params.get("To", "")
     if not CALL_SID.match(call_sid) or not dialled:
         raise AppError(400, "invalid_request", "CallSid and To are required.")
     # Twilio may send the same call again if we were slow, so the reply must not change.
     first = await calls.first_time(database, provider.name, f"voice:{call_sid}")
-    answer = await calls.answer(database, dialled)
+    business = await calls.find(database, dialled)
     if first:
-        log.info(
-            "call_received", known_number=answer.tenant_id is not None, tenant_id=answer.tenant_id
+        known = business is not None
+        log.info("call_received", known_number=known, tenant_id=business and business.tenant_id)
+    if business is None:
+        text, language = calls.trouble(None)
+        return xml(provider.say_and_hang_up(text, language=language))
+    return xml(
+        provider.connect(
+            greeting=business.greeting,
+            language=business.language,
+            relay_url=socket_origin(settings) + RELAY_PATH,
+            action_url=settings.origin + ACTION_PATH,
         )
-    xml = provider.say_and_hang_up(answer.text, language=answer.language)
-    return Response(xml, media_type="application/xml")
+    )
+
+
+@router.post("/connect-action")
+async def conversation_ended(
+    params: SignedParams, database: AppDatabase, provider: Calls
+) -> Response:
+    """Twilio asks what to do once the live conversation is over."""
+    status = params.get("SessionStatus", "")
+    log.info("call_session_ended", status=status, error_code=params.get("ErrorCode"))
+    if status == "failed":
+        business = await calls.find(database, params.get("To", ""))
+        text, language = calls.trouble(business)
+        return xml(provider.say_and_hang_up(text, language=language))
+    return xml(provider.hang_up())
+
+
+@router.websocket("/relay")
+async def live_call(websocket: WebSocket) -> None:
+    settings: Settings = websocket.app.state.settings
+    resources: Resources = websocket.app.state.resources
+    provider = resources.calls
+    path, query = websocket.url.path, websocket.url.query
+    # Twilio's documents do not say which form of the address it signs, so accept either.
+    candidates = (
+        socket_origin(settings) + path + (f"?{query}" if query else ""),
+        public_url(settings, path, query),
+    )
+    signature = websocket.headers.get("x-twilio-signature", "")
+    if not any(provider.is_signed(url, {}, signature) for url in candidates):
+        log.warning("webhook_rejected", provider=provider.name, path=path)
+        await websocket.close(code=REFUSED)
+        return
+    if resources.database is None or resources.redis is None:
+        await websocket.close(code=1011)
+        return
+    await websocket.accept()
+
+    async def speak(text: str, last: bool) -> None:
+        await websocket.send_text(messages.token(text, last=last))
+
+    call = LiveCall(
+        database=resources.database,
+        redis=resources.redis,
+        model=resources.model,
+        limits=Limits.from_settings(settings),
+        provider=provider,
+        speak=speak,
+    )
+    try:
+        while True:
+            try:
+                event = messages.read(await websocket.receive_text())
+            except messages.Malformed:
+                log.warning("call_message_malformed")
+                continue
+            if isinstance(event, Started):
+                if call.started or not await call.start(event):
+                    break
+            elif not call.started:
+                break  # nothing may come before setup
+            elif isinstance(event, Said):
+                await call.said(event.text)
+            elif isinstance(event, Interrupted):
+                await call.interrupted(event.heard)
+            elif isinstance(event, Other):
+                log.info("call_message_ignored", kind=event.kind)
+    except WebSocketDisconnect:
+        pass
+    finally:
+        await call.close()
+    with suppress(RuntimeError):  # already closed by the other side
+        await websocket.close(code=REFUSED)
+
+
+def xml(body: str) -> Response:
+    return Response(body, media_type="application/xml")

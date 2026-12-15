@@ -5,9 +5,9 @@ as the work it permits, so a removed member loses access at once.
 """
 
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import dataclass
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Protocol
 from uuid import UUID
 
 from fastapi import Depends, Header, Request
@@ -25,13 +25,21 @@ RANK: dict[str, int] = {"member": 0, "admin": 1, "owner": 2}
 
 @dataclass(frozen=True)
 class Access:
-    """An open transaction limited to one business, and who is acting in it."""
+    """An open transaction limited to one business, and who is acting in it.
+
+    A caller on the phone has no user id and only the "caller" role: enough for the
+    assistant's tools, and nothing that needs a member.
+    """
 
     session: AsyncSession
     tenant_id: UUID
-    user_id: UUID
+    user_id: UUID | None
     request_id: str | None
-    role: Role
+    role: Role | Literal["caller"]
+
+
+class OpensBusiness(Protocol):
+    def open(self, at_least: Role) -> AbstractAsyncContextManager[Access]: ...
 
 
 @dataclass(frozen=True)

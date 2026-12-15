@@ -13,7 +13,7 @@ from uuid import UUID
 import structlog
 
 from app.agents.instructions import Instructions
-from app.auth.tenancy import SelectedBusiness
+from app.auth.tenancy import OpensBusiness
 from app.errors import AppError
 from app.integrations.ports import (
     Block,
@@ -51,7 +51,7 @@ Emit = Callable[[Event], None]
 
 @dataclass(frozen=True)
 class Turn:
-    business: SelectedBusiness
+    business: OpensBusiness
     model: LanguageModel
     limits: spending.Limits
     conversation_id: UUID
@@ -59,14 +59,16 @@ class Turn:
     tools: Sequence[ToolDefinition]
     history: Sequence[Block]
     question: str
+    notes: Sequence[str] = ()  # our own remarks sent after the question, such as an interruption
 
 
 async def prepare(
-    business: SelectedBusiness,
+    business: OpensBusiness,
     model: LanguageModel,
     limits: spending.Limits,
     conversation_id: UUID,
     question: str,
+    notes: Sequence[str] = (),
 ) -> Turn:
     """Everything that can be refused before a reply starts."""
     async with business.open("member") as access:
@@ -80,6 +82,7 @@ async def prepare(
             await toolbox.offered(access),
             history,
             question,
+            notes,
         )
 
 
@@ -132,9 +135,8 @@ async def run(turn: Turn, emit: Emit) -> None:
 
 
 async def _converse(turn: Turn, emit: Emit) -> str:
-    said: list[Block] = [
-        {"role": "user", "content": [{"type": "text", "text": turn.question}]},
-    ]
+    question = [{"type": "text", "text": text} for text in (turn.question, *turn.notes)]
+    said: list[Block] = [{"role": "user", "content": question}]
     for _ in range(MAX_MODEL_CALLS):
         reply, has_text = await _call_model(turn, said, emit)
         uses = [block for block in reply.content if block["type"] == "tool_use"]

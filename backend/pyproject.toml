@@ -17,6 +17,7 @@ dependencies = [
     "structlog>=26.1.0",
     "twilio>=9",
     "uvicorn>=0.56.0",
+    "websockets>=15",
 ]
 
 [tool.uv]

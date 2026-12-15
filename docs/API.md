@@ -60,12 +60,14 @@ Provider webhooks sit outside the browser routes: no cookie, no `Origin` check. 
 
 | Endpoint | Caller | Notes |
 |---|---|---|
-| `POST /webhooks/twilio/voice` | Twilio, signed | A call to one of our numbers. Replies with TwiML. The signature is checked against `PUBLIC_APP_URL` plus the path, so that setting must be the address Twilio was given. A forged or wrongly signed request gets `403` and changes nothing; a repeat of the same `CallSid` gets the same reply and is recorded once. Until step 2.2, callers hear the greeting with its AI disclosure and are told the line cannot take calls yet |
+| `POST /webhooks/twilio/voice` | Twilio, signed | A call to one of our numbers. Replies with TwiML. The signature is checked against `PUBLIC_APP_URL` plus the path, so that setting must be the address Twilio was given. A forged or wrongly signed request gets `403` and changes nothing; a repeat of the same `CallSid` gets the same reply and is recorded once. Replies with `<Connect><ConversationRelay>`: Twilio speaks the greeting, with its AI disclosure, then opens the live conversation below. Unknown, released and suspended numbers hear that the number is not in service |
+| `POST /webhooks/twilio/connect-action` | Twilio, signed | The live conversation ended. `SessionStatus=failed` gets an apology in the assistant's language, then the call ends. Step 2.6 turns this into message-taking |
+| `WSS /webhooks/twilio/relay` | Twilio, signed | The live conversation. The opening request's `X-Twilio-Signature` is checked before the connection is accepted: Twilio's documents do not say which form of the address it signs, so both the `wss://` and `https://` forms are accepted. **To confirm at step 2.7.** Then `setup` must name our account and a business's number, or the connection closes with 1008 |
 
 ## Later phases
 
 | Phase | Resources |
 |---|---|
-| 2 | `/webhooks/twilio/status`, `/webhooks/twilio/connect-action`, `WSS /telephony/relay`, `/calls`, `/phone-numbers`, `/customers`, `/notifications`, `/approvals` |
+| 2 | `/webhooks/twilio/status`, `/calls`, `/phone-numbers`, `/customers`, `/notifications`, `/approvals` |
 | 3 | `/leads`, `/appointments`, `/tasks`, `/emails`, `/integrations/{provider}/connect` and `/callback`, `/knowledge/documents`, `/documents`, `/invoices` |
 | 4 | `/automations`, `/outbound-calls`, `/billing/checkout`, `/billing/portal`, `/webhooks/stripe`, `/usage`, `/platform-admin/*` |
