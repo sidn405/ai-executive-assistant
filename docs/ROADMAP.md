@@ -4,7 +4,7 @@
 |---|---|
 | Planning | Approved |
 | 1. Foundation | Complete, 14 December 2026. The checks on the real Claude passed 11 of 11 |
-| 2. AI telephone receptionist | Not started |
+| 2. AI telephone receptionist | Planned, awaiting approval. See [PHASE_2.md](PHASE_2.md) |
 | 3. Business management | Not started |
 | 4. Automation and monetization | Not started |
 | 5. Production deployment | Not started |
