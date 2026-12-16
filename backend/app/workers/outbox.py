@@ -14,19 +14,28 @@ from sqlalchemy import text
 from app.auth.service import delete_expired
 from app.config import Settings
 from app.database import Database
+from app.integrations.calendars import CalendarProviders
 from app.integrations.mock.mailer import DevOutboxMailer
 from app.integrations.ports import Embedder, LanguageModel, TransactionalMailer
 from app.integrations.resend.mailer import ResendMailer
-from app.services import call_summaries, document_emails, knowledge_documents, tasks
+from app.services import (
+    calendar_sync,
+    call_summaries,
+    document_emails,
+    knowledge_documents,
+    tasks,
+)
 from app.services.account_email import send_account_email
 from app.services.calls import erase_expired_transcripts
 from app.services.outbox import (
     ACCOUNT_EMAIL,
+    CALENDAR_SYNC,
     CALL_EMAIL,
     CALL_SUMMARY,
     DOCUMENT_EMAIL,
     EMBED_DOCUMENT,
     TASK_REMINDER,
+    queue_calendar_syncs,
     queue_missing_embeddings,
 )
 from app.services.spending import Limits
@@ -39,6 +48,8 @@ LEASE = timedelta(minutes=5)  # longer than a whole batch can take
 MAX_ATTEMPTS = 8
 POLL_SECONDS = 1.0
 CLEANUP_SECONDS = 3600.0
+# Calendars have no reliable way to tell the app of changes, so each is asked this often.
+CALENDAR_SECONDS = 300.0
 
 
 @dataclass(frozen=True)
@@ -68,20 +79,26 @@ class OutboxWorker:
         model: Callable[[], LanguageModel],
         limits: Limits,
         embedder: Embedder | None = None,
+        *,
+        calendars: CalendarProviders | None = None,
     ) -> None:
         self._database, self._mailer, self._origin = database, mailer, origin
         self._model, self._limits = model, limits  # the model is looked up for each job
         self._embedder = embedder
+        self._calendars = calendars
 
     async def run(self) -> None:
         """Run until cancelled."""
-        next_cleanup = 0.0
+        next_cleanup = next_calendars = 0.0
         while True:
             handled = 0
             try:
                 if time.monotonic() >= next_cleanup:
                     await self.clean_up()
                     next_cleanup = time.monotonic() + CLEANUP_SECONDS
+                if time.monotonic() >= next_calendars:
+                    next_calendars = time.monotonic() + CALENDAR_SECONDS
+                    await self.queue_calendar_syncs()
                 handled = await self.run_once()
             except Exception as error:
                 log.error("worker_error", error_type=type(error).__name__)
@@ -97,6 +114,11 @@ class OutboxWorker:
                 queued = await queue_missing_embeddings(session, self._embedder.model)
             if queued:
                 log.info("embeddings_queued", documents=queued)
+
+    async def queue_calendar_syncs(self) -> None:
+        if self._calendars and self._calendars.sealer:
+            async with self._database.system_session() as session:
+                await queue_calendar_syncs(session)
 
     async def run_once(self) -> int:
         events = await self._claim()
@@ -162,6 +184,15 @@ class OutboxWorker:
                 raise LookupError("embeddings are off in this worker")
             await knowledge_documents.embed_document(
                 self._database, self._embedder, event.tenant_id, UUID(event.payload["document_id"])
+            )
+        elif event.kind == CALENDAR_SYNC and event.tenant_id:
+            if self._calendars is None:
+                raise LookupError("calendar sync is not set up in this worker")
+            await calendar_sync.sync(
+                self._database,
+                self._calendars,
+                event.tenant_id,
+                UUID(event.payload["connection_id"]),
             )
         else:
             raise LookupError("no handler")

@@ -23,6 +23,7 @@ async def main() -> None:
             lambda: resources.model,
             Limits.from_settings(settings),
             resources.embedder,
+            calendars=resources.calendars,
         ).run()
     finally:
         await resources.close()

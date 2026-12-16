@@ -11,7 +11,7 @@ def record(
     *,
     target: UUID | None = None,
     changes: dict[str, Any] | None = None,
-    actor_type: Literal["user", "assistant"] = "user",
+    actor_type: Literal["user", "assistant", "system"] = "user",
 ) -> None:
     """Note who did what, in the same transaction as the change itself.
 

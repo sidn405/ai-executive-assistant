@@ -12,6 +12,7 @@ from app.models.business import (
     IndustryTemplate,
     Service,
 )
+from app.models.calendars import CalendarBusyTime, CalendarConnection, CalendarEventLink
 from app.models.conversation import (
     Conversation,
     Message,
@@ -44,6 +45,9 @@ __all__ = [
     "BusinessClosure",
     "BusinessHours",
     "BusinessProfile",
+    "CalendarBusyTime",
+    "CalendarConnection",
+    "CalendarEventLink",
     "Call",
     "CallSummary",
     "Conversation",

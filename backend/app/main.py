@@ -12,6 +12,7 @@ from app.api import (
     assistant,
     auth,
     business,
+    calendars,
     catalog,
     conversations,
     customers,
@@ -53,6 +54,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 lambda: resources.model,
                 Limits.from_settings(settings),
                 resources.embedder,
+                calendars=resources.calendars,
             )
             worker = asyncio.create_task(outbox.run())
         try:
@@ -91,6 +93,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     v1.include_router(leads.router)
     v1.include_router(tasks.router)
     v1.include_router(appointments.router)
+    v1.include_router(calendars.router)
     v1.include_router(documents.router)
     v1.include_router(knowledge.router)
     v1.include_router(conversations.router)

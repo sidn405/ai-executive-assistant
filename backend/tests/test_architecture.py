@@ -16,6 +16,8 @@ VENDORS = {
     "PIL": "weasyprint",  # Pillow, for logos on documents
     "pypdf": "pypdf",
     "voyageai": "voyage",  # not used: the adapter calls the web API
+    "icalendar": "ical",  # calendar data from outside is read in one place
+    "dateutil": "ical",
 }
 
 
@@ -71,9 +73,12 @@ def test_routes_reach_business_data_only_through_the_membership_check() -> None:
     # services/numbers.py connects numbers for the site's operator, audited, from the command line.
     # services/knowledge_documents.py indexes a document in a background job, for the business
     # the job row belongs to; that row was written under the uploader's membership check.
+    # services/calendar_sync.py syncs a calendar in a background job, for the business the job
+    # row belongs to; the connection was made under the owner's membership check.
     assert users == {
         "auth/tenancy.py",
         "services/business.py",
+        "services/calendar_sync.py",
         "services/calls.py",
         "services/knowledge_documents.py",
         "services/numbers.py",

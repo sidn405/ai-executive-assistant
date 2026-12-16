@@ -49,12 +49,16 @@ EXTRA_POLICIES = {
     ("messages", "transcript_retention", "ALL", "vea_owner"),
     # For queue_missing_embeddings only: reads passages to find those without numbers.
     ("knowledge_chunks", "embedding_sweep", "SELECT", "vea_owner"),
+    # For request_calendar_sync and queue_calendar_syncs only: finds connections to sync.
+    ("calendar_connections", "calendar_sweep", "SELECT", "vea_owner"),
 }
 # Functions that run with the owner's rights. Adding one here is a security decision.
 OWNER_FUNCTIONS = {
     "claim_outbox_events",
     "erase_expired_call_transcripts",
     "queue_missing_embeddings",
+    "queue_calendar_syncs",
+    "request_calendar_sync",
     "finish_outbox_event",
     "tenant_for_number",
 }
@@ -75,6 +79,8 @@ class Business:
     call_id: UUID
     document_id: UUID
     knowledge_id: UUID
+    appointment_id: UUID
+    connection_id: UUID
 
 
 # One valid row per table. A new tenant table without an entry here fails the tests.
@@ -123,6 +129,7 @@ ROWS: dict[str, Callable[[Business], dict[str, Any]]] = {
     },
     "customer_notes": lambda b: {"customer_id": b.customer_id, "body": "Prefers mornings."},
     "appointments": lambda b: {
+        "id": b.appointment_id,
         "customer_id": b.customer_id,
         "call_id": b.call_id,
         "title": "Standard home clean",
@@ -179,6 +186,27 @@ ROWS: dict[str, Callable[[Business], dict[str, Any]]] = {
         "chunk_count": 1,
     },
     "knowledge_chunks": lambda b: {"document_id": b.knowledge_id, "position": 0, "text": "Hello"},
+    "calendar_connections": lambda b: {
+        "id": b.connection_id,
+        "provider": "apple",
+        "account_name": "owner@example.com",
+        "credentials": b"sealed",
+        "write_calendar_id": "https://caldav.icloud.com/1/calendars/home/",
+    },
+    "calendar_busy_times": lambda b: {
+        "connection_id": b.connection_id,
+        "starts_at": datetime(2027, 1, 4, 16, tzinfo=UTC),
+        "ends_at": datetime(2027, 1, 4, 17, tzinfo=UTC),
+    },
+    "calendar_event_links": lambda b: {
+        "appointment_id": b.appointment_id,
+        "connection_id": b.connection_id,
+        "calendar_id": "https://caldav.icloud.com/1/calendars/home/",
+        "event_id": "https://caldav.icloud.com/1/calendars/home/a.ics",
+        "starts_at": datetime(2027, 1, 4, 16, tzinfo=UTC),
+        "ends_at": datetime(2027, 1, 4, 18, tzinfo=UTC),
+        "pushed_version": datetime(2027, 1, 1, tzinfo=UTC),
+    },
     "calls": lambda b: {
         "id": b.call_id,
         "phone_number_id": b.phone_number_id,
@@ -211,6 +239,8 @@ async def create_business(database: Database) -> Business:
         call_id=uuid4(),
         document_id=uuid4(),
         knowledge_id=uuid4(),
+        appointment_id=uuid4(),
+        connection_id=uuid4(),
     )
     async with database.tenant_session(business.tenant_id) as session:
         await session.execute(

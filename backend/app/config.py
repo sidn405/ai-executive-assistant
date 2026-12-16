@@ -1,5 +1,6 @@
 """Application settings, loaded from environment variables."""
 
+import base64
 from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
@@ -32,6 +33,16 @@ class Settings(BaseSettings):
     embeddings_provider: Literal["off", "mock", "voyage"] = "off"
     voyage_api_key: SecretStr | None = None
     voyage_model: str = "voyage-4-lite"
+    # Seals calendar passwords and sign-ins: 32 random bytes in base64. Without it no calendar
+    # can be connected. Changing it disconnects every calendar.
+    calendar_credentials_key: SecretStr | None = None
+    # A labelled practice calendar, for trying sync without an account. Refused in production.
+    calendar_mock: bool = False
+    # Free app registrations; without them, the Google or Outlook button says it isn't set up.
+    google_client_id: str | None = None
+    google_client_secret: SecretStr | None = None
+    microsoft_client_id: str | None = None
+    microsoft_client_secret: SecretStr | None = None
     anthropic_api_key: SecretStr | None = None
     resend_api_key: SecretStr | None = None
     llm_model_chat: str = "claude-opus-5-5"
@@ -81,6 +92,7 @@ class Settings(BaseSettings):
             "mail": self.mail_provider,
             "telephony": self.telephony_provider,
             "embeddings": self.embeddings_provider,
+            "calendar": "mock" if self.calendar_mock else "real",
         }
         return [name for name, value in providers.items() if value == "mock"]
 
@@ -100,6 +112,14 @@ class Settings(BaseSettings):
             problems.append("MAIL_PROVIDER=resend requires MAIL_FROM")
         if self.embeddings_provider == "voyage" and not self.voyage_api_key:
             problems.append("EMBEDDINGS_PROVIDER=voyage requires VOYAGE_API_KEY")
+        if self.calendar_credentials_key and not _is_key(
+            self.calendar_credentials_key.get_secret_value()
+        ):
+            problems.append("CALENDAR_CREDENTIALS_KEY must be 32 random bytes in base64")
+        if bool(self.google_client_id) != bool(self.google_client_secret):
+            problems.append("GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET go together")
+        if bool(self.microsoft_client_id) != bool(self.microsoft_client_secret):
+            problems.append("MICROSOFT_CLIENT_ID and MICROSOFT_CLIENT_SECRET go together")
         if self.telephony_provider == "twilio" and not (
             self.twilio_account_sid and self.twilio_auth_token
         ):
@@ -122,6 +142,13 @@ class Settings(BaseSettings):
         if problems:
             raise ValueError("; ".join(problems))
         return self
+
+
+def _is_key(text: str) -> bool:
+    try:
+        return len(base64.urlsafe_b64decode(text.strip() + "=" * (-len(text.strip()) % 4))) == 32
+    except ValueError:
+        return False
 
 
 class MigrationSettings(BaseSettings):

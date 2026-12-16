@@ -855,6 +855,133 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/calendar/connection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Connection */
+        get: operations["get_connection_api_v1_calendar_connection_get"];
+        put?: never;
+        post?: never;
+        /**
+         * Disconnect
+         * @description Forgets the account and its busy times. Events already written stay in the calendar.
+         */
+        delete: operations["disconnect_api_v1_calendar_connection_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/calendar/connection/apple": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Connect Apple
+         * @description Checks the password with Apple first. `422 calendar_password_refused`; `409
+         *     calendar_already_connected`, `calendar_not_set_up`; `503 calendar_unavailable`.
+         */
+        post: operations["connect_apple_api_v1_calendar_connection_apple_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/calendar/connection/practice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Connect Practice
+         * @description The labelled practice calendar, where the site allows it (never in production).
+         */
+        post: operations["connect_practice_api_v1_calendar_connection_practice_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/calendar/sign-in/{provider}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Sign In
+         * @description Google or Microsoft. The browser goes to `url`; the provider sends it back to the
+         *     callback below, which returns it to the Calendar page.
+         */
+        post: operations["start_sign_in_api_v1_calendar_sign_in__provider__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/calendar/connection/calendars": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Calendars
+         * @description Asked of the provider now. `409 calendar_signed_out`; `503 calendar_unavailable`.
+         */
+        get: operations["list_calendars_api_v1_calendar_connection_calendars_get"];
+        /**
+         * Choose Calendars
+         * @description `422 calendar_not_writable`, `unknown_calendar`.
+         */
+        put: operations["choose_calendars_api_v1_calendar_connection_calendars_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/calendar/connection/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sync Now
+         * @description Queues a sync; it usually runs within seconds.
+         */
+        post: operations["sync_now_api_v1_calendar_connection_sync_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/documents/settings": {
         parameters: {
             query?: never;
@@ -1324,6 +1451,17 @@ export interface components {
              */
             version: number;
         };
+        /** AppleSignIn */
+        AppleSignIn: {
+            /** Apple Id */
+            apple_id: string;
+            /**
+             * App Password
+             * Format: password
+             * @description Made at account.apple.com; works only for iCloud data
+             */
+            app_password: string;
+        };
         /** Appointment */
         Appointment: {
             /**
@@ -1524,6 +1662,54 @@ export interface components {
             role: string;
             /** Is Demo */
             is_demo: boolean;
+        };
+        /** CalendarChoice */
+        CalendarChoice: {
+            /** Write Calendar Id */
+            write_calendar_id: string;
+            /**
+             * Busy Calendar Ids
+             * @description The write calendar always counts
+             */
+            busy_calendar_ids?: string[];
+        };
+        /** CalendarConnection */
+        CalendarConnection: {
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "apple" | "google" | "microsoft" | "mock";
+            /** Account Name */
+            account_name: string;
+            /**
+             * Write Calendar Id
+             * @description Where appointments are written
+             */
+            write_calendar_id: string | null;
+            /** Write Calendar Name */
+            write_calendar_name: string | null;
+            /**
+             * Busy Calendar Ids
+             * @description Calendars whose events block times
+             */
+            busy_calendar_ids: string[];
+            /** Last Synced At */
+            last_synced_at: string | null;
+            /** Problem */
+            problem: ("signed_out" | "calendar_gone" | "unavailable" | "unexpected") | null;
+            /** Problem At */
+            problem_at: string | null;
+            /**
+             * Connected At
+             * Format: date-time
+             */
+            connected_at: string;
+        };
+        /** CalendarStatus */
+        CalendarStatus: {
+            connection: components["schemas"]["CalendarConnection"] | null;
+            available: components["schemas"]["Providers"];
         };
         /** CallDetail */
         CallDetail: {
@@ -2497,6 +2683,15 @@ export interface components {
             /** Written By */
             written_by: string | null;
         };
+        /** OwnerCalendar */
+        OwnerCalendar: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Writable */
+            writable: boolean;
+        };
         /** Permission */
         Permission: {
             /** Key */
@@ -2624,6 +2819,20 @@ export interface components {
             /** Closures */
             closures?: components["schemas"]["Closure"][] | null;
         };
+        /** Providers */
+        Providers: {
+            /** Apple */
+            apple: boolean;
+            /** Google */
+            google: boolean;
+            /** Microsoft */
+            microsoft: boolean;
+            /**
+             * Mock
+             * @description A practice calendar for local work; never in production
+             */
+            mock: boolean;
+        };
         /** Ready */
         Ready: {
             /**
@@ -2748,6 +2957,14 @@ export interface components {
              * @description How far ahead the assistant offers times
              */
             booking_days_ahead: number;
+        };
+        /** SignInStart */
+        SignInStart: {
+            /**
+             * Url
+             * @description Send the browser here
+             */
+            url: string;
         };
         /** Spending */
         Spending: {
@@ -4910,6 +5127,262 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Appointment"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_connection_api_v1_calendar_connection_get: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    disconnect_api_v1_calendar_connection_delete: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    connect_apple_api_v1_calendar_connection_apple_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppleSignIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    connect_practice_api_v1_calendar_connection_practice_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_sign_in_api_v1_calendar_sign_in__provider__post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path: {
+                provider: "google" | "microsoft";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignInStart"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_calendars_api_v1_calendar_connection_calendars_get: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerCalendar"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    choose_calendars_api_v1_calendar_connection_calendars_put: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CalendarChoice"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sync_now_api_v1_calendar_connection_sync_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

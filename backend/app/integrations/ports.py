@@ -2,8 +2,10 @@
 
 from collections.abc import AsyncIterator, Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import datetime, tzinfo
 from decimal import ROUND_UP, Decimal
 from typing import Any, Literal, Protocol
+from uuid import UUID
 
 Block = dict[str, Any]
 # "cut_short" means the reply hit a length limit.
@@ -198,6 +200,87 @@ class Embedder(Protocol):
 
     async def embed(self, texts: Sequence[str], kind: EmbeddingKind) -> list[list[float]]:
         """One unit-length vector per text, in order."""
+        ...
+
+    async def close(self) -> None: ...
+
+
+CalendarProvider = Literal["apple", "google", "microsoft", "mock"]
+# signed_out: the provider refused the credentials; nothing more is tried until reconnected.
+# gone: the calendar or event no longer exists. conflict: changed there since it was read.
+CalendarFailure = Literal["signed_out", "gone", "conflict", "unavailable", "unexpected"]
+
+
+class CalendarError(Exception):
+    """Carries a failure kind only: provider answers can contain event details."""
+
+    def __init__(self, failure: CalendarFailure) -> None:
+        super().__init__(failure)
+        self.failure = failure
+
+
+@dataclass(frozen=True)
+class CalendarInfo:
+    id: str
+    name: str
+    writable: bool
+
+
+@dataclass(frozen=True)
+class CalendarEvent:
+    """One occurrence. A repeating event comes as one of these per occurrence."""
+
+    id: str
+    starts_at: datetime
+    ends_at: datetime
+    busy: bool  # false for "free" or cancelled events, and all-day events not marked busy
+    etag: str | None = None
+
+
+@dataclass(frozen=True)
+class EventDraft:
+    """An appointment as written to the owner's calendar. `key` is the appointment's id, which
+    providers use to make a repeated create find the event already there."""
+
+    key: UUID
+    title: str
+    description: str
+    starts_at: datetime
+    ends_at: datetime
+    tentative: bool
+
+
+class CalendarClient(Protocol):
+    """The owner's own calendar account. Times are timezone-aware; ids are the provider's."""
+
+    provider: CalendarProvider
+
+    async def calendars(self) -> list[CalendarInfo]: ...
+
+    async def events(
+        self, calendar_id: str, start: datetime, end: datetime, zone: tzinfo
+    ) -> list[CalendarEvent]:
+        """Occurrences overlapping [start, end). `zone` places times written without one."""
+        ...
+
+    async def get(self, calendar_id: str, event_id: str, zone: tzinfo) -> CalendarEvent | None:
+        """None when the event was deleted."""
+        ...
+
+    async def create(self, calendar_id: str, draft: EventDraft) -> CalendarEvent: ...
+
+    async def update(
+        self, calendar_id: str, event_id: str, draft: EventDraft, etag: str | None
+    ) -> CalendarEvent:
+        """`CalendarError("conflict")` if `etag` no longer matches."""
+        ...
+
+    async def delete(self, calendar_id: str, event_id: str) -> None:
+        """Already gone is not an error."""
+        ...
+
+    def credentials(self) -> dict[str, Any]:
+        """What to store to reconnect. Can change after any call, when a token is refreshed."""
         ...
 
     async def close(self) -> None: ...

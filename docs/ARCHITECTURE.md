@@ -230,6 +230,40 @@ documents (step 3.6) answer the rest through the `search_documents` tool, a `rea
 Website imports accept only URLs the owner attests to controlling, and the fetcher blocks private and metadata IP ranges,
 rechecking after each redirect.
 
+## 7a. Calendar sync (step 3.7)
+
+The owner connects one calendar account: Apple iCloud (CalDAV, with an app-specific password), Google Calendar or
+Outlook (OAuth with PKCE, through Google's and Microsoft Graph's web APIs; no SDKs). A labelled practice calendar
+stands in locally and is refused in production. Its events are sealed into the connection with each sync, like
+real credentials: kept in one process's memory, a restart or a second worker found them gone and cancelled every
+appointment synced to it, which a local run-through caught.
+
+- **What moves where.** Appointments held or confirmed in the app are written to the calendar the owner chose; a held
+  one is titled "Pending:" and marked tentative. Declined and cancelled ones are removed. When the owner moves or
+  deletes one there, the app follows, audited as `system` with `source: calendar`. If the app changed it too since
+  the last sync, the app's version is written back. A move onto a time another appointment holds is refused (the
+  exclusion constraint still decides) and the calendar is put back on the next sync. The owner's other events, in
+  the calendars they tick, block those times from being offered, with the buffer after them; events marked free,
+  cancelled ones and all-day ones without a busy setting don't. Only their start and end are kept.
+- **When.** Every change to an appointment queues a sync for the business (`request_calendar_sync`), and the worker
+  queues one for every connection every five minutes (`queue_calendar_syncs`). A change made while a sync runs gets
+  one more, 30 seconds later. A lease on the connection keeps two syncs of one business from running at once. A sync
+  looks from one day back to the booking window ahead, and writes at most 60 events before queueing the rest.
+- **Idempotent writes.** The event's name or id comes from the appointment: CalDAV `<appointment>.ics` with
+  `If-None-Match: *`, Google's own event id, Outlook's `transactionId`. A retried create finds the first.
+- **Untrusted data.** Calendar answers are parsed for times and free/busy only. Repeating events are expanded
+  locally with a cap (20,000 steps, 2,000 occurrences); unreadable rules are skipped. CalDAV XML with a DTD is
+  refused. Apple requests go only to `https://*.icloud.com`, so a server's answer can't send the password elsewhere;
+  Google and Microsoft requests only to their API hosts. Event ids are checked to be inside the chosen calendar, and
+  only calendar ids the provider lists can be chosen.
+- **Secrets.** Passwords and tokens are sealed on arrival (§ DATABASE `calendar_connections`), never returned, never
+  logged; provider errors are reduced to a kind (`signed_out`, `gone`, `conflict`, `unavailable`, `unexpected`). A
+  refused sign-in stops syncing until the owner reconnects. Changing `CALENDAR_CREDENTIALS_KEY` disconnects every
+  calendar.
+- **Settings.** `CALENDAR_CREDENTIALS_KEY` (32 random bytes in base64; without it nothing can be connected),
+  `CALENDAR_MOCK`, `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET`, `MICROSOFT_CLIENT_ID`/`MICROSOFT_CLIENT_SECRET`. The
+  sign-in return address is `<PUBLIC_APP_URL>/api/v1/calendar/sign-in/<google|microsoft>/callback`.
+
 ## 8. Security baseline
 
 | Area | Control |

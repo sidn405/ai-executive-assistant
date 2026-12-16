@@ -8,6 +8,7 @@ from redis.asyncio import Redis
 from app.config import Settings
 from app.database import Database
 from app.integrations.anthropic.model import ClaudeModel
+from app.integrations.calendars import CalendarProviders
 from app.integrations.mock.broken import SwitchedOffModel
 from app.integrations.mock.embedder import MockEmbedder
 from app.integrations.mock.model import MockModel
@@ -70,6 +71,7 @@ class Resources:
     model: LanguageModel
     calls: CallProvider
     embedder: Embedder | None = None
+    calendars: CalendarProviders = field(default_factory=lambda: CalendarProviders(None))
     running: set[asyncio.Task[None]] = field(default_factory=set)  # replies being written
 
     @classmethod
@@ -90,6 +92,7 @@ class Resources:
             model=build_model(settings),
             calls=build_calls(settings),
             embedder=build_embedder(settings),
+            calendars=CalendarProviders.from_settings(settings),
         )
 
     async def close(self) -> None:
