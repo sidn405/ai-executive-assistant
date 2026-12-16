@@ -29,7 +29,7 @@ export const navigation: { group: string; sections: Section[] }[] = [
     { path: "/customers", label: "Customers", phase: 2, icon: Users },
     { path: "/leads", label: "Leads", phase: 3, icon: UserPlus, built: true },
     { path: "/tasks", label: "Tasks and Reminders", phase: 3, icon: CheckSquare, built: true },
-    { path: "/documents", label: "Documents", phase: 3, icon: FileText },
+    { path: "/documents", label: "Documents", phase: 3, icon: FileText, built: true },
     { path: "/quotes", label: "Quotes and Invoices", phase: 3, icon: Receipt, built: true },
   ] },
   { group: "Setup", sections: [

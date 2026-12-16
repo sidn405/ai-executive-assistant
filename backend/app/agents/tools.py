@@ -54,6 +54,7 @@ TOOLS = catalog(
     Tool("list_services", "Describe your services", "read"),
     Tool("get_service_price", "Give the prices you marked as shareable", "read"),
     Tool("search_faqs", "Use your answers to common questions", "read"),
+    Tool("search_documents", "Answer from the documents you uploaded, naming the source", "read"),
     Tool(
         "find_free_times",
         "Offer free appointment times, from your hours, closures and service lengths",

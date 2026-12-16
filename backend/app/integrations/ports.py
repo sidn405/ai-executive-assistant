@@ -179,3 +179,25 @@ class TransactionalMailer(Protocol):
         """Deliver one email, or raise so that the outbox retries it. `sender_name` replaces the
         name shown on the app's own sending address; the address itself never changes."""
         ...
+
+
+EmbeddingKind = Literal["document", "query"]
+
+
+class EmbeddingError(Exception):
+    """The embeddings provider couldn't be reached or answered wrongly. Search falls back to
+    words alone; an indexing job is retried."""
+
+
+class Embedder(Protocol):
+    """Turns text into numbers that are close when the meanings are close."""
+
+    provider: str
+    model: str
+    dimensions: int
+
+    async def embed(self, texts: Sequence[str], kind: EmbeddingKind) -> list[list[float]]:
+        """One unit-length vector per text, in order."""
+        ...
+
+    async def close(self) -> None: ...

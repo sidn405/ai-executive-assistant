@@ -17,7 +17,7 @@ from redis.asyncio import Redis
 
 from app.database import Database
 from app.errors import AppError
-from app.integrations.ports import CallProvider, LanguageModel, Started
+from app.integrations.ports import CallProvider, Embedder, LanguageModel, Started
 from app.services import calls, spending, turns
 
 log = structlog.get_logger()
@@ -76,10 +76,12 @@ class LiveCall:
         provider: CallProvider,
         speak: Speak,
         hand_over: HandOver,
+        embedder: Embedder | None = None,
     ) -> None:
         self._database, self._redis, self._model = database, redis, model
         self._limits, self._provider, self._speak = limits, provider, speak
         self._hand_over = hand_over
+        self._embedder = embedder
         self._call_sid = ""
         self._business: calls.Business | None = None
         self._line: calls.CallerLine | None = None
@@ -150,6 +152,7 @@ class LiveCall:
                 text,
                 notes,
                 "phone",
+                self._embedder,
             )
         except AppError as error:
             log.warning("call_turn_refused", code=error.code)

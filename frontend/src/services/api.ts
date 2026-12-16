@@ -30,6 +30,8 @@ export type Line = components["schemas"]["Line"];
 export type BillingDocument = components["schemas"]["Document"];
 export type LineItem = components["schemas"]["LineItem"];
 export type DocumentOptions = components["schemas"]["DocumentOptions"];
+export type KnowledgeFile = components["schemas"]["KnowledgeFile"];
+export type KnowledgePassage = components["schemas"]["KnowledgePassage"];
 
 export class ApiError extends Error {
   constructor(readonly status: number, readonly code: string, message: string) { super(message); }

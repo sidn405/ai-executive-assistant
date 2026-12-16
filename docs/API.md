@@ -19,6 +19,8 @@ Base path `/api/v1`. JSON, `snake_case`, UTC ISO 8601 timestamps. Money is integ
 
 Roles: `owner` > `admin` > `member`. Platform administrators are separate and have no tenant role.
 
+Request bodies are limited to 4 MB, except an uploaded document (14 MB, a 10 MB file as base64). A larger body gets `413 body_too_large` before it is read.
+
 ## Phase 1 endpoints
 
 | Method and path | Access | Purpose |
@@ -68,6 +70,13 @@ Roles: `owner` > `admin` > `member`. Platform administrators are separate and ha
 | `GET /documents/{id}/pdf` | Admin | The branded PDF. The business is named by `?business=` because it is opened by a plain link; the membership check is the same. `download=true` to save it |
 | `GET`, `PATCH /documents/settings` | Admin | Colour, tax name and rate, days a quote stays valid, days to pay, footer, and the next numbers. Audited |
 | `PUT`, `DELETE /documents/settings/logo` | Admin | `data`: a PNG or JPEG of up to 2 MB, base64. Decoded and saved again as a PNG of at most 400 pixels a side. `422 unusable_image`. `GET` returns it, with `?business=` |
+| `GET /knowledge/documents` | Admin | Uploaded documents, newest first, without their contents |
+| `POST /knowledge/documents` | Admin | `filename` and `data` (base64, a file of up to 10 MB), optional `title` (else a Markdown file's first heading, else the file name). PDF, `.txt` or `.md`. Read and split into passages before anything is stored; a PDF is read in a separate process with time, memory, page (500) and text limits. `422 unsupported_file`, `empty_file`, `unreadable_file` (also encrypted, too many pages, too much text), `no_text` (a scanned PDF); `409 already_uploaded` (same file), `too_many_documents` (100), `storage_full` (200 MB a business); `413 file_too_large`. When embeddings are on, a job indexes it in the background; search works by words meanwhile. Audited with sizes only |
+| `PATCH /knowledge/documents/{id}` | Admin | `title`, `active` (off: the assistant and search leave it out). Audited, without the title's words |
+| `DELETE /knowledge/documents/{id}` | Admin | The document and its passages. Audited |
+| `GET /knowledge/documents/{id}/passages` | Admin | The text as read and split, in order, with page numbers for PDFs |
+| `GET /knowledge/documents/{id}/file` | Admin | The file as uploaded, with `?business=` like a PDF quote. A PDF opens in the browser's viewer (`download=true` to save it); text is always a download, served as plain text. `Content-Security-Policy: sandbox`, so nothing in a file runs as this site |
+| `GET /knowledge/search` | Admin | `q`: what the assistant would read for that question, best first, at most 4. The same search as the assistant's `search_documents` tool |
 | `GET /approvals` | Admin | `status` = pending, approved or declined. Newest first, up to 200 |
 | `POST /approvals/{id}/decision` | Admin | `{"decision": "approved" \| "declined"}`. Records the decision once (`409 already_decided` after), audited. It books, sends and promises nothing |
 | `GET /phone-numbers` | Admin | The business's active numbers. Numbers are connected by the site's operator with `python -m app.operator connect-number`, which points the number at this site at Twilio, and is audited as `platform_admin` with a reason and the number's last four digits |
@@ -105,5 +114,5 @@ Provider webhooks sit outside the browser routes: no cookie, no `Origin` check. 
 | Phase | Resources |
 |---|---|
 | 2 | `/webhooks/twilio/status`, `/notifications` |
-| 3 | `/emails`, `/integrations/{provider}/connect` and `/callback`, `/knowledge/documents` |
+| 3 | `/emails`, `/integrations/{provider}/connect` and `/callback` |
 | 4 | `/automations`, `/outbound-calls`, `/billing/checkout`, `/billing/portal`, `/webhooks/stripe`, `/usage`, `/platform-admin/*` |

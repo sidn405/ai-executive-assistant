@@ -1,6 +1,6 @@
 # Database Schema and Tenant Isolation
 
-PostgreSQL 18 with `pgvector`. SQLAlchemy 2 (async) models, Alembic migrations.
+PostgreSQL 18 (no `pgvector`: see `knowledge_chunks`). SQLAlchemy 2 (async) models, Alembic migrations.
 
 ## 1. Isolation strategy
 
@@ -84,7 +84,7 @@ Migrations run as `vea_owner`, which is also bound by RLS. A migration that chan
 Migration `0001` creates `users`, `tenants`, `memberships`, the business tables, the assistant tables and `audit_log`.
 `0002` adds `user_sessions`, `email_tokens` and `outbox_events`. `0004` gives every business exactly one assistant.
 `0003` adds `industry_templates` with its two
-rows. `0005` adds conversations, messages, usage and the daily spending totals. `0006` (Phase 2) adds `phone_numbers`, `webhook_events` and `tenant_for_number`. `0007` adds `customers`, `customer_contacts`, `calls`, the two call settings and `erase_expired_call_transcripts`. `0008` adds `call_summaries`, `approval_requests` and `calls.owner_notified_at`. `0009` adds `answering_rules` and the call's transfer and spam fields. `0010` adds `calls.fallback`. `0011` (Phase 3) adds `customer_notes` and the customer's `address` and `merged_into_id`. `0012` adds `leads`. `0013` adds `tasks`. `0014` adds `appointments`, the `btree_gist` extension for its exclusion constraint, the profile's `buffer_minutes` and `booking_days_ahead`, and a `(tenant_id, id)` unique key on `services`. `0015` adds `document_settings`, `billing_documents`, `document_lines` and `document_sends`.
+rows. `0005` adds conversations, messages, usage and the daily spending totals. `0006` (Phase 2) adds `phone_numbers`, `webhook_events` and `tenant_for_number`. `0007` adds `customers`, `customer_contacts`, `calls`, the two call settings and `erase_expired_call_transcripts`. `0008` adds `call_summaries`, `approval_requests` and `calls.owner_notified_at`. `0009` adds `answering_rules` and the call's transfer and spam fields. `0010` adds `calls.fallback`. `0011` (Phase 3) adds `customer_notes` and the customer's `address` and `merged_into_id`. `0012` adds `leads`. `0013` adds `tasks`. `0014` adds `appointments`, the `btree_gist` extension for its exclusion constraint, the profile's `buffer_minutes` and `booking_days_ahead`, and a `(tenant_id, id)` unique key on `services`. `0015` adds `document_settings`, `billing_documents`, `document_lines` and `document_sends`. `0016` adds `knowledge_documents`, `knowledge_chunks`, `sign_bits` and `queue_missing_embeddings`.
 
 ### Global
 
@@ -120,6 +120,8 @@ rows. `0005` adds conversations, messages, usage and the daily spending totals. 
 | `document_settings` | One per business: `accent_color`, `logo` (a PNG the server made, at most 1 MB) and `logo_type`, `tax_label`, `tax_rate_bp`, `quote_valid_days`, `payment_terms_days`, `footer`, `next_quote_number`, `next_invoice_number`. Issuing locks this row, so numbers have no gaps. No DELETE grant |
 | `billing_documents` | Quotes and invoices: `kind`, `status` (draft, issued, then accepted or declined for quotes, paid or void for invoices), `number` (set exactly when issued; unique per tenant and kind), `source` (manual, assistant), `customer_id`, `quote_id` (an invoice's quote), `call_id`, `currency`, `tax_label`, `tax_rate_bp`, `notes`, `subtotal_cents`, `tax_cents`, `total_cents` (a check keeps total = subtotal + tax), `issued_on`, `valid_until`, `due_on`, `paid_on`, `closed_at`, `created_by`, `issued_by`. At most one quote per call. DELETE is granted for drafts, which the service checks |
 | `document_lines` | `document_id` (deleted with its draft), `position`, `description`, `quantity` (2 decimals), `unit_price_cents`, `line_total_cents`, `service_id`, `price_exception` (not taken unchanged from a stored price) |
+| `knowledge_documents` | An uploaded file, kept in the database: `title`, `filename`, `content_type` (PDF, plain text, Markdown), `size_bytes` (up to 10 MB; a check keeps it equal to the stored bytes), `content` (loaded only when the file is downloaded), `sha256` (unique per tenant: the same file once), `page_count`, `character_count`, `chunk_count`, `active`, `uploaded_by`. The service limits a business to 100 files and 200 MB |
+| `knowledge_chunks` | A passage of up to 2,000 characters: `document_id` (deleted with it), `position`, `page`, `text`, `search` (generated `tsvector`, GIN index), `embedding` (`real[]` of 1,024, set with `embedding_model`, or neither), and `embedding_bits` (generated `bit(1024)` of the signs, by `sign_bits`). **No `pgvector`:** the hosted database image doesn't include it. Meaning search takes the 50 nearest by differing bits, then orders them by the exact product; measured at about 2 ms for 5,000 passages. Read by `queue_missing_embeddings` through its own `vea_owner` SELECT policy, which returns only document ids |
 | `document_sends` | One email of a document: `to_email`, `message`, `status` (queued, sent), `requested_by`, `sent_at`. No DELETE grant |
 | `appointments` | `title`, `notes`, `customer_id`, `service_id`, `call_id`, `starts_at`, `ends_at`, `held_until` (end plus the buffer at booking), `status` (pending, confirmed, declined, cancelled), `source` (assistant, manual), `created_by`, `decided_by`, `decided_at`. An exclusion constraint refuses two pending or confirmed appointments of one tenant whose `[starts_at, held_until)` overlap. No DELETE grant |
 | `tasks` | `title`, `notes`, `customer_id`, `call_id` (unique per tenant: one task per call), `source` (call, manual), `due_at`, `remind_at`, `reminded_at` (set when the reminder for the current `remind_at` was sent; cleared when it changes), `done_at`, `created_by` |
@@ -137,7 +139,7 @@ rows. `0005` adds conversations, messages, usage and the daily spending totals. 
 | Phase | Tables |
 |---|---|
 | 2 | `consent_records`, `service_requests`, `notifications` |
-| 3 | `integrations`, `email_threads`, `emails`, `knowledge_sources`, `knowledge_chunks`, `files` |
+| 3 | `integrations`, `email_threads`, `emails`, `knowledge_sources` (websites) |
 | 4 | `automations`, `automation_runs`, `outbound_call_requests`, `opt_outs`, `plans`, `plan_features`, `subscriptions`, `usage_counters`, `promo_codes`, `feature_flags`, `support_requests`, `platform_admins`, `platform_access_log` |
 
 Key future constraints:

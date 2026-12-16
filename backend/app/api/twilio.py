@@ -256,6 +256,7 @@ async def live_call(websocket: WebSocket) -> None:
         provider=provider,
         speak=speak,
         hand_over=hand_over,
+        embedder=resources.embedder,
     )
     try:
         while True:

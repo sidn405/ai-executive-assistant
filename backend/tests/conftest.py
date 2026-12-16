@@ -72,14 +72,16 @@ async def owner(migrated: TestDatabaseSettings) -> AsyncIterator[AsyncConnection
 
 @pytest.fixture
 async def auth(migrated: TestDatabaseSettings, tmp_path: Path) -> AsyncIterator[Auth]:
-    # Call jobs wait before they run, so an earlier test's can still be queued. Without this, this
-    # test's worker would run them with this test's scripted model.
+    # Call jobs wait before they run, and indexing jobs wait for a worker with embeddings on, so an
+    # earlier test's can still be queued. Without this, this test's worker would run them with this
+    # test's scripted model or embedder.
     engine = create_async_engine(migrated.owner_url, poolclass=NullPool)
     async with engine.begin() as connection:
         await connection.execute(
             text(
                 "UPDATE outbox_events SET status = 'done', payload = '{}' "
-                "WHERE status IN ('pending', 'processing') AND kind LIKE 'call\\_%'"
+                "WHERE status IN ('pending', 'processing') "
+                "AND (kind LIKE 'call\\_%' OR kind = 'embed_document')"
             )
         )
     await engine.dispose()

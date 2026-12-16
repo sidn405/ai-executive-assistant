@@ -80,7 +80,12 @@ async def send_message(
     await limiter.hit(CHAT, str(current.user_id))
     resources: Resources = request.app.state.resources
     turn = await turns.prepare(
-        current, resources.model, Limits.from_settings(settings), conversation_id, body.text
+        current,
+        resources.model,
+        Limits.from_settings(settings),
+        conversation_id,
+        body.text,
+        embedder=resources.embedder,
     )
     events = turns.start(turn, resources.running)
 

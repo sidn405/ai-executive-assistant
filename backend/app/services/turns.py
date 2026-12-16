@@ -17,6 +17,7 @@ from app.auth.tenancy import OpensBusiness
 from app.errors import AppError
 from app.integrations.ports import (
     Block,
+    Embedder,
     Failure,
     LanguageModel,
     ModelError,
@@ -61,6 +62,7 @@ class Turn:
     question: str
     notes: Sequence[str] = ()  # our own remarks sent after the question, such as an interruption
     channel: Channel = "dashboard"
+    embedder: Embedder | None = None  # for searching documents by meaning; words alone if None
 
 
 async def prepare(
@@ -71,6 +73,7 @@ async def prepare(
     question: str,
     notes: Sequence[str] = (),
     channel: Channel = "dashboard",
+    embedder: Embedder | None = None,
 ) -> Turn:
     """Everything that can be refused before a reply starts."""
     async with business.open("member") as access:
@@ -86,6 +89,7 @@ async def prepare(
             question,
             notes,
             channel,
+            embedder,
         )
 
 
@@ -211,7 +215,7 @@ async def _use(turn: Turn, use: Block, emit: Emit) -> Block:
     emit(Event("tool.started", {"label": label}))
     async with turn.business.open("member") as access:
         outcome = await toolbox.run(
-            access, use["name"], use["input"], turn.channel, turn.conversation_id
+            access, use["name"], use["input"], turn.channel, turn.conversation_id, turn.embedder
         )
     emit(Event("tool.finished", {"label": label}))
     if outcome.action:

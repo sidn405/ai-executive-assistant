@@ -28,6 +28,10 @@ class Settings(BaseSettings):
     llm_provider: Literal["mock", "anthropic"] = "mock"
     mail_provider: Literal["mock", "resend"] = "mock"
     telephony_provider: Literal["mock", "twilio"] = "mock"
+    # Off: document search uses words alone. Off by default, so a deploy never needs a key.
+    embeddings_provider: Literal["off", "mock", "voyage"] = "off"
+    voyage_api_key: SecretStr | None = None
+    voyage_model: str = "voyage-4-lite"
     anthropic_api_key: SecretStr | None = None
     resend_api_key: SecretStr | None = None
     llm_model_chat: str = "claude-opus-5-5"
@@ -76,6 +80,7 @@ class Settings(BaseSettings):
             "llm": self.llm_provider,
             "mail": self.mail_provider,
             "telephony": self.telephony_provider,
+            "embeddings": self.embeddings_provider,
         }
         return [name for name, value in providers.items() if value == "mock"]
 
@@ -93,6 +98,8 @@ class Settings(BaseSettings):
             problems.append("MAIL_PROVIDER=resend requires RESEND_API_KEY")
         if self.mail_provider == "resend" and not self.mail_from:
             problems.append("MAIL_PROVIDER=resend requires MAIL_FROM")
+        if self.embeddings_provider == "voyage" and not self.voyage_api_key:
+            problems.append("EMBEDDINGS_PROVIDER=voyage requires VOYAGE_API_KEY")
         if self.telephony_provider == "twilio" and not (
             self.twilio_account_sid and self.twilio_auth_token
         ):

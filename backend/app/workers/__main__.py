@@ -22,6 +22,7 @@ async def main() -> None:
             settings.origin,
             lambda: resources.model,
             Limits.from_settings(settings),
+            resources.embedder,
         ).run()
     finally:
         await resources.close()

@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 from typing import Any, Literal
 from uuid import UUID, uuid4
 
-from sqlalchemy import func, insert
+from sqlalchemy import func, insert, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -15,6 +15,7 @@ CALL_SUMMARY = "call_summary"
 CALL_EMAIL = "call_email"
 TASK_REMINDER = "task_reminder"
 DOCUMENT_EMAIL = "document_email"
+EMBED_DOCUMENT = "embed_document"
 # The caller's last words can still be being stored when Twilio reports the end of the call.
 SUMMARY_DELAY = timedelta(seconds=15)
 AccountEmailPurpose = Literal["verify", "reset", "password_changed"]
@@ -81,6 +82,27 @@ async def enqueue_document_email(session: AsyncSession, tenant_id: UUID, send_id
         )
         .on_conflict_do_nothing(index_elements=["tenant_id", "kind", "dedupe_key"])
     )
+
+
+async def enqueue_embedding(
+    session: AsyncSession, tenant_id: UUID, document_id: UUID, model: str
+) -> None:
+    """Numbers for a document's passages. The key names the model, as the hourly sweep does."""
+    await session.execute(
+        pg_insert(OutboxEvent)
+        .values(
+            tenant_id=tenant_id,
+            kind=EMBED_DOCUMENT,
+            payload={"document_id": str(document_id)},
+            dedupe_key=f"{document_id}:{model}",
+        )
+        .on_conflict_do_nothing(index_elements=["tenant_id", "kind", "dedupe_key"])
+    )
+
+
+async def queue_missing_embeddings(session: AsyncSession, model: str) -> int:
+    """Across businesses: one job per document whose passages have no numbers from `model`."""
+    return int(await session.scalar(select(func.queue_missing_embeddings(model))) or 0)
 
 
 async def _add(session: AsyncSession, kind: str, payload: dict[str, Any]) -> None:
