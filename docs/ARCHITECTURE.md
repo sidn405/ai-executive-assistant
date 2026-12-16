@@ -119,7 +119,9 @@ flowchart LR
   appointment, which holds the time, and the owner approves or declines that stored appointment. Nothing is confirmed before then, and the
   assistant is told to say so. `draft_quote` (financial) records a **draft** quote, one per call, with only services that have a stored
   price, at that price; the owner checks, issues and sends it, and the assistant is told no price is agreed. A total is told back only when
-  every price is one the owner marked shareable. Under deny neither is offered nor run. In a dashboard test conversation they check their
+  every price is one the owner marked shareable. A service priced by size (per unit, with an optional minimum, or in bands) needs the
+  caller's size; `app/services/pricing.py` works out the line from the stored rate or band, the model never does the arithmetic, and a
+  size past the last band is left for the owner. Under deny neither is offered nor run. In a dashboard test conversation they check their
   input and record nothing.
 - On calls, the server finds the call and its customer from the conversation. A hold never takes a customer from the model.
 - Tenant and user IDs come from server context, never from model-supplied arguments.

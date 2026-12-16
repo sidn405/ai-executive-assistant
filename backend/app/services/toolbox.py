@@ -38,6 +38,13 @@ class ServiceName(Nothing):
     service: Phrase
 
 
+Size = Annotated[float, Field(gt=0, le=99_999)]
+
+
+class PriceWanted(ServiceName):
+    size: Size | None = None
+
+
 class Search(Nothing):
     query: Phrase
 
@@ -48,6 +55,7 @@ class Ending(Nothing):
 
 class QuoteItem(ServiceName):
     quantity: Annotated[int, Field(ge=1, le=20)] = 1
+    size: Size | None = None
 
 
 class QuoteWanted(Nothing):
@@ -147,9 +155,11 @@ ABILITIES = {
     ),
     "get_service_price": Ability(
         "The approved price of one service. `service` is its name as given by list_services. "
-        "This is the only source of prices.",
-        ServiceName,
-        lambda access, given, _: lookups.service_price(access, given.service),
+        "This is the only source of prices. Some are priced by size (per square foot, room "
+        "and so on): ask the caller the size in that unit and give it as `size` to get the "
+        "price of their job. Never work a price out yourself.",
+        PriceWanted,
+        lambda access, given, _: lookups.service_price(access, given.service, given.size),
     ),
     "search_faqs": Ability(
         "Searches the owner's answers to common questions. If nothing matches, it lists the "
@@ -192,12 +202,13 @@ ABILITIES = {
     "draft_quote": Ability(
         "Drafts a quote for the caller from stored prices, for the owner to check and send. "
         "`items` are services by their names from list_services, each with a quantity (hours, "
-        "for an hourly service). Use it only when the caller asks for a quote. It is a draft: "
+        "for an hourly service), or for a service priced by size, the `size` the caller gave in "
+        "its unit. Use it only when the caller asks for a quote. It is a draft: "
         "tell the caller the owner will check it and send the quote; agree no price.",
         QuoteWanted,
         lambda access, given, context: quote_drafts.draft(
             access,
-            [(item.service, item.quantity) for item in given.items],
+            [(item.service, item.quantity, item.size) for item in given.items],
             given.notes,
             phone=context.channel == "phone",
             conversation_id=context.conversation_id,

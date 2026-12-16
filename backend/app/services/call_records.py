@@ -10,21 +10,27 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 
 from app.auth.tenancy import Access
 from app.errors import AppError
 from app.models import (
+    Appointment,
     ApprovalRequest,
+    BillingDocument,
     Call,
     CallSummary,
     Customer,
+    Lead,
     Message,
+    Task,
 )
-from app.services import audit
+from app.services import audit, customers
+from app.services.names import names_differ
 from app.services.relay import NOTE
 
 PAGE = 50
+NameChoice = Literal["rename", "new_customer", "keep"]
 
 
 @dataclass(frozen=True)
@@ -32,6 +38,12 @@ class CallRow:
     call: Call
     summary: CallSummary | None
     customer_name: str | None
+
+    @property
+    def caller_name_differs(self) -> bool:
+        """The caller gave another name than the customer's, and the owner hasn't kept it."""
+        said = self.summary.caller_name if self.summary else None
+        return self.call.caller_name_kept_at is None and names_differ(self.customer_name, said)
 
 
 @dataclass(frozen=True)
@@ -158,3 +170,42 @@ async def decide(
     await access.session.flush()
     await access.session.refresh(approval)
     return approval
+
+
+async def settle_caller_name(access: Access, call_id: UUID, choice: NameChoice) -> CallRow:
+    """The owner's answer when a caller gave another name than the customer the number belongs
+    to: rename the customer, move this call and what came of it to a new customer, or keep it.
+    The phone number stays with the customer it belongs to: a number is one customer's."""
+    row = (await get_call(access, call_id)).row
+    if not row.caller_name_differs or row.call.customer_id is None or row.summary is None:
+        raise AppError(409, "names_match", "This caller's name already matches the customer.")
+    customer = await customers.changeable(access, row.call.customer_id)
+    said = row.summary.caller_name
+    moved: dict[str, int] = {}
+    if choice == "keep":
+        row.call.caller_name_kept_at = func.now()
+    elif choice == "rename":
+        customer.display_name = said
+    else:
+        new = Customer(tenant_id=access.tenant_id, display_name=said, source="phone")
+        access.session.add(new)
+        await access.session.flush()
+        row.call.customer_id = new.id
+        for name, table in (
+            ("requests", ApprovalRequest),
+            ("leads", Lead),
+            ("tasks", Task),
+            ("appointments", Appointment),
+            ("documents", BillingDocument),
+        ):
+            result = await access.session.execute(
+                update(table)
+                .where(table.call_id == call_id)
+                .values(customer_id=new.id)
+                .execution_options(synchronize_session=False)
+            )
+            moved[name] = result.rowcount  # type: ignore[attr-defined]
+    await access.session.flush()
+    # Without the names: the audit log keeps no personal free text.
+    audit.record(access, "call.caller_name", target=call_id, changes={"choice": choice, **moved})
+    return (await get_call(access, call_id)).row

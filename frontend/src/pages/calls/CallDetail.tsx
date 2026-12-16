@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router";
 import { Loading } from "../../components/Status";
 import { useBusiness } from "../../hooks/useBusiness";
 import type { CallDetail as Detail } from "../../services/api";
+import { CallerName } from "./CallerName";
 import { OwnersOnly } from "./OwnersOnly";
 import { Badges, Decisions, caller, length, when } from "./parts";
 
@@ -33,6 +34,10 @@ function Call() {
         </p>
         <p className="mt-1 flex flex-wrap gap-x-3"><Badges call={call} /></p>
       </header>
+
+      {call.caller_name_differs && call.summary?.caller_name && (
+        <CallerName callId={call.id} customerName={call.customer_name} callerName={call.summary.caller_name} invalidate={[queryKey]} />
+      )}
 
       <section aria-labelledby="summary">
         <h2 id="summary" className="mb-2 font-medium">Summary</h2>

@@ -37,10 +37,11 @@ Request bodies are limited to 4 MB, except an uploaded document (14 MB, a 10 MB 
 | `POST /tenants` | Verified user | Create a business, become its owner |
 | `POST /tenants/demo` | Signed in | Adds the fictional demonstration business, filled in and marked `is_demo`. Counts towards the same daily limit as `POST /tenants` |
 | `GET`, `PATCH /business-profile` | Member / admin | Business details, policies, hours and closures. `hours` and `closures` replace the whole list |
-| `GET`, `POST /services`; `PATCH`, `DELETE /services/{id}` | Member / admin | Offerings and approved prices. Names are unique within a business |
+| `GET`, `POST /services`; `PATCH`, `DELETE /services/{id}` | Member / admin | Offerings and approved prices. Names are unique within a business. `price_type` per_unit has a rate in `price_minor`, a `unit_name` (sq ft, room) and an optional `minimum_minor`; tiered has a `unit_name` and `price_tiers`, 1 to 10 bands of `up_to` (whole, rising) and `price_minor`, and no `price_minor` |
 | `GET`, `POST /faqs`; `PATCH`, `DELETE /faqs/{id}` | Member / admin | Approved answers. One without an answer cannot be active |
 | `GET`, `PATCH /assistant` | Member / admin | Name, personality, language, greeting, voice preferences. `opening` is the greeting as customers get it |
-| `GET /calls` | Admin | Newest first, 50 at a time; `before` (the last call's `started_at`) for the next page, `customer_id` to filter. Each call has its status, transfer, spam and fallback fields and its summary, or none until written |
+| `GET /calls` | Admin | Newest first, 50 at a time; `before` (the last call's `started_at`) for the next page, `customer_id` to filter. Each call has its status, transfer, spam and fallback fields and its summary, or none until written, and `caller_name_differs`: the caller gave another name than the customer's (one only adding to the other, like Jason and Jason Reyes, is the same) and the owner hasn't settled it |
+| `POST /calls/{id}/caller-name` | Admin | `choice`: rename (the customer takes the caller's name), new_customer (this call and its quote, appointment, lead, task and requests move to a new customer with the caller's name; the phone number stays) or keep. `409 names_match` when there is nothing to settle. Audited, without the names |
 | `GET /calls/{id}` | Admin | Also `transcript`, as caller, assistant and phone-system lines, or none once erased, and the call's approval requests |
 | `GET /customers` | Admin | Most recent first, up to 500, without merged ones. `q` matches part of a name, email or phone number (digits match however the number is written) |
 | `POST /customers`, `GET`, `PATCH /customers/{id}` | Admin | Name, address, `contacts` (phone and email), calls and last call. A merged customer has `merged_into_id` and can't be changed (`409 already_merged`) |
@@ -60,7 +61,7 @@ Request bodies are limited to 4 MB, except an uploaded document (14 MB, a 10 MB 
 | `GET`, `PUT /appointments/settings` | Admin | `buffer_minutes` (0 to 240), `booking_days_ahead` (1 to 365). Audited |
 | `GET /documents` | Admin | Quotes and invoices, newest first, up to 500, without lines. `kind` (quote, invoice), `status`, `customer_id` to filter |
 | `POST /documents` | Admin | A draft: `kind`, `customer_id`, `lines` (1 to 50: `service_id` and/or `description`, `quantity`, `unit_price_cents`), `notes`, `tax_rate_bp` (825 is 8.25%). A line's price is the service's stored price unless given; a price not taken unchanged from a service is marked `price_exception`. `422 price_needed`, `description_needed`, `currency_mismatch` |
-| `GET /documents/{id}` | Admin | With its `lines` and `sends` (emails of it) |
+| `GET /documents/{id}` | Admin | With its `lines` and `sends` (emails of it), its `call_id`, and `caller_said` when the call's caller gave another name than the customer's, until settled |
 | `PATCH /documents/{id}` | Admin | Drafts only: `customer_id`, `lines` (replaces them all), `notes`, `tax_rate_bp`. `409 not_draft` |
 | `DELETE /documents/{id}` | Admin | Drafts only. Issued documents are kept. `409 not_draft` |
 | `POST /documents/{id}/issue` | Admin | Gives the next number (Q-0001, INV-0001, without gaps), today's date, and a valid-until or due date. It can't change after this. `{"confirm_exceptions": true}` is required when any line is a price exception (`422 exceptions_unconfirmed`). Sends nothing |

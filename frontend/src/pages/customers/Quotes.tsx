@@ -5,7 +5,8 @@ import { Checkbox, Field, FormError, Select, TextArea, textButton } from "../../
 import { Loading } from "../../components/Status";
 import { useBusiness, useProfile } from "../../hooks/useBusiness";
 import type { BillingDocument, CustomerItem, DocumentOptions, LineItem, Service } from "../../services/api";
-import { formatMoney, parsePrice } from "../../services/money";
+import { formatMoney, parsePrice, storedPrices } from "../../services/money";
+import { CallerName } from "../calls/CallerName";
 import { OwnersOnly } from "../calls/OwnersOnly";
 import { button, CustomerPicker, quiet } from "./Customers";
 
@@ -127,8 +128,10 @@ export function NewDocument({ kind, close, customer, editing }: {
     const service = known.get(serviceId);
     change(row, { serviceId, description: service?.name ?? "", price: service?.price_minor == null ? "" : priceText(service.price_minor) });
   };
-  const stored = (row: Row) => known.get(row.serviceId)?.price_minor ?? null;
-  const isException = (row: Row) => row.serviceId === OTHER || stored(row) === null || parsePrice(row.price) !== stored(row);
+  const isException = (row: Row) => {
+    const cents = parsePrice(row.price);
+    return row.serviceId === OTHER || cents === undefined || !storedPrices(known.get(row.serviceId)).includes(cents);
+  };
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -230,6 +233,9 @@ function Document() {
   return (
     <div className="space-y-8">
       <p><Link to="/quotes" className="text-accent underline">All quotes and invoices</Link></p>
+      {d.caller_said && d.call_id && (
+        <CallerName callId={d.call_id} customerName={d.customer_name} callerName={d.caller_said} invalidate={[[...key, "documents", id]]} />
+      )}
       <section aria-labelledby="document" className="rounded-lg border border-line bg-surface p-5">
         <div className="mb-4 flex flex-wrap items-baseline justify-between gap-4">
           <h2 id="document" className="text-xl font-semibold">{title(d)}</h2>
@@ -242,7 +248,12 @@ function Document() {
           <dt className="text-muted">Customer</dt>
           <dd><Link to={`/customers/${d.customer_id}`} className="text-accent underline">{d.customer_name ?? "Customer"}</Link></dd>
           <dt className="text-muted">Status</dt>
-          <dd>{statusLabel[d.status]}{d.source === "assistant" ? " (drafted by the assistant on a call)" : ""}</dd>
+          <dd>
+            {statusLabel[d.status]}
+            {d.source === "assistant" && (d.call_id
+              ? <> (drafted by the assistant on <Link to={`/calls/${d.call_id}`} className="text-accent underline">a call</Link>)</>
+              : " (drafted by the assistant on a call)")}
+          </dd>
           {d.issued_on && <><dt className="text-muted">Issued</dt><dd>{longDate.format(day(d.issued_on))}</dd></>}
           {d.valid_until && <><dt className="text-muted">Valid until</dt><dd>{longDate.format(day(d.valid_until))}</dd></>}
           {d.due_on && <><dt className="text-muted">Due</dt><dd>{longDate.format(day(d.due_on))}</dd></>}

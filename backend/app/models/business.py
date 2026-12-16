@@ -12,7 +12,7 @@ from sqlalchemy import (
     text,
     true,
 )
-from sqlalchemy.dialects.postgresql import ARRAY, CITEXT, TSVECTOR
+from sqlalchemy.dialects.postgresql import ARRAY, CITEXT, JSONB, TSVECTOR
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.types import Text
 
@@ -97,10 +97,26 @@ class Service(Updated, TenantOwned, Base):
         Index(None, "tenant_id"),
         # Two services with one name could carry two prices, leaving the assistant to guess.
         Index("uq_services_name", "tenant_id", text("lower(name)"), unique=True),
-        one_of("price_type", "fixed", "starting_at", "hourly", "quote_only"),
-        # A price exists exactly when the type promises one.
-        CheckConstraint("(price_type = 'quote_only') = (price_minor IS NULL)", name="price"),
+        one_of("price_type", "fixed", "starting_at", "hourly", "per_unit", "tiered", "quote_only"),
+        # One price exists exactly when the type promises one. Tiered prices are in the tiers.
+        CheckConstraint(
+            "(price_type IN ('quote_only', 'tiered')) = (price_minor IS NULL)", name="price"
+        ),
         CheckConstraint("price_minor >= 0", name="price_not_negative"),
+        # A rate or tiers count something: square feet, rooms, windows.
+        CheckConstraint(
+            "(price_type IN ('per_unit', 'tiered')) = (unit_name IS NOT NULL)", name="unit"
+        ),
+        CheckConstraint(
+            "minimum_minor IS NULL OR (price_type = 'per_unit' AND minimum_minor >= 0)",
+            name="minimum",
+        ),
+        CheckConstraint("(price_type = 'tiered') = (price_tiers IS NOT NULL)", name="tiers"),
+        CheckConstraint(
+            "price_tiers IS NULL OR (jsonb_typeof(price_tiers) = 'array' "
+            "AND jsonb_array_length(price_tiers) BETWEEN 1 AND 10)",
+            name="tiers_shape",
+        ),
         CheckConstraint("duration_minutes > 0", name="duration"),
         UniqueConstraint("tenant_id", "id"),  # for appointments' composite foreign key
     )
@@ -108,7 +124,11 @@ class Service(Updated, TenantOwned, Base):
     name: Mapped[str]
     description: Mapped[str | None]
     price_type: Mapped[str]
-    price_minor: Mapped[int | None] = mapped_column(BigInteger)
+    price_minor: Mapped[int | None] = mapped_column(BigInteger)  # per unit, for per_unit
+    unit_name: Mapped[str | None]  # what is counted, as in "per square foot"
+    minimum_minor: Mapped[int | None] = mapped_column(BigInteger)  # per_unit only
+    # tiered: [{"up_to": 1000, "price_minor": 22500}, ...], sizes rising; larger is quoted.
+    price_tiers: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB(none_as_null=True))
     currency: Mapped[str] = mapped_column(CHAR(3), server_default="USD")
     duration_minutes: Mapped[int | None]
     is_quotable: Mapped[bool] = mapped_column(server_default=true())
