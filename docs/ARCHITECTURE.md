@@ -220,8 +220,10 @@ documents (step 3.6) answer the rest through the `search_documents` tool, a `rea
 - **Measured accuracy.** On 30 made-up questions about four made-up documents, words alone find the right
   passage in the first three for all 20 questions the ranking was tuned on, but for only 7 of 10 held-out ones,
   below the agreed 85%. Questions worded unlike the document ("is it fine if nobody is in?" against "you don't
-  need to be home") are what meaning search is for. The same check with Voyage is `evals/test_retrieval.py`,
-  run with a key.
+  need to be home") are what meaning search is for. With Voyage (`voyage-4-lite`, measured 15 December 2026 by
+  `evals/test_retrieval.py`), words and meaning together find it in the first three for 10 of 10 held-out
+  questions and 19 of 20 tuning ones, meeting the bar. The one miss, "What should I do before the team
+  arrives?", ranks a nearby passage higher. Re-run the check after changing the ranking or `VOYAGE_MODEL`.
 - **Settings.** `EMBEDDINGS_PROVIDER` is `off` (words only, the default), `mock` (a labelled stand-in for local
   work, refused in production) or `voyage` (needs `VOYAGE_API_KEY`).
 
