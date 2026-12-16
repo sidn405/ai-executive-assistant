@@ -21,8 +21,24 @@ export function formatCost(micros: number) {
   return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(micros / 1_000_000);
 }
 
-export function formatPrice({ price_type, price_minor, currency }: Pick<Service, "price_type" | "price_minor" | "currency">) {
+type Priced = Pick<Service, "price_type" | "price_minor" | "currency" | "unit_name" | "minimum_minor" | "price_tiers">;
+
+export function formatPrice({ price_type, price_minor, currency, unit_name, minimum_minor, price_tiers }: Priced) {
+  const money = (cents: number) => new Intl.NumberFormat("en-US", { style: "currency", currency }).format(cents / 100);
+  if (price_type === "tiered") {
+    return (price_tiers ?? []).map((t) => `up to ${t.up_to.toLocaleString("en-US")} ${unit_name ?? ""}: ${money(t.price_minor)}`).join(" · ");
+  }
   if (price_type === "quote_only" || price_minor === null) return "Quote only";
-  const amount = new Intl.NumberFormat("en-US", { style: "currency", currency }).format(price_minor / 100);
+  if (price_type === "per_unit") {
+    return `${money(price_minor)} per ${unit_name ?? "unit"}${minimum_minor !== null ? `, minimum ${money(minimum_minor)}` : ""}`;
+  }
+  const amount = money(price_minor);
   return { fixed: amount, starting_at: `From ${amount}`, hourly: `${amount} per hour` }[price_type];
+}
+
+/** Unit prices a quote line can use without counting as a price you changed. */
+export function storedPrices(service: Priced | undefined): number[] {
+  if (!service) return [];
+  if (service.price_type === "tiered") return (service.price_tiers ?? []).map((t) => t.price_minor);
+  return [service.price_minor, service.minimum_minor].filter((p): p is number => p !== null);
 }

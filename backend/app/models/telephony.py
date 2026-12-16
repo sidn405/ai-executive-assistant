@@ -85,6 +85,8 @@ class Call(Updated, TenantOwned, Base):
     transcript_expires_at: Mapped[datetime]
     transcript_erased_at: Mapped[datetime | None]
     owner_notified_at: Mapped[datetime | None]  # set with the email, so a retry sends none
+    # The owner kept the customer although the caller gave another name, so it isn't flagged.
+    caller_name_kept_at: Mapped[datetime | None]
     # requested when the assistant hands the call over; then answered or unanswered.
     transfer_status: Mapped[str | None]
     screened_as_spam: Mapped[bool] = mapped_column(server_default=text("false"))

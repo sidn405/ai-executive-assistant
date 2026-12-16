@@ -52,6 +52,11 @@ class Document(BaseModel):
     source: Literal["manual", "assistant"]
     customer_id: UUID
     customer_name: str | None
+    call_id: UUID | None = Field(description="The call that drafted it, if any")
+    caller_said: str | None = Field(
+        default=None,
+        description="The name the caller gave, when it isn't the customer's; one document only",
+    )
     quote_id: UUID | None
     currency: str
     tax_label: str
@@ -160,6 +165,8 @@ def document(
         source=d.source,
         customer_id=d.customer_id,
         customer_name=row.customer_name,
+        call_id=d.call_id,
+        caller_said=row.caller_said,
         quote_id=d.quote_id,
         currency=d.currency,
         tax_label=d.tax_label,

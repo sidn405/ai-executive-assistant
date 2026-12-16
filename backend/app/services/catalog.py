@@ -12,11 +12,11 @@ from sqlalchemy.exc import IntegrityError
 from app.auth.tenancy import Access
 from app.errors import AppError
 from app.models import Faq, Service
-from app.services import audit
+from app.services import audit, pricing
 
 # Keeps both lists small enough to return whole and, later, to give to the assistant.
 MAX_ITEMS = 200
-PRICE = ("price_type", "price_minor")
+PRICE = ("price_type", "price_minor", "unit_name", "minimum_minor", "price_tiers")
 
 
 async def list_services(access: Access) -> list[Service]:
@@ -112,13 +112,7 @@ def _price(service: Service) -> dict[str, Any]:
 
 
 def _check_price(service: Service) -> None:
-    if service.price_type == "quote_only":
-        if service.price_minor is not None:
-            raise AppError(
-                422, "price_not_allowed", "A quote-only service can't have a price. Remove it."
-            )
-    elif service.price_minor is None:
-        raise AppError(422, "price_required", "Enter a price, or choose quote only.")
+    pricing.check(service)
 
 
 def _check_answer(faq: Faq) -> None:

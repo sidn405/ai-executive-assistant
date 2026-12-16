@@ -4,7 +4,7 @@ import { MemoryRouter } from "react-router";
 import { afterEach, expect, test, vi } from "vitest";
 import { App } from "./App";
 import { allSections } from "./navigation";
-import { parsePrice } from "./services/money";
+import { formatPrice, parsePrice } from "./services/money";
 
 const account = { id: "1", email: "owner@example.com", full_name: "Test Owner", businesses: [{ id: "b1", name: "Example Co", status: "onboarding", role: "owner", is_demo: false }] };
 const ready = { status: "ready", database: "up", redis: "up", mocked_providers: ["mail"], faults: [] };
@@ -128,7 +128,7 @@ test("unbuilt sections say so and show no figures", async () => {
 
 const aCall = {
   id: "k1", started_at: "2027-01-04T15:00:00Z", from_number: "+13125550177", customer_id: "p1", customer_name: "Dana Reyes",
-  status: "completed", duration_seconds: 95, transfer_status: "unanswered", screened_as_spam: false, fallback: null,
+  status: "completed", duration_seconds: 95, transfer_status: "unanswered", screened_as_spam: false, fallback: null, caller_name_differs: false,
   summary: { source: "claude", caller_name: "Dana Reyes", reason: "A deep clean next Friday.", summary: "Dana asked the deep clean price.", message: "Please call me back.", urgent: true },
 };
 const anApproval = {
@@ -165,6 +165,25 @@ test("a call shows its summary, transcript and decisions, and a decision is reco
   fireEvent.click(screen.getByRole("button", { name: "Approve" }));
   expect(await screen.findByText("Approved")).toBeTruthy();
   expect(sent(fetch, "POST", "/approvals/a1/decision")?.body).toEqual({ decision: "approved" });
+});
+
+test("a caller who gave another name is flagged, and nothing changes until the owner chooses", async () => {
+  let settled = false;
+  const brian = { ...aCall, customer_name: "Jason", caller_name_differs: true, summary: { ...aCall.summary, caller_name: "Brian Williams" } };
+  const fetch = serve({
+    "GET /calls/k1": () => Response.json({
+      ...(settled ? { ...brian, customer_id: "p9", customer_name: "Brian Williams", caller_name_differs: false } : brian),
+      transcript_expires_at: "2027-04-04T15:00:00Z", transcript: null, approvals: [],
+    }),
+    "POST /calls/k1/caller-name": () => { settled = true; return Response.json({ ...brian, caller_name_differs: false }); },
+  });
+  open("/calls/k1");
+  expect(await screen.findByText(/this number is saved as/)).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Rename Jason to Brian Williams" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Keep it as Jason" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Make Brian Williams a new customer" }));
+  await waitFor(() => expect(screen.queryByText(/this number is saved as/)).toBeNull());
+  expect(sent(fetch, "POST", "/calls/k1/caller-name")?.body).toEqual({ choice: "new_customer" });
 });
 
 const dana = {
@@ -630,7 +649,7 @@ const profile = {
 };
 const service = {
   id: "s1", name: "Deep clean", description: null, price_type: "quote_only", price_minor: null, currency: "USD",
-  duration_minutes: null, is_quotable: true, active: false,
+  unit_name: null, minimum_minor: null, price_tiers: null, duration_minutes: null, is_quotable: true, active: false,
 };
 const templates = [{ key: "general", name: "General business", summary: "Common questions.", services: [], questions: ["Where?"] }];
 
@@ -677,7 +696,7 @@ test("a price is sent in cents for the selected business", async () => {
     "PATCH /services/s1": () => Response.json(service),
   });
   open("/knowledge");
-  expect(await screen.findByText("Quote only")).toBeTruthy();
+  expect(await screen.findByText("Quote only · no length, so no appointment times")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Edit Deep clean" }));
   await fill({ Pricing: "fixed", "Price in US dollars": "ask me" }, "Save changes");
   expect(await screen.findByText(/Enter a price such as/)).toBeTruthy();
@@ -686,6 +705,50 @@ test("a price is sent in cents for the selected business", async () => {
   await waitFor(() => expect(sent(fetch, "PATCH", "/services/s1")).toMatchObject({
     headers: { "X-Tenant-Id": "b1" }, body: { price_type: "fixed", price_minor: 121990 },
   }));
+});
+
+test("a size-based price is sent as a rate or as rising bands", async () => {
+  const fetch = serve({
+    "GET /services": () => Response.json([service]),
+    "PATCH /services/s1": () => Response.json(service),
+  });
+  open("/knowledge");
+  fireEvent.click(await screen.findByRole("button", { name: "Edit Deep clean" }));
+  await fill({ Pricing: "per_unit", "Rate per unit in US dollars": "0.20", "What you count": "sq ft", "Minimum charge in US dollars (optional)": "150" }, "Save changes");
+  await waitFor(() => expect(sent(fetch, "PATCH", "/services/s1")?.body).toMatchObject({
+    price_type: "per_unit", price_minor: 20, unit_name: "sq ft", minimum_minor: 15000, price_tiers: null,
+  }));
+});
+
+test("price bands are read in order, and a bad one is refused before sending", async () => {
+  const fetch = serve({
+    "GET /services": () => Response.json([service]),
+    "PATCH /services/s1": () => Response.json(service),
+  });
+  open("/knowledge");
+  fireEvent.click(await screen.findByRole("button", { name: "Edit Deep clean" }));
+  await fill({ Pricing: "tiered", "What you count": "sq ft", "Band 1: up to": "1000", "Band 2: up to": "2000" }, "Add a band");
+  const [first, second, third] = screen.getAllByLabelText("Price in US dollars");
+  if (!first || !second || !third) throw new Error("three bands expected");
+  fireEvent.click(screen.getByRole("button", { name: "Remove the last band" }));
+  fireEvent.change(first, { target: { value: "225" } });
+  fireEvent.change(second, { target: { value: "ask me" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  expect(await screen.findByText(/Give band 2 a whole-number size and a price/)).toBeTruthy();
+  expect(sent(fetch, "PATCH", "/services/s1")).toBeUndefined();
+  fireEvent.change(second, { target: { value: "350" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  await waitFor(() => expect(sent(fetch, "PATCH", "/services/s1")?.body).toMatchObject({
+    price_type: "tiered", price_minor: null, unit_name: "sq ft",
+    price_tiers: [{ up_to: 1000, price_minor: 22500 }, { up_to: 2000, price_minor: 35000 }],
+  }));
+});
+
+test("prices per unit and by size read plainly", () => {
+  const base = { currency: "USD", minimum_minor: null, price_tiers: null, unit_name: "sq ft" } as const;
+  expect(formatPrice({ ...base, price_type: "per_unit", price_minor: 20, minimum_minor: 15000 })).toBe("$0.20 per sq ft, minimum $150.00");
+  expect(formatPrice({ ...base, price_type: "tiered", price_minor: null, price_tiers: [{ up_to: 1000, price_minor: 22500 }, { up_to: 2000, price_minor: 35000 }] }))
+    .toBe("up to 1,000 sq ft: $225.00 · up to 2,000 sq ft: $350.00");
 });
 
 test("prices are read exactly or not at all", () => {

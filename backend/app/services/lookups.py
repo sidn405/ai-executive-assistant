@@ -11,12 +11,11 @@ from sqlalchemy.dialects.postgresql import TSQUERY
 from app.auth.tenancy import Access
 from app.integrations.ports import Embedder
 from app.models import BusinessClosure, BusinessHours, BusinessProfile, Faq, Service
-from app.services import knowledge_documents
+from app.services import knowledge_documents, pricing
 
 Facts = dict[str, Any]
 
 WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
-PRICE_MEANING = {"fixed": "fixed price", "starting_at": "starting price", "hourly": "per hour"}
 CHECK = "Not on record. Say you need to check with the owner."
 
 
@@ -113,23 +112,22 @@ async def services(access: Access) -> Facts:
     return {"services": [{k: v for k, v in item.items() if v} for item in details]}
 
 
-async def service_price(access: Access, name: str) -> Facts:
+async def service_price(access: Access, name: str, size: float | None = None) -> Facts:
     found = await _active_services(access)
     service = next((s for s in found if s.name.casefold() == name.strip().casefold()), None)
     if service is None:
         return {"price": None, "note": CHECK, "services_offered": [s.name for s in found]}
-    if service.price_minor is None or not service.is_quotable:
+    if service.price_type == "quote_only" or not service.is_quotable:
         # A price kept private looks the same as no price, so it cannot be hinted at.
         return {
             "service": service.name,
             "price": None,
             "note": "The owner quotes this personally. Say you need to check with the owner.",
         }
-    return {
-        "service": service.name,
-        "price": f"{service.price_minor / 100:,.2f} {service.currency}",
-        "meaning": PRICE_MEANING[service.price_type],
-    }
+    facts: Facts = {"service": service.name, **pricing.describe(service)}
+    if service.price_type in pricing.SIZED and size is not None:
+        facts |= pricing.for_size(service, pricing.size_of(size))
+    return facts
 
 
 async def faqs(access: Access, query: str) -> Facts:

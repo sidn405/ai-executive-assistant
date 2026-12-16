@@ -37,6 +37,9 @@ class CallItem(BaseModel):
     screened_as_spam: bool
     fallback: Literal["message_mode", "speech"] | None
     summary: Summary | None = Field(description="None until written, about a minute after")
+    caller_name_differs: bool = Field(
+        description="The caller gave another name than the customer's, not yet settled"
+    )
 
 
 class TranscriptLine(BaseModel):
@@ -69,6 +72,14 @@ class Decision(BaseModel):
     decision: Literal["approved", "declined"]
 
 
+class NameSettled(BaseModel):
+    choice: service.NameChoice = Field(
+        description="rename: the customer takes the caller's name. new_customer: this call and "
+        "its quote, appointment, lead, task and requests move to a new customer with the "
+        "caller's name; the number stays. keep: leave it, and stop flagging it"
+    )
+
+
 def call_item(row: service.CallRow) -> dict[str, object]:
     call, summary = row.call, row.summary
     return {
@@ -82,6 +93,7 @@ def call_item(row: service.CallRow) -> dict[str, object]:
         "transfer_status": call.transfer_status,
         "screened_as_spam": call.screened_as_spam,
         "fallback": call.fallback,
+        "caller_name_differs": row.caller_name_differs,
         "summary": Summary(
             source=summary.source,
             caller_name=summary.caller_name,
@@ -143,6 +155,16 @@ async def get_call(current: CurrentBusiness, call_id: UUID) -> CallDetail:
                 ],
             }
         )
+
+
+@router.post("/calls/{call_id}/caller-name")
+async def settle_caller_name(
+    current: CurrentBusiness, call_id: UUID, given: NameSettled
+) -> CallItem:
+    """`409 names_match` when there is nothing to settle. Audited, without the names."""
+    async with current.open("admin") as access:
+        row = await service.settle_caller_name(access, call_id, given.choice)
+        return CallItem.model_validate(call_item(row))
 
 
 @router.get("/approvals")

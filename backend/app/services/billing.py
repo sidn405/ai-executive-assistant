@@ -22,13 +22,16 @@ from app.errors import AppError
 from app.models import (
     BillingDocument,
     BusinessProfile,
+    Call,
+    CallSummary,
     Customer,
     DocumentLine,
     DocumentSettings,
     Service,
 )
-from app.services import audit
+from app.services import audit, pricing
 from app.services.customers import changeable
+from app.services.names import names_differ
 
 Kind = Literal["quote", "invoice"]
 Outcome = Literal["accepted", "declined", "paid", "void"]
@@ -54,6 +57,7 @@ class DocumentRow:
     document: BillingDocument
     customer_name: str | None
     lines: Sequence[DocumentLine]
+    caller_said: str | None = None  # a caller's other name, until the owner settles it
 
     @property
     def number_text(self) -> str | None:
@@ -143,6 +147,7 @@ async def _lines(
     for position, line in enumerate(given, start=1):
         service = services.get(line.service_id) if line.service_id else None
         stored = service.price_minor if service is not None else None
+        allowed = pricing.stored_prices(service) if service is not None else set()
         unit = line.unit_price_cents if line.unit_price_cents is not None else stored
         if unit is None:
             raise AppError(
@@ -161,7 +166,7 @@ async def _lines(
                 unit_price_cents=unit,
                 line_total_cents=cents(line.quantity * unit),
                 service_id=service.id if service else None,
-                price_exception=stored is None or unit != stored,
+                price_exception=unit not in allowed,
             )
         )
     return rows
@@ -381,4 +386,20 @@ async def get_document(access: Access, document_id: UUID, *, lock: bool = False)
             .order_by(DocumentLine.position)
         )
     ).all()
-    return DocumentRow(row[0], row[1], lines)
+    return DocumentRow(row[0], row[1], lines, await _caller_said(access, row[0], row[1]))
+
+
+async def _caller_said(access: Access, document: BillingDocument, name: str | None) -> str | None:
+    """The name a caller gave on the call that drafted this, when it isn't the customer's."""
+    if document.call_id is None:
+        return None
+    found = (
+        await access.session.execute(
+            select(CallSummary.caller_name, Call.caller_name_kept_at)
+            .join(Call, Call.id == CallSummary.call_id)
+            .where(Call.id == document.call_id)
+        )
+    ).first()
+    if found is None or found[1] is not None:
+        return None
+    return found[0] if names_differ(name, found[0]) else None

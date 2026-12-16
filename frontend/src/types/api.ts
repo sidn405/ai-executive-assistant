@@ -464,6 +464,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/calls/{call_id}/caller-name": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Settle Caller Name
+         * @description `409 names_match` when there is nothing to settle. Audited, without the names.
+         */
+        post: operations["settle_caller_name_api_v1_calls__call_id__caller_name_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/approvals": {
         parameters: {
             query?: never;
@@ -1748,6 +1768,11 @@ export interface components {
             /** @description None until written, about a minute after */
             summary: components["schemas"]["Summary"] | null;
             /**
+             * Caller Name Differs
+             * @description The caller gave another name than the customer's, not yet settled
+             */
+            caller_name_differs: boolean;
+            /**
              * Transcript
              * @description None once erased, after the period set under Business details
              */
@@ -1796,6 +1821,11 @@ export interface components {
             fallback: ("message_mode" | "speech") | null;
             /** @description None until written, about a minute after */
             summary: components["schemas"]["Summary"] | null;
+            /**
+             * Caller Name Differs
+             * @description The caller gave another name than the customer's, not yet settled
+             */
+            caller_name_differs: boolean;
         };
         /** Calls */
         Calls: {
@@ -2034,6 +2064,16 @@ export interface components {
             customer_id: string;
             /** Customer Name */
             customer_name: string | null;
+            /**
+             * Call Id
+             * @description The call that drafted it, if any
+             */
+            call_id: string | null;
+            /**
+             * Caller Said
+             * @description The name the caller gave, when it isn't the customer's; one document only
+             */
+            caller_said?: string | null;
             /** Quote Id */
             quote_id: string | null;
             /** Currency */
@@ -2483,6 +2523,15 @@ export interface components {
              */
             other_id: string;
         };
+        /** NameSettled */
+        NameSettled: {
+            /**
+             * Choice
+             * @description rename: the customer takes the caller's name. new_customer: this call and its quote, appointment, lead, task and requests move to a new customer with the caller's name; the number stays. keep: leave it, and stop flagging it
+             * @enum {string}
+             */
+            choice: "rename" | "new_customer" | "keep";
+        };
         /** NewAppointment */
         NewAppointment: {
             /**
@@ -2627,9 +2676,15 @@ export interface components {
              * Price Type
              * @enum {string}
              */
-            price_type: "fixed" | "starting_at" | "hourly" | "quote_only";
+            price_type: "fixed" | "starting_at" | "hourly" | "per_unit" | "tiered" | "quote_only";
             /** Price Minor */
             price_minor?: number | null;
+            /** Unit Name */
+            unit_name?: string | null;
+            /** Minimum Minor */
+            minimum_minor?: number | null;
+            /** Price Tiers */
+            price_tiers?: components["schemas"]["PriceTier"][] | null;
             /** Duration Minutes */
             duration_minutes?: number | null;
             /**
@@ -2746,6 +2801,19 @@ export interface components {
             refund?: string | null;
             /** Payment */
             payment?: string | null;
+        };
+        /** PriceTier */
+        PriceTier: {
+            /**
+             * Up To
+             * @description Largest size
+             */
+            up_to: number;
+            /**
+             * Price Minor
+             * @description In cents
+             */
+            price_minor: number;
         };
         /** Profile */
         Profile: {
@@ -2892,9 +2960,21 @@ export interface components {
              * Price Type
              * @enum {string}
              */
-            price_type: "fixed" | "starting_at" | "hourly" | "quote_only";
-            /** Price Minor */
+            price_type: "fixed" | "starting_at" | "hourly" | "per_unit" | "tiered" | "quote_only";
+            /**
+             * Price Minor
+             * @description For per_unit, the rate per unit
+             */
             price_minor: number | null;
+            /** Unit Name */
+            unit_name: string | null;
+            /** Minimum Minor */
+            minimum_minor: number | null;
+            /**
+             * Price Tiers
+             * @description For tiered: sizes rising
+             */
+            price_tiers: components["schemas"]["PriceTier"][] | null;
             /** Currency */
             currency: string;
             /** Duration Minutes */
@@ -2911,9 +2991,15 @@ export interface components {
             /** Description */
             description?: string | null;
             /** Price Type */
-            price_type?: ("fixed" | "starting_at" | "hourly" | "quote_only") | null;
+            price_type?: ("fixed" | "starting_at" | "hourly" | "per_unit" | "tiered" | "quote_only") | null;
             /** Price Minor */
             price_minor?: number | null;
+            /** Unit Name */
+            unit_name?: string | null;
+            /** Minimum Minor */
+            minimum_minor?: number | null;
+            /** Price Tiers */
+            price_tiers?: components["schemas"]["PriceTier"][] | null;
             /** Duration Minutes */
             duration_minutes?: number | null;
             /** Is Quotable */
@@ -4155,6 +4241,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CallDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    settle_caller_name_api_v1_calls__call_id__caller_name_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path: {
+                call_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NameSettled"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CallItem"];
                 };
             };
             /** @description Validation Error */
