@@ -16,6 +16,7 @@ CALL_EMAIL = "call_email"
 TASK_REMINDER = "task_reminder"
 DOCUMENT_EMAIL = "document_email"
 EMBED_DOCUMENT = "embed_document"
+CALENDAR_SYNC = "calendar_sync"
 # The caller's last words can still be being stored when Twilio reports the end of the call.
 SUMMARY_DELAY = timedelta(seconds=15)
 AccountEmailPurpose = Literal["verify", "reset", "password_changed"]
@@ -103,6 +104,11 @@ async def enqueue_embedding(
 async def queue_missing_embeddings(session: AsyncSession, model: str) -> int:
     """Across businesses: one job per document whose passages have no numbers from `model`."""
     return int(await session.scalar(select(func.queue_missing_embeddings(model))) or 0)
+
+
+async def queue_calendar_syncs(session: AsyncSession) -> int:
+    """Across businesses: a sync for each connected calendar, unless one is already queued."""
+    return int(await session.scalar(select(func.queue_calendar_syncs())) or 0)
 
 
 async def _add(session: AsyncSession, kind: str, payload: dict[str, Any]) -> None:

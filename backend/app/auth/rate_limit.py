@@ -30,6 +30,8 @@ EMAIL_ADDRESS = Limit("email-address", 5, 60 * 60)
 TOKEN_IP = Limit("token-ip", 30, 15 * 60)
 CREATE_BUSINESS = Limit("create-business", 10, 24 * 60 * 60)
 CHAT = Limit("chat", 40, 5 * 60)
+# Password tries and sign-ins to a calendar, per business.
+CALENDAR_CONNECT = Limit("calendar-connect", 10, 60 * 60)
 
 
 def network(ip: str | None) -> str:

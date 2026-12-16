@@ -6,6 +6,7 @@ import { Loading } from "../../components/Status";
 import { useBusiness } from "../../hooks/useBusiness";
 import type { Appointment, BookingSettings, CustomerItem, Service } from "../../services/api";
 import { OwnersOnly } from "../calls/OwnersOnly";
+import { CalendarSync } from "./CalendarSync";
 import { button, CustomerPicker, quiet } from "./Customers";
 import { fromInput, toInput } from "./Tasks";
 
@@ -46,9 +47,9 @@ function Diary() {
   return (
     <div className="space-y-8">
       <p className="text-muted">
-        Free times come from your opening hours, closures, service lengths and buffer. On a call, the assistant can hold a free time for
-        you to approve or decline here. Nothing is sent to the customer: please let them know yourself. Syncing with Apple, Google and
-        Outlook calendars is a later step.
+        Free times come from your opening hours, closures, service lengths and buffer, and from your own calendar if you connect it
+        below. On a call, the assistant can hold a free time for you to approve or decline here. Nothing is sent to the customer:
+        please let them know yourself.
       </p>
       <section aria-labelledby="waiting">
         <h2 id="waiting" className="mb-2 font-medium">Waiting for your approval</h2>
@@ -64,6 +65,7 @@ function Diary() {
         {adding && <div className="mb-4"><NewAppointment close={() => setAdding(false)} /></div>}
         {!coming.data ? <Loading error={coming.error} retry={coming.refetch} /> : <Days appointments={coming.data} />}
       </section>
+      <CalendarSync />
       <Settings />
     </div>
   );

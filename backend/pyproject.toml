@@ -11,6 +11,7 @@ dependencies = [
     "cryptography>=51.0.1",
     "fastapi>=0.168.0",
     "httpx>=0.29.0",
+    "icalendar>=7",
     "pydantic-settings>=2.16.4",
     "pypdf>=6",
     "redis>=8.2.0",
@@ -63,5 +64,5 @@ dev = [
 
 [[tool.mypy.overrides]]
 # These ship without type information.
-module = ["twilio.*", "weasyprint.*", "cffi.*"]
+module = ["twilio.*", "weasyprint.*", "cffi.*", "dateutil.*"]
 ignore_missing_imports = true

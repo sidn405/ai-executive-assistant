@@ -435,6 +435,7 @@ const calendar = {
   "GET /appointments?status=pending*": () => Response.json([anAppointment]),
   "GET /appointments?status=confirmed*": () => Response.json([]),
   "GET /appointments/settings": () => Response.json({ buffer_minutes: 15, booking_days_ahead: 30 }),
+  "GET /calendar/connection": () => Response.json({ connection: null, available: { apple: true, google: false, microsoft: false, mock: false } }),
 };
 
 test("a time the assistant held is approved on the calendar", async () => {
@@ -472,6 +473,66 @@ test("a free time fills in a new appointment's start", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Add appointment" }));
   await waitFor(() => expect(sent(fetch, "POST", "/appointments")).toBeTruthy());
   expect(sent(fetch, "POST", "/appointments")?.body).toEqual({ starts_at: free.replace("Z", ".000Z"), notes: "", customer_id: null, service_id: "s1" });
+});
+
+const connected = {
+  provider: "apple", account_name: "owner@example.com", write_calendar_id: null, write_calendar_name: null, busy_calendar_ids: [],
+  last_synced_at: null, problem: null, problem_at: null, connected_at: "2027-01-01T00:00:00Z",
+};
+const home = "https://p01-caldav.icloud.com/1/calendars/home/";
+const work = "https://p01-caldav.icloud.com/1/calendars/work/";
+
+test("an Apple calendar is connected with an app-specific password, then chosen", async () => {
+  let state: object = { connection: null, available: { apple: true, google: false, microsoft: false, mock: false } };
+  const fetch = serve({
+    ...calendar,
+    "GET /calendar/connection": () => Response.json(state),
+    "POST /calendar/connection/apple": () => {
+      state = { ...state, connection: connected };
+      return Response.json(state, { status: 201 });
+    },
+    "GET /calendar/connection/calendars": () => Response.json([
+      { id: home, name: "Home", writable: true },
+      { id: work, name: "Work", writable: true },
+      { id: "h", name: "US Holidays", writable: false },
+    ]),
+    "PUT /calendar/connection/calendars": () => Response.json(state),
+  });
+  open("/calendar");
+  expect(await screen.findByText(/Google and Outlook can’t be connected on this site yet/)).toBeTruthy();
+  expect((screen.getByRole("button", { name: "Connect Google Calendar" }) as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Connect Apple iCloud" }));
+  await fill({ "Apple ID": "owner@example.com", "App-specific password": "abcd-efgh-ijkl-mnop" }, "Connect");
+  await waitFor(() => expect(sent(fetch, "POST", "/calendar/connection/apple")?.body)
+    .toEqual({ apple_id: "owner@example.com", app_password: "abcd-efgh-ijkl-mnop" }));
+  expect(await screen.findByText("Put appointments in")).toBeTruthy();
+  // Only calendars that take events can be chosen for appointments; any can block times.
+  expect(screen.getAllByRole("radio").map((r) => (r as HTMLInputElement).value)).toEqual([home, work]);
+  fireEvent.click(screen.getByRole("radio", { name: "Home" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Work" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save calendars" }));
+  await waitFor(() => expect(sent(fetch, "PUT", "/calendar/connection/calendars")?.body)
+    .toEqual({ write_calendar_id: home, busy_calendar_ids: [work] }));
+});
+
+test("a calendar that no longer accepts its sign-in says so", async () => {
+  serve({
+    ...calendar,
+    "GET /calendar/connection": () => Response.json({
+      connection: { ...connected, write_calendar_id: home, write_calendar_name: "Home", busy_calendar_ids: [home], problem: "signed_out" },
+      available: { apple: true, google: true, microsoft: true, mock: false },
+    }),
+  });
+  open("/calendar");
+  expect(await screen.findByText(/no longer accepts the sign-in/)).toBeTruthy();
+  expect((screen.getByRole("button", { name: "Sync now" }) as HTMLButtonElement).disabled).toBe(true);
+  expect(screen.getByText(/Appointments go to “Home”/)).toBeTruthy();
+});
+
+test("coming back from a cancelled Google sign-in explains it", async () => {
+  serve(calendar);
+  open("/calendar?calendar_error=sign_in_cancelled");
+  expect(await screen.findByText("The sign-in was cancelled, so nothing was connected.")).toBeTruthy();
 });
 
 test("the dashboard counts appointments", async () => {

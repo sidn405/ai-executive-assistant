@@ -1,9 +1,9 @@
 """Appointments and the free times they leave.
 
 Free times come only from stored records: opening hours, closures, the service's length, the
-buffer and the appointments already held. The database's exclusion constraint is what stops two
-held or confirmed appointments from overlapping; the free-time check before it only avoids
-offering times that are known to be taken.
+buffer, the appointments already held, and busy times copied from the owner's own calendar.
+The database's exclusion constraint is what stops two held or confirmed appointments from
+overlapping; the free-time check before it only avoids offering times known to be taken.
 """
 
 from collections.abc import AsyncIterator, Sequence
@@ -14,7 +14,7 @@ from typing import Any, Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
 
 from app.auth.tenancy import Access
@@ -24,6 +24,7 @@ from app.models import (
     BusinessClosure,
     BusinessHours,
     BusinessProfile,
+    CalendarBusyTime,
     Customer,
     Service,
 )
@@ -97,6 +98,15 @@ async def free_times(
             )
         )
     ).all()
+    # The owner's own events, with the same buffer after them as after an appointment.
+    owners = (
+        await access.session.execute(
+            select(CalendarBusyTime.starts_at, CalendarBusyTime.ends_at + cal.buffer).where(
+                CalendarBusyTime.starts_at < window[1], CalendarBusyTime.ends_at > window[0]
+            )
+        )
+    ).all()
+    busy = [*busy, *owners]
     earliest = now + NOTICE
     found: list[datetime] = []
     day = first_day
@@ -158,7 +168,13 @@ async def book(
         changes={"status": status},
         actor_type="user" if access.user_id else "assistant",
     )
+    await request_calendar_sync(access)
     return appointment
+
+
+async def request_calendar_sync(access: Access) -> None:
+    """Soon after any change, if the business has a calendar connected. Queues nothing if not."""
+    await access.session.execute(text("SELECT request_calendar_sync()"))
 
 
 @asynccontextmanager
@@ -243,6 +259,7 @@ async def decide(access: Access, appointment_id: UUID, decision: Decision) -> No
     audit.record(
         access, "appointment.decide", target=appointment_id, changes={"decision": decision}
     )
+    await request_calendar_sync(access)
 
 
 async def cancel(access: Access, appointment_id: UUID) -> None:
@@ -251,6 +268,7 @@ async def cancel(access: Access, appointment_id: UUID) -> None:
         raise AppError(409, "not_active", "This appointment was already declined or cancelled.")
     appointment.status = "cancelled"
     audit.record(access, "appointment.cancel", target=appointment_id)
+    await request_calendar_sync(access)
 
 
 async def update(access: Access, appointment_id: UUID, changes: dict[str, Any]) -> None:
@@ -271,6 +289,51 @@ async def update(access: Access, appointment_id: UUID, changes: dict[str, Any]) 
             setattr(appointment, name, value)
     fields = sorted(changes.keys() - {"ends_at", "held_until"})
     audit.record(access, "appointment.update", target=appointment_id, changes={"fields": fields})
+    await request_calendar_sync(access)
+
+
+async def move_from_calendar(
+    access: Access, appointment_id: UUID, starts_at: datetime, ends_at: datetime
+) -> bool:
+    """The owner moved the appointment in their own calendar. False, and nothing changed, if the
+    new time overlaps another held appointment: the database still allows only one."""
+    appointment = await _locked(access, appointment_id)
+    if appointment.status not in HOLDING or ends_at <= starts_at:
+        return False
+    buffer = appointment.held_until - appointment.ends_at
+    try:
+        async with _refused_if_taken(access):
+            appointment.starts_at, appointment.ends_at = starts_at, ends_at
+            appointment.held_until = ends_at + buffer
+    except AppError as refused:
+        if refused.code != "time_taken":
+            raise
+        await access.session.refresh(appointment)
+        return False
+    audit.record(
+        access,
+        "appointment.update",
+        target=appointment_id,
+        changes={"fields": ["starts_at"], "source": "calendar"},
+        actor_type="system",
+    )
+    return True
+
+
+async def cancel_from_calendar(access: Access, appointment_id: UUID) -> bool:
+    """The owner deleted the appointment from their own calendar."""
+    appointment = await _locked(access, appointment_id)
+    if appointment.status not in HOLDING:
+        return False
+    appointment.status = "cancelled"
+    audit.record(
+        access,
+        "appointment.cancel",
+        target=appointment_id,
+        changes={"source": "calendar"},
+        actor_type="system",
+    )
+    return True
 
 
 async def settings(access: Access) -> tuple[int, int]:

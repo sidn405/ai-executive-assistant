@@ -81,7 +81,7 @@ async def auth(migrated: TestDatabaseSettings, tmp_path: Path) -> AsyncIterator[
             text(
                 "UPDATE outbox_events SET status = 'done', payload = '{}' "
                 "WHERE status IN ('pending', 'processing') "
-                "AND (kind LIKE 'call\\_%' OR kind = 'embed_document')"
+                "AND (kind LIKE 'call\\_%' OR kind IN ('embed_document', 'calendar_sync'))"
             )
         )
     await engine.dispose()
