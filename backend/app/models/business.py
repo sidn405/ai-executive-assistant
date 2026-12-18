@@ -53,6 +53,8 @@ class BusinessProfile(Updated, TenantOwned, Base):
     emergency_procedure: Mapped[str | None]
     # How long what callers said is kept. The record that a call happened stays.
     call_transcript_days: Mapped[int] = mapped_column(SmallInteger, server_default=text("90"))
+    # Whether a call where the caller said nothing is emailed. Off: it's only in call history.
+    email_silent_calls: Mapped[bool] = mapped_column(server_default=text("false"))
     # Appointments: time kept free after each one, and how far ahead the assistant may offer.
     buffer_minutes: Mapped[int] = mapped_column(SmallInteger, server_default=text("0"))
     booking_days_ahead: Mapped[int] = mapped_column(SmallInteger, server_default=text("30"))

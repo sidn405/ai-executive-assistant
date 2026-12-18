@@ -3,7 +3,7 @@ from typing import Annotated, ClassVar, Self
 from uuid import UUID
 
 from fastapi import APIRouter, Request
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
 
 from app.api.fields import (
     Changes,
@@ -104,6 +104,9 @@ class Profile(BaseModel):
     policies: Policies
     emergency_procedure: str | None
     call_transcript_days: int = Field(description="Days what callers said is kept")
+    email_silent_calls: bool = Field(
+        description="Email the owners about calls where the caller said nothing"
+    )
     hours: list[Hours]
     closures: list[Closure]
     version: int
@@ -120,6 +123,7 @@ class ProfileChanges(Changes):
             "hours",
             "closures",
             "call_transcript_days",
+            "email_silent_calls",
         }
     )
 
@@ -137,6 +141,7 @@ class ProfileChanges(Changes):
     policies: Policies | None = None
     emergency_procedure: OptionalText = None
     call_transcript_days: Annotated[int, Field(ge=1, le=365)] | None = None
+    email_silent_calls: StrictBool | None = None
     hours: Annotated[list[Hours], Field(max_length=70)] | None = None
     closures: Annotated[list[Closure], Field(max_length=100)] | None = None
 
@@ -157,6 +162,7 @@ def present(profile: business.Profile) -> Profile:
         policies=Policies.model_validate(details.policies),
         emergency_procedure=details.emergency_procedure,
         call_transcript_days=details.call_transcript_days,
+        email_silent_calls=details.email_silent_calls,
         hours=[Hours.model_validate(h) for h in profile.hours],
         closures=[Closure.model_validate(c) for c in profile.closures],
         version=details.version,

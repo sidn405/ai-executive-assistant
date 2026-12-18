@@ -2844,6 +2844,11 @@ export interface components {
              * @description Days what callers said is kept
              */
             call_transcript_days: number;
+            /**
+             * Email Silent Calls
+             * @description Email the owners about calls where the caller said nothing
+             */
+            email_silent_calls: boolean;
             /** Hours */
             hours: components["schemas"]["Hours"][];
             /** Closures */
@@ -2882,6 +2887,8 @@ export interface components {
             emergency_procedure?: string | null;
             /** Call Transcript Days */
             call_transcript_days?: number | null;
+            /** Email Silent Calls */
+            email_silent_calls?: boolean | null;
             /** Hours */
             hours?: components["schemas"]["Hours"][] | null;
             /** Closures */
