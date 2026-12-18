@@ -51,6 +51,8 @@ EXTRA_POLICIES = {
     ("knowledge_chunks", "embedding_sweep", "SELECT", "vea_owner"),
     # For request_calendar_sync and queue_calendar_syncs only: finds connections to sync.
     ("calendar_connections", "calendar_sweep", "SELECT", "vea_owner"),
+    # And which accounts still hold events written for appointments, to remove them.
+    ("calendar_event_links", "calendar_sweep", "SELECT", "vea_owner"),
 }
 # Functions that run with the owner's rights. Adding one here is a security decision.
 OWNER_FUNCTIONS = {

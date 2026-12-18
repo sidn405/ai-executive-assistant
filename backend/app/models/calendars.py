@@ -9,6 +9,7 @@ from sqlalchemy import (
     LargeBinary,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column
@@ -19,7 +20,10 @@ PROBLEMS = ("signed_out", "calendar_gone", "unavailable", "unexpected")
 
 
 class CalendarConnection(Updated, TenantOwned, Base):
-    """The owner's own calendar account; one a business.
+    """One of the owner's own calendar accounts; a business may connect up to five.
+
+    A non-null `write_calendar_id` marks the one account appointments are written to: at most
+    one a business. Every account's `busy_calendar_ids` block times.
 
     `credentials` is sealed with CALENDAR_CREDENTIALS_KEY and bound to this row, so it never
     leaves the server readable and can't be copied to another business's row.
@@ -27,8 +31,20 @@ class CalendarConnection(Updated, TenantOwned, Base):
 
     __tablename__ = "calendar_connections"
     __table_args__ = (
-        UniqueConstraint("tenant_id"),
         UniqueConstraint("tenant_id", "id"),
+        Index(
+            "uq_calendar_connections_bookings",
+            "tenant_id",
+            unique=True,
+            postgresql_where=text("write_calendar_id IS NOT NULL"),
+        ),
+        Index(
+            "uq_calendar_connections_account",
+            "tenant_id",
+            "provider",
+            text("lower(account_name)"),
+            unique=True,
+        ),
         one_of("provider", "apple", "google", "microsoft", "mock"),
         CheckConstraint(
             "problem IS NULL OR problem IN ('signed_out', 'calendar_gone', 'unavailable', "

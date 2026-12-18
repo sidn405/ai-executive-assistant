@@ -1,14 +1,19 @@
-"""Two-way sync between appointments and the owner's own Apple, Google or Outlook calendar.
+"""Two-way sync between appointments and the owner's own Apple, Google or Outlook calendars.
+
+A business may connect up to five accounts. Appointments go to one calendar in one of them;
+any calendar in any of them can block times. Each account syncs on its own.
 
 - Appointments held or confirmed in the app are written to the calendar the owner chose; a held
-  one is marked tentative. Declined and cancelled ones are removed from it.
+  one is marked tentative. Declined and cancelled ones are removed from it. When the owner sends
+  appointments to another account, the old one removes the events it wrote, then the new one
+  writes them.
 - When the owner moves or deletes one of those in their calendar, the app follows: audited as
   coming from the calendar. If the app changed it too since the last sync, the app's version wins.
   A move onto a time another appointment holds is refused, and the calendar is put back.
 - The owner's other events block those times from being offered. Only their times are kept.
 
-The provider is called with no transaction open. A lease on the connection keeps two syncs of
-one business from running at once.
+The provider is called with no transaction open. A lease on the account being synced keeps two
+syncs of one business, of any of its accounts, from running at once.
 """
 
 from collections.abc import Sequence
@@ -21,6 +26,7 @@ from zoneinfo import ZoneInfo
 import structlog
 from sqlalchemy import delete, func, insert, or_, select, text
 from sqlalchemy import update as sql_update
+from sqlalchemy.exc import IntegrityError
 
 from app.auth.sealed import SealError, SignInState, challenge
 from app.auth.tenancy import Access
@@ -53,6 +59,7 @@ MAX_WRITES = 60  # events written in one sync; the rest go in the next, queued a
 BEFORE = timedelta(days=1)  # how far back the window starts
 MAX_BUSY = 5_000
 MAX_BUSY_CALENDARS = 20
+MAX_CONNECTIONS = 5
 NEVER = datetime(1970, 1, 1, tzinfo=UTC)
 
 Problem = Literal["signed_out", "calendar_gone", "unavailable", "unexpected"]
@@ -66,14 +73,16 @@ class SyncBusy(Exception):
 
 
 @dataclass(frozen=True)
-class ConnectionView:
-    connection: CalendarConnection | None
+class ConnectionsView:
+    connections: list[CalendarConnection]
     available: dict[CalendarProvider, bool]
 
 
-async def status(access: Access, providers: CalendarProviders) -> ConnectionView:
-    found = await access.session.scalar(select(CalendarConnection))
-    return ConnectionView(found, providers.available())
+async def status(access: Access, providers: CalendarProviders) -> ConnectionsView:
+    found = await access.session.scalars(
+        select(CalendarConnection).order_by(CalendarConnection.created_at, CalendarConnection.id)
+    )
+    return ConnectionsView(list(found), providers.available())
 
 
 async def connect_apple(
@@ -81,7 +90,7 @@ async def connect_apple(
 ) -> CalendarConnection:
     """Checks the password by listing the calendars before keeping it."""
     _require(providers, "apple")
-    await _not_connected(access)
+    await _room(access, "apple", username)
     client = providers.client("apple", {"username": username, "password": password})
     try:
         found = await client.calendars()
@@ -94,9 +103,9 @@ async def connect_apple(
 
 async def connect_mock(access: Access, providers: CalendarProviders) -> CalendarConnection:
     _require(providers, "mock")
-    await _not_connected(access)
+    await _room(access, "mock", PRACTICE)
     client = providers.client("mock", {"account": f"mock-{uuid4()}"})
-    return await _save(access, providers, client, "Practice calendar", await client.calendars())
+    return await _save(access, providers, client, PRACTICE, await client.calendars())
 
 
 def start_sign_in(
@@ -138,7 +147,7 @@ async def finish_sign_in(
     if state.user_id != access.user_id or state.tenant_id != access.tenant_id:
         raise AppError(400, "sign_in_expired", "That sign-in has expired. Start again.")
     _require(providers, state.provider)
-    await _not_connected(access)
+    await _room(access, state.provider, None)
     assert providers.sealer  # noqa: S101 - checked by _require
     verifier = providers.sealer.verifier(state.nonce)
     try:
@@ -154,9 +163,11 @@ async def finish_sign_in(
     return await _save(access, providers, client, client.account, found)
 
 
-async def calendars(access: Access, providers: CalendarProviders) -> list[CalendarInfo]:
-    """The connected account's calendars, asked of the provider now."""
-    connection, client = await _client(access, providers)
+async def calendars(
+    access: Access, providers: CalendarProviders, connection_id: UUID
+) -> list[CalendarInfo]:
+    """One connected account's calendars, asked of the provider now."""
+    connection, client = await _client(access, providers, connection_id)
     try:
         return await client.calendars()
     except CalendarError as error:
@@ -169,41 +180,58 @@ async def calendars(access: Access, providers: CalendarProviders) -> list[Calend
 async def choose(
     access: Access,
     providers: CalendarProviders,
-    write_calendar_id: str,
+    connection_id: UUID,
+    write_calendar_id: str | None,
     busy_calendar_ids: Sequence[str],
 ) -> CalendarConnection:
-    """Which calendar appointments go to, and which ones block times. Only ids the provider
-    lists are accepted, so a request can't point the sync anywhere else."""
-    found = {c.id: c for c in await calendars(access, providers)}
-    chosen = found.get(write_calendar_id)
-    if chosen is None or not chosen.writable:
+    """For one account: whether appointments go to one of its calendars, and which of its
+    calendars block times. Choosing a calendar here stops appointments going to any other
+    account. Only ids the provider lists are accepted, so a request can't point the sync
+    anywhere else."""
+    found = {c.id: c for c in await calendars(access, providers, connection_id)}
+    chosen = found.get(write_calendar_id) if write_calendar_id is not None else None
+    if write_calendar_id is not None and (chosen is None or not chosen.writable):
         raise AppError(422, "calendar_not_writable", "Choose a calendar you can add events to.")
-    busy = list(dict.fromkeys([write_calendar_id, *busy_calendar_ids]))
+    busy = list(dict.fromkeys([*([chosen.id] if chosen else []), *busy_calendar_ids]))
     if any(b not in found for b in busy) or len(busy) > MAX_BUSY_CALENDARS:
         raise AppError(422, "unknown_calendar", "Choose calendars from the list.")
-    connection = await _locked(access)
-    connection.write_calendar_id = chosen.id
-    connection.write_calendar_name = chosen.name
+    every = await _all_locked(access)
+    connection = _one(every, connection_id)
+    if chosen:
+        for other in every:
+            if other.id != connection.id and other.write_calendar_id is not None:
+                other.write_calendar_id = other.write_calendar_name = None
+        await access.session.flush()  # at most one account takes appointments
+    connection.write_calendar_id = chosen.id if chosen else None
+    connection.write_calendar_name = chosen.name if chosen else None
     connection.busy_calendar_ids = busy
     connection.problem = connection.problem_at = None
-    audit.record(access, "calendar.choose", target=connection.id, changes={"busy": len(busy)})
+    audit.record(
+        access,
+        "calendar.choose",
+        target=connection.id,
+        changes={"busy": len(busy), "appointments": chosen is not None},
+    )
     await appointments.request_calendar_sync(access)
     return connection
 
 
 async def sync_now(access: Access) -> None:
-    connection = await _locked(access)
-    if connection.problem == "signed_out":
-        raise AppError(409, "calendar_signed_out", "Connect the calendar again first.")
-    if connection.write_calendar_id is None:
+    every = await _all_locked(access)
+    if not every:
+        raise AppError(404, "no_calendar", "No calendar is connected.")
+    ready = [c for c in every if c.write_calendar_id or c.busy_calendar_ids]
+    if not ready:
         raise AppError(409, "no_calendar_chosen", "Choose a calendar first.")
+    if all(c.problem == "signed_out" for c in ready):
+        raise AppError(409, "calendar_signed_out", "Connect the calendar again first.")
     await appointments.request_calendar_sync(access)
 
 
-async def disconnect(access: Access, providers: CalendarProviders) -> None:
-    """Forgets the account and the busy times copied from it. Events already written to the
+async def disconnect(access: Access, providers: CalendarProviders, connection_id: UUID) -> None:
+    """Forgets one account and the busy times copied from it. Events already written to its
     calendar stay there. A Google sign-in is also revoked at Google, if it can be reached."""
-    connection = await _locked(access)
+    connection = _one(await _all_locked(access), connection_id)
     if connection.provider == "google" and providers.sealer:
         try:
             stored = providers.sealer.open(connection.credentials, access.tenant_id, connection.id)
@@ -228,9 +256,35 @@ def _require(providers: CalendarProviders, provider: str) -> None:
         raise AppError(409, "calendar_not_set_up", "That calendar isn't set up on this site yet.")
 
 
-async def _not_connected(access: Access) -> None:
-    if await access.session.scalar(select(CalendarConnection.id)):
-        raise AppError(409, "calendar_already_connected", "Disconnect the current calendar first.")
+PRACTICE = "Practice calendar"
+
+
+def _already() -> AppError:
+    return AppError(409, "calendar_already_connected", "That account is already connected.")
+
+
+async def _room(
+    access: Access, provider: str, account_name: str | None, *, hold: bool = False
+) -> None:
+    """Room for one more account, and not one already connected (when its name is known).
+    Checked before asking the provider, without holding anything, then again when saving,
+    holding the business's accounts so two connects can't both fit."""
+    every = (
+        await _all_locked(access)
+        if hold
+        else list(await access.session.scalars(select(CalendarConnection)))
+    )
+    if len(every) >= MAX_CONNECTIONS:
+        raise AppError(
+            409,
+            "too_many_calendars",
+            f"Up to {MAX_CONNECTIONS} calendar accounts can be connected.",
+        )
+    if account_name is not None and any(
+        c.provider == provider and c.account_name.casefold() == account_name.casefold()
+        for c in every
+    ):
+        raise _already()
 
 
 async def _save(
@@ -242,8 +296,13 @@ async def _save(
 ) -> CalendarConnection:
     assert providers.sealer  # noqa: S101 - checked by _require
     connection_id = uuid4()
+    await _room(access, client.provider, account_name, hold=True)
     writable = [c for c in found if c.writable]
-    chosen = writable[0] if len(writable) == 1 else None  # more than one: the owner chooses
+    only = writable[0] if len(writable) == 1 else None  # more than one: the owner chooses
+    taken = await access.session.scalar(
+        select(CalendarConnection.id).where(CalendarConnection.write_calendar_id.is_not(None))
+    )
+    chosen = None if taken else only  # appointments already go to another account
     connection = CalendarConnection(
         id=connection_id,
         tenant_id=access.tenant_id,
@@ -252,20 +311,18 @@ async def _save(
         credentials=providers.sealer.seal(client.credentials(), access.tenant_id, connection_id),
         write_calendar_id=chosen.id if chosen else None,
         write_calendar_name=chosen.name if chosen else None,
-        busy_calendar_ids=[chosen.id] if chosen else [],
+        busy_calendar_ids=[only.id] if only else [],
         connected_by=access.user_id,
     )
     access.session.add(connection)
     try:
         await access.session.flush()
-    except Exception:
-        raise AppError(
-            409, "calendar_already_connected", "Disconnect the current calendar first."
-        ) from None
+    except IntegrityError:
+        raise _already() from None
     audit.record(
         access, "calendar.connect", target=connection_id, changes={"provider": client.provider}
     )
-    if chosen:
+    if only:
         await appointments.request_calendar_sync(access)
     return connection
 
@@ -284,17 +341,27 @@ def _refused(error: CalendarError, provider: str) -> AppError:
     return AppError(502, "calendar_failed", "The calendar answered unexpectedly. Try again.")
 
 
-async def _locked(access: Access) -> CalendarConnection:
-    found = await access.session.scalar(select(CalendarConnection).with_for_update())
-    if found is None:
-        raise AppError(404, "no_calendar", "No calendar is connected.")
-    return found
+async def _all_locked(access: Access) -> list[CalendarConnection]:
+    """The business's accounts, held until the request ends, oldest first."""
+    found = await access.session.scalars(
+        select(CalendarConnection)
+        .order_by(CalendarConnection.created_at, CalendarConnection.id)
+        .with_for_update()
+    )
+    return list(found)
+
+
+def _one(every: list[CalendarConnection], connection_id: UUID) -> CalendarConnection:
+    for connection in every:
+        if connection.id == connection_id:
+            return connection
+    raise AppError(404, "no_calendar", "That calendar isn't connected.")
 
 
 async def _client(
-    access: Access, providers: CalendarProviders
+    access: Access, providers: CalendarProviders, connection_id: UUID
 ) -> tuple[CalendarConnection, CalendarClient]:
-    connection = await _locked(access)
+    connection = _one(await _all_locked(access), connection_id)
     if providers.sealer is None:
         raise AppError(409, "calendar_not_set_up", "That calendar isn't set up on this site yet.")
     try:
@@ -363,6 +430,8 @@ class _Plan:
     busy: list[tuple[datetime, datetime]]
     seen: dict[UUID, datetime]  # each appointment's version when read, before the provider calls
     more: bool = False  # stopped at MAX_WRITES
+    handed_over: bool = False  # removed events another account now takes
+    write_id: str | None = None  # where this sync wrote
 
 
 async def sync(
@@ -372,36 +441,50 @@ async def sync(
     connection_id: UUID,
     now: datetime | None = None,
 ) -> None:
-    """One sync of one business's calendar. Raises to be tried again only when the provider
-    couldn't be reached or another sync is running; a refused sign-in is noted and kept."""
+    """One sync of one of a business's calendar accounts. Raises to be tried again only when
+    the provider couldn't be reached or another sync of the business is running; a refused
+    sign-in is noted and kept."""
     now = now or datetime.now(UTC)
     if providers.sealer is None:
         raise LookupError("calendar sync is not set up in this worker")
     async with database.tenant_session(tenant_id) as session:
-        connection = await session.scalar(
-            select(CalendarConnection)
-            .where(CalendarConnection.id == connection_id)
-            .with_for_update()
+        every = list(
+            await session.scalars(
+                select(CalendarConnection).order_by(CalendarConnection.id).with_for_update()
+            )
         )
-        if (
-            connection is None
-            or connection.write_calendar_id is None
-            or connection.problem == "signed_out"
-        ):
+        connection = next((c for c in every if c.id == connection_id), None)
+        if connection is None or connection.problem == "signed_out":
             return
-        if connection.sync_lease_until and connection.sync_lease_until > now:
+        if any(c.sync_lease_until and c.sync_lease_until > now for c in every):
             raise SyncBusy
+        write_id = connection.write_calendar_id
+        busy_ids = list(
+            dict.fromkeys([*([write_id] if write_id else []), *connection.busy_calendar_ids])
+        )
+        linked = await session.scalars(
+            select(CalendarEventLink.appointment_id).where(
+                CalendarEventLink.connection_id == connection_id
+            )
+        )
+        if not busy_ids and linked.first() is None:
+            return
         connection.sync_lease_until = now + LEASE
         profile = (await session.scalars(select(BusinessProfile))).one()
         zone = ZoneInfo(profile.timezone)
         window = (now - BEFORE, now + timedelta(days=profile.booking_days_ahead + 1))
         provider = connection.provider
-        write_id = connection.write_calendar_id
-        busy_ids = list(connection.busy_calendar_ids) or [write_id]
         try:
             stored = providers.sealer.open(connection.credentials, tenant_id, connection.id)
         except SealError:
             stored = None
+        elsewhere = set(
+            await session.scalars(
+                select(CalendarEventLink.appointment_id).where(
+                    CalendarEventLink.connection_id != connection_id
+                )
+            )
+        )
         links = {
             link.appointment_id: _Link(
                 link.appointment_id,
@@ -440,7 +523,7 @@ async def sync(
 
     client = providers.client(provider, stored)
     try:
-        plan = await _exchange(client, write_id, busy_ids, window, zone, found, links)
+        plan = await _exchange(client, write_id, busy_ids, window, zone, found, links, elsewhere)
     except CalendarError as error:
         await _finish(database, tenant_id, connection_id, client, providers, error)
         await client.close()
@@ -461,13 +544,16 @@ async def sync(
 
 async def _exchange(
     client: CalendarClient,
-    write_id: str,
+    write_id: str | None,
     busy_ids: list[str],
     window: tuple[datetime, datetime],
     zone: ZoneInfo,
     found: dict[UUID, _Appointment],
     links: dict[UUID, _Link],
+    elsewhere: set[UUID],
 ) -> _Plan:
+    """`write_id` None: appointments don't go to this account (any more). `elsewhere`: written
+    to another account, which keeps them until its own sync removes them."""
     events: dict[str, list[CalendarEvent]] = {}
     for calendar_id in busy_ids:
         try:
@@ -476,14 +562,20 @@ async def _exchange(
             if error.failure != "gone" or calendar_id == write_id:
                 raise
             events[calendar_id] = []  # a busy calendar the owner deleted since
-    ours = {e.id: e for e in events.get(write_id, [])}
+    ours = {e.id: e for e in events.get(write_id, [])} if write_id else {}
     plan = _Plan({}, {}, {}, set(), [], {a.id: a.updated_at for a in found.values()})
+    plan.write_id = write_id
 
     for appointment_id, link in links.items():
         if len(plan.pushed) >= MAX_WRITES:
             plan.more = True
             break
         appointment = found.get(appointment_id)
+        if write_id is None:  # appointments go to another account now: it writes them next
+            await client.delete(link.calendar_id, link.event_id)
+            plan.links[appointment_id] = None
+            plan.handed_over = True
+            continue
         if appointment is None or appointment.status not in HOLDING:
             await client.delete(link.calendar_id, link.event_id)
             plan.links[appointment_id] = None
@@ -510,21 +602,29 @@ async def _exchange(
             plan.moves[appointment_id] = (remote.starts_at, remote.ends_at)
             plan.links[appointment_id] = remote
 
-    for appointment in found.values():
-        if appointment.id in links or appointment.status not in HOLDING:
-            continue
-        if appointment.ends_at <= window[0]:
-            continue
+    new = [
+        a
+        for a in found.values()
+        if write_id
+        and a.id not in links
+        and a.id not in elsewhere
+        and a.status in HOLDING
+        and a.ends_at > window[0]
+    ]
+    for appointment in new:
+        assert write_id  # noqa: S101 - only listed when there is one
         if len(plan.pushed) >= MAX_WRITES:
             plan.more = True
             break
         plan.links[appointment.id] = await client.create(write_id, _draft(appointment))
         plan.pushed[appointment.id] = (appointment.updated_at, write_id)
 
-    written = {e.id for e in plan.links.values() if e} | {link.event_id for link in links.values()}
+    # Events this account holds for appointments are not the owner's own busy times. (Those
+    # written just now were made after the events were listed.)
+    written = {(link.calendar_id, link.event_id) for link in links.values()}
     for calendar_id, listed in events.items():
         for event in listed:
-            if not event.busy or (calendar_id == write_id and event.id in written):
+            if not event.busy or (calendar_id, event.id) in written:
                 continue
             starts, ends = max(event.starts_at, window[0]), min(event.ends_at, window[1])
             if ends > starts and len(plan.busy) < MAX_BUSY:
@@ -632,7 +732,10 @@ async def _record(
 
         for appointment_id, event in plan.links.items():
             await session.execute(
-                delete(CalendarEventLink).where(CalendarEventLink.appointment_id == appointment_id)
+                delete(CalendarEventLink).where(
+                    CalendarEventLink.appointment_id == appointment_id,
+                    CalendarEventLink.connection_id == connection_id,
+                )
             )
             if event is None:
                 continue
@@ -652,7 +755,7 @@ async def _record(
                     tenant_id=tenant_id,
                     appointment_id=appointment_id,
                     connection_id=connection_id,
-                    calendar_id=connection.write_calendar_id or "",
+                    calendar_id=plan.write_id or "",
                     event_id=event.id,
                     etag=event.etag,
                     starts_at=event.starts_at,
@@ -684,7 +787,7 @@ async def _record(
         connection.last_synced_at = func.now()
         connection.problem = connection.problem_at = None
         connection.sync_lease_until = None
-        if refused_moves or plan.more:
+        if refused_moves or plan.more or plan.handed_over:
             await session.execute(text("SELECT request_calendar_sync()"))
     log.info(
         "calendar_synced",

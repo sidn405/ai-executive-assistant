@@ -1,9 +1,11 @@
-"""Connecting the owner's own Apple, Google or Outlook calendar. Owners only: it holds their
-account. Passwords and tokens are sealed on arrival and never sent back."""
+"""Connecting the owner's own Apple, Google or Outlook calendars: up to five accounts, one of
+which takes appointments. Owners only: it holds their accounts. Passwords and tokens are sealed
+on arrival and never sent back."""
 
 from datetime import datetime
 from typing import Annotated, Literal
 from urllib.parse import urlencode
+from uuid import UUID
 
 from fastapi import APIRouter, Request, Response
 from fastapi.responses import RedirectResponse
@@ -35,9 +37,12 @@ class Providers(BaseModel):
 
 
 class CalendarConnection(BaseModel):
+    id: UUID
     provider: Provider
     account_name: str
-    write_calendar_id: str | None = Field(description="Where appointments are written")
+    write_calendar_id: str | None = Field(
+        description="Where appointments are written; set on at most one account"
+    )
     write_calendar_name: str | None
     busy_calendar_ids: list[str] = Field(description="Calendars whose events block times")
     last_synced_at: datetime | None
@@ -47,8 +52,9 @@ class CalendarConnection(BaseModel):
 
 
 class CalendarStatus(BaseModel):
-    connection: CalendarConnection | None
+    connections: list[CalendarConnection] = Field(description="Oldest first")
     available: Providers
+    max_connections: int
 
 
 class AppleSignIn(Input):
@@ -67,7 +73,9 @@ class OwnerCalendar(BaseModel):
 
 
 class CalendarChoice(Input):
-    write_calendar_id: Annotated[str, StringConstraints(min_length=1, max_length=2000)]
+    write_calendar_id: Annotated[str, StringConstraints(min_length=1, max_length=2000)] | None = (
+        Field(description="Send appointments here, and to no other account; null: not here")
+    )
     busy_calendar_ids: Annotated[
         list[Annotated[str, StringConstraints(min_length=1, max_length=2000)]],
         Field(default_factory=list, max_length=20, description="The write calendar always counts"),
@@ -79,23 +87,25 @@ def _providers(request: Request) -> CalendarProviders:
     return providers
 
 
-def _view(view: service.ConnectionView) -> CalendarStatus:
-    c = view.connection
+def _view(view: service.ConnectionsView) -> CalendarStatus:
     return CalendarStatus(
-        connection=CalendarConnection(
-            provider=c.provider,
-            account_name=c.account_name,
-            write_calendar_id=c.write_calendar_id,
-            write_calendar_name=c.write_calendar_name,
-            busy_calendar_ids=list(c.busy_calendar_ids),
-            last_synced_at=c.last_synced_at,
-            problem=c.problem,
-            problem_at=c.problem_at,
-            connected_at=c.created_at,
-        )
-        if c
-        else None,
+        connections=[
+            CalendarConnection(
+                id=c.id,
+                provider=c.provider,
+                account_name=c.account_name,
+                write_calendar_id=c.write_calendar_id,
+                write_calendar_name=c.write_calendar_name,
+                busy_calendar_ids=list(c.busy_calendar_ids),
+                last_synced_at=c.last_synced_at,
+                problem=c.problem,
+                problem_at=c.problem_at,
+                connected_at=c.created_at,
+            )
+            for c in view.connections
+        ],
         available=Providers(**view.available),
+        max_connections=service.MAX_CONNECTIONS,
     )
 
 
@@ -103,18 +113,19 @@ def _redirect_uri(settings: AppSettings, provider: str) -> str:
     return f"{settings.origin}/api/v1/calendar/sign-in/{provider}/callback"
 
 
-@router.get("/connection")
-async def get_connection(current: CurrentBusiness, request: Request) -> CalendarStatus:
+@router.get("/connections")
+async def get_connections(current: CurrentBusiness, request: Request) -> CalendarStatus:
     async with current.open("owner") as access:
         return _view(await service.status(access, _providers(request)))
 
 
-@router.post("/connection/apple", status_code=201)
+@router.post("/connections/apple", status_code=201)
 async def connect_apple(
     body: AppleSignIn, current: CurrentBusiness, request: Request, limiter: Limiter
 ) -> CalendarStatus:
     """Checks the password with Apple first. `422 calendar_password_refused`; `409
-    calendar_already_connected`, `calendar_not_set_up`; `503 calendar_unavailable`."""
+    calendar_already_connected`, `too_many_calendars`, `calendar_not_set_up`; `503
+    calendar_unavailable`."""
     await limiter.hit(rate_limit.CALENDAR_CONNECT, str(current.tenant_id))
     providers = _providers(request)
     async with current.open("owner") as access:
@@ -124,7 +135,7 @@ async def connect_apple(
         return _view(await service.status(access, providers))
 
 
-@router.post("/connection/practice", status_code=201)
+@router.post("/connections/practice", status_code=201)
 async def connect_practice(current: CurrentBusiness, request: Request) -> CalendarStatus:
     """The labelled practice calendar, where the site allows it (never in production)."""
     providers = _providers(request)
@@ -196,34 +207,40 @@ async def finish_sign_in(
     return redirect
 
 
-@router.get("/connection/calendars")
-async def list_calendars(current: CurrentBusiness, request: Request) -> list[OwnerCalendar]:
-    """Asked of the provider now. `409 calendar_signed_out`; `503 calendar_unavailable`."""
+@router.get("/connections/{connection_id}/calendars")
+async def list_calendars(
+    connection_id: UUID, current: CurrentBusiness, request: Request
+) -> list[OwnerCalendar]:
+    """Asked of the provider now. `404 no_calendar`; `409 calendar_signed_out`; `503
+    calendar_unavailable`."""
     async with current.open("owner") as access:
-        found = await service.calendars(access, _providers(request))
+        found = await service.calendars(access, _providers(request), connection_id)
     return [OwnerCalendar(id=c.id, name=c.name, writable=c.writable) for c in found]
 
 
-@router.put("/connection/calendars")
+@router.put("/connections/{connection_id}/calendars")
 async def choose_calendars(
-    body: CalendarChoice, current: CurrentBusiness, request: Request
+    connection_id: UUID, body: CalendarChoice, current: CurrentBusiness, request: Request
 ) -> CalendarStatus:
-    """`422 calendar_not_writable`, `unknown_calendar`."""
+    """A calendar for appointments here moves them off any other account. `404 no_calendar`;
+    `422 calendar_not_writable`, `unknown_calendar`."""
     providers = _providers(request)
     async with current.open("owner") as access:
-        await service.choose(access, providers, body.write_calendar_id, body.busy_calendar_ids)
+        await service.choose(
+            access, providers, connection_id, body.write_calendar_id, body.busy_calendar_ids
+        )
         return _view(await service.status(access, providers))
 
 
-@router.post("/connection/sync", status_code=202)
+@router.post("/sync", status_code=202)
 async def sync_now(current: CurrentBusiness) -> None:
-    """Queues a sync; it usually runs within seconds."""
+    """Queues a sync of every account; it usually runs within seconds."""
     async with current.open("owner") as access:
         await service.sync_now(access)
 
 
-@router.delete("/connection", status_code=204)
-async def disconnect(current: CurrentBusiness, request: Request) -> None:
-    """Forgets the account and its busy times. Events already written stay in the calendar."""
+@router.delete("/connections/{connection_id}", status_code=204)
+async def disconnect(connection_id: UUID, current: CurrentBusiness, request: Request) -> None:
+    """Forgets one account and its busy times. Events already written stay in its calendar."""
     async with current.open("owner") as access:
-        await service.disconnect(access, _providers(request))
+        await service.disconnect(access, _providers(request), connection_id)
