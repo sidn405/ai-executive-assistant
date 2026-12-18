@@ -234,8 +234,12 @@ rechecking after each redirect.
 
 ## 7a. Calendar sync (step 3.7)
 
-The owner connects one calendar account: Apple iCloud (CalDAV, with an app-specific password), Google Calendar or
-Outlook (OAuth with PKCE, through Google's and Microsoft Graph's web APIs; no SDKs). A labelled practice calendar
+The owner connects up to five calendar accounts, in any mix: Apple iCloud (CalDAV, with an app-specific password),
+Google Calendar or Outlook (OAuth with PKCE, through Google's and Microsoft Graph's web APIs; no SDKs). Appointments
+go to one calendar in one account; the calendars ticked in every account block times. Each account syncs as its own
+job, but a business's syncs never overlap. When appointments are sent to another account, the old one's next sync
+removes the events it wrote and queues another round, and only then does the new one write them (an appointment has
+one link, so it can't be in two calendars). A labelled practice calendar
 stands in locally and is refused in production. Its events are sealed into the connection with each sync, like
 real credentials: kept in one process's memory, a restart or a second worker found them gone and cancelled every
 appointment synced to it, which a local run-through caught.

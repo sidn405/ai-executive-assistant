@@ -5,12 +5,14 @@ from collections.abc import AsyncIterator
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
-from uuid import UUID
+from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
 import pytest
 from pydantic import SecretStr
-from sqlalchemy import func, select, text
+from sqlalchemy import delete, func, select, text
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.api.calendars import NONCE_COOKIE
 from app.auth.sealed import Sealer, SealError
@@ -88,15 +90,27 @@ def database(auth: Auth) -> Database:
     return found
 
 
+def only(status: dict[str, Any]) -> Any:
+    """The one connected account, or None."""
+    found = status["connections"]
+    assert len(found) <= 1, found
+    return found[0] if found else None
+
+
+async def path(shop: Shop, after: str = "") -> str:
+    found = only(await shop.get("calendar/connections"))
+    return f"calendar/connections/{found['id']}{after}"
+
+
 async def connect_apple(shop: Shop, *, choose: bool = True, busy: tuple[str, ...] = ()) -> Any:
     response = await shop.http.post(
-        "calendar/connection/apple", json={"apple_id": APPLE_ID, "app_password": APP_PASSWORD}
+        "calendar/connections/apple", json={"apple_id": APPLE_ID, "app_password": APP_PASSWORD}
     )
     assert response.status_code == 201, response.text
     if choose:
         home = "https://p01-caldav.icloud.com:443/123/calendars/home/"
         response = await shop.http.put(
-            "calendar/connection/calendars",
+            await path(shop, "/calendars"),
             json={"write_calendar_id": home, "busy_calendar_ids": list(busy)},
         )
         assert response.status_code == 200, response.text
@@ -166,18 +180,18 @@ async def test_apple_password_is_checked_then_sealed_and_never_shown(
     demo: Shop, database: Database, network: Network, providers: CalendarProviders
 ) -> None:
     wrong = await demo.http.post(
-        "calendar/connection/apple", json={"apple_id": APPLE_ID, "app_password": "wrong"}
+        "calendar/connections/apple", json={"apple_id": APPLE_ID, "app_password": "wrong"}
     )
     refused(wrong, 422, "calendar_password_refused")
-    assert (await demo.get("calendar/connection"))["connection"] is None
+    assert only(await demo.get("calendar/connections")) is None
 
     status = await connect_apple(demo, choose=False)
-    assert status["connection"]["provider"] == "apple"
-    assert status["connection"]["account_name"] == APPLE_ID
+    assert only(status)["provider"] == "apple"
+    assert only(status)["account_name"] == APPLE_ID
     # Two calendars can take events, so the owner chooses; nothing is written meanwhile.
-    assert status["connection"]["write_calendar_id"] is None
+    assert only(status)["write_calendar_id"] is None
     assert APP_PASSWORD not in str(status) and APP_PASSWORD not in str(
-        await demo.get("calendar/connection")
+        await demo.get("calendar/connections")
     )
     stored = await connection(database, demo)
     assert APP_PASSWORD.encode() not in stored.credentials
@@ -189,14 +203,14 @@ async def test_apple_password_is_checked_then_sealed_and_never_shown(
     with pytest.raises(SealError):
         Sealer(secrets.token_bytes(32)).open(stored.credentials, UUID(demo.id), stored.id)
 
-    listed = await demo.get("calendar/connection/calendars")
+    listed = await demo.get(await path(demo, "/calendars"))
     assert {c["name"]: c["writable"] for c in listed} == {
         "Home": True,
         "Work": True,
         "US Holidays": False,
     }  # Reminders holds tasks, not events
     again = await demo.http.post(
-        "calendar/connection/apple", json={"apple_id": APPLE_ID, "app_password": APP_PASSWORD}
+        "calendar/connections/apple", json={"apple_id": APPLE_ID, "app_password": APP_PASSWORD}
     )
     refused(again, 409, "calendar_already_connected")
 
@@ -212,13 +226,13 @@ async def test_only_listed_writable_calendars_can_be_chosen(demo: Shop) -> None:
             "unknown_calendar",
         ),
     ]:
-        refused(await demo.http.put("calendar/connection/calendars", json=body), 422, code)
+        refused(await demo.http.put(await path(demo, "/calendars"), json=body), 422, code)
     response = await demo.http.put(
-        "calendar/connection/calendars",
+        await path(demo, "/calendars"),
         json={"write_calendar_id": base + "home/", "busy_calendar_ids": [base + "holidays/"]},
     )
     assert response.status_code == 200, response.text
-    found = response.json()["connection"]
+    found = only(response.json())
     assert found["write_calendar_name"] == "Home"
     assert found["busy_calendar_ids"] == [base + "home/", base + "holidays/"]
 
@@ -227,23 +241,29 @@ async def test_only_the_owner_can_connect_or_see_the_calendar(
     demo: Shop, database: Database, auth: Auth, providers: CalendarProviders
 ) -> None:
     await set_membership(database, demo, role="admin")
-    refused(await demo.http.get("calendar/connection"), 403, "not_allowed")
+    refused(await demo.http.get("calendar/connections"), 403, "not_allowed")
     refused(
         await demo.http.post(
-            "calendar/connection/apple", json={"apple_id": APPLE_ID, "app_password": APP_PASSWORD}
+            "calendar/connections/apple", json={"apple_id": APPLE_ID, "app_password": APP_PASSWORD}
         ),
         403,
         "not_allowed",
     )
     await set_membership(database, demo, role="owner")
     await connect_apple(demo)
+    mine = await path(demo)
     other = await open_shop(auth)
     try:
-        assert (await other.get("calendar/connection"))["connection"] is None
-        refused(await other.http.delete("calendar/connection"), 404, "no_calendar")
+        assert only(await other.get("calendar/connections")) is None
+        # This business's account can't be reached by its id from another business.
+        refused(await other.http.delete(mine), 404, "no_calendar")
+        refused(await other.http.get(mine + "/calendars"), 404, "no_calendar")
+        choice: dict[str, Any] = {"write_calendar_id": None, "busy_calendar_ids": []}
+        refused(await other.http.put(mine + "/calendars", json=choice), 404, "no_calendar")
+        refused(await other.http.delete(f"calendar/connections/{uuid4()}"), 404, "no_calendar")
         # Another business's id in the header is refused before anything is read.
         other.http.headers["X-Tenant-Id"] = demo.id
-        refused(await other.http.get("calendar/connection"), 404, "business_not_found")
+        refused(await other.http.get("calendar/connections"), 404, "business_not_found")
     finally:
         await other.http.aclose()
 
@@ -254,7 +274,7 @@ async def test_nothing_can_connect_without_the_key(
     monkeypatch.setattr(auth.app.state.resources, "calendars", CalendarProviders(None, mock=True))
     shop = await open_shop(auth)
     try:
-        status = await shop.get("calendar/connection")
+        status = await shop.get("calendar/connections")
         assert status["available"] == {
             "apple": False,
             "google": False,
@@ -263,7 +283,7 @@ async def test_nothing_can_connect_without_the_key(
         }
         refused(
             await shop.http.post(
-                "calendar/connection/apple",
+                "calendar/connections/apple",
                 json={"apple_id": APPLE_ID, "app_password": APP_PASSWORD},
             ),
             409,
@@ -383,7 +403,7 @@ async def test_a_change_in_the_app_queues_a_sync_that_the_worker_runs(
     while await worker.run_once():
         pass
     assert f"{made}.ics" in network.icloud.events("home")
-    assert (await demo.get("calendar/connection"))["connection"]["last_synced_at"]
+    assert only(await demo.get("calendar/connections"))["last_synced_at"]
     # The five-minute sweep queues it again, and only once however often it runs.
     async with database.system_session() as session:
         await session.execute(text("SELECT queue_calendar_syncs()"))
@@ -530,8 +550,8 @@ async def test_a_revoked_password_stops_syncing_until_connected_again(
     await connect_apple(demo)
     network.icloud.password = "revoked"
     await sync(database, providers, demo)
-    status = await demo.get("calendar/connection")
-    assert status["connection"]["problem"] == "signed_out"
+    status = await demo.get("calendar/connections")
+    assert only(status)["problem"] == "signed_out"
 
     async def jobs() -> list[tuple[str, Any]]:
         async with database.tenant_session(UUID(demo.id)) as session:
@@ -545,12 +565,12 @@ async def test_a_revoked_password_stops_syncing_until_connected_again(
     before = await jobs()
     await book(demo, at(9))  # no sync is queued for a calendar that refuses the password
     assert await jobs() == before
-    refused(await demo.http.post("calendar/connection/sync"), 409, "calendar_signed_out")
-    assert (await demo.http.delete("calendar/connection")).status_code == 204
+    refused(await demo.http.post("calendar/sync"), 409, "calendar_signed_out")
+    assert (await demo.http.delete(await path(demo))).status_code == 204
     network.icloud.password = "new-password"  # the owner made a new one at Apple
     refused(
         await demo.http.post(
-            "calendar/connection/apple",
+            "calendar/connections/apple",
             json={"apple_id": APPLE_ID, "app_password": APP_PASSWORD},
         ),
         422,
@@ -558,7 +578,7 @@ async def test_a_revoked_password_stops_syncing_until_connected_again(
     )
     network.icloud.password = APP_PASSWORD
     await connect_apple(demo)
-    assert (await demo.get("calendar/connection"))["connection"]["problem"] is None
+    assert only(await demo.get("calendar/connections"))["problem"] is None
 
 
 async def test_an_unreachable_calendar_is_tried_again(
@@ -602,8 +622,8 @@ async def test_disconnecting_forgets_the_account_and_its_busy_times(
     made = await book(demo, at(9))
     network.icloud.put("home", "own.ics", ics(at(14), at(15)))
     await sync(database, providers, demo)
-    assert (await demo.http.delete("calendar/connection")).status_code == 204
-    assert (await demo.get("calendar/connection"))["connection"] is None
+    assert (await demo.http.delete(await path(demo))).status_code == 204
+    assert only(await demo.get("calendar/connections")) is None
     async with database.tenant_session(UUID(demo.id)) as session:
         for model in (CalendarConnection, CalendarBusyTime, CalendarEventLink):
             assert await session.scalar(select(func.count()).select_from(model)) == 0
@@ -679,7 +699,7 @@ async def test_google_sign_in_with_pkce_then_two_way_sync(
         await come_back(demo, "google", state=state, code=code)
         == f"{ORIGIN}/calendar?connected=google"
     )
-    status = (await demo.get("calendar/connection"))["connection"]
+    status = only(await demo.get("calendar/connections"))
     assert status["account_name"] == "owner@gmail.example"
     assert status["write_calendar_id"] == "owner@gmail.example"  # the only one it can write to
 
@@ -697,7 +717,7 @@ async def test_google_sign_in_with_pkce_then_two_way_sync(
     assert datetime.fromisoformat((await appointment(demo, made))["starts_at"]) == at(11)
     assert (await appointment(demo, pending))["status"] == "cancelled"
 
-    assert (await demo.http.delete("calendar/connection")).status_code == 204
+    assert (await demo.http.delete(await path(demo))).status_code == 204
     assert network.google.revoked
 
 
@@ -724,7 +744,7 @@ async def test_a_sign_in_must_come_back_to_the_browser_and_owner_that_started_it
     assert "calendar_error=sign_in_cancelled" in await come_back(
         demo, "google", state=state, error="access_denied"
     )
-    assert (await demo.get("calendar/connection"))["connection"] is None
+    assert only(await demo.get("calendar/connections")) is None
 
 
 async def test_a_sign_in_cant_be_finished_by_another_owner_in_the_same_browser(
@@ -749,7 +769,7 @@ async def test_a_sign_in_cant_be_finished_by_another_owner_in_the_same_browser(
         assert "calendar_error=sign_in_expired" in response.headers["location"]
     finally:
         await second.http.aclose()
-    assert (await demo.get("calendar/connection"))["connection"] is None
+    assert only(await demo.get("calendar/connections")) is None
 
 
 async def test_a_further_page_on_another_host_is_never_fetched(
@@ -771,7 +791,7 @@ async def test_outlook_sign_in_then_two_way_sync(
         await come_back(demo, "microsoft", state=state, code=code)
         == f"{ORIGIN}/calendar?connected=microsoft"
     )
-    status = (await demo.get("calendar/connection"))["connection"]
+    status = only(await demo.get("calendar/connections"))
     assert status["account_name"] == "owner@outlook.example"
     made = await book(demo, at(9))
     other = await book(demo, at(14))
@@ -803,11 +823,9 @@ async def test_an_expired_access_token_is_renewed_and_kept(
 async def test_the_practice_calendar_works_end_to_end(
     demo: Shop, database: Database, providers: CalendarProviders
 ) -> None:
-    response = await demo.http.post("calendar/connection/practice")
+    response = await demo.http.post("calendar/connections/practice")
     assert response.status_code == 201, response.text
-    assert response.json()["connection"]["write_calendar_name"].startswith(
-        "Practice calendar (mock"
-    )
+    assert only(response.json())["write_calendar_name"].startswith("Practice calendar (mock")
     made = await book(demo, at(9))
     await sync(database, providers, demo)
     async with database.tenant_session(UUID(demo.id)) as session:
@@ -824,3 +842,212 @@ async def test_the_practice_calendar_works_end_to_end(
     await sync(database, providers, demo)
     response = await demo.http.get("appointments", params={"status": "confirmed"})
     assert [a["id"] for a in response.json()] == [made]
+
+
+# ----- Several accounts -----
+
+GMAIL = "owner@gmail.example"
+HOME = "https://p01-caldav.icloud.com:443/123/calendars/home/"
+
+
+async def connect_google(shop: Shop, network: Network) -> dict[str, Any]:
+    state, code = await sign_in(shop, network, "google")
+    assert await come_back(shop, "google", state=state, code=code) == (
+        f"{ORIGIN}/calendar?connected=google"
+    )
+    found = await shop.get("calendar/connections")
+    return next(c for c in found["connections"] if c["provider"] == "google")
+
+
+async def sync_each(
+    database: Database, providers: CalendarProviders, shop: Shop, *ids: str
+) -> None:
+    for connection_id in ids:
+        await calendar_sync.sync(database, providers, UUID(shop.id), UUID(connection_id))
+
+
+def google_busy(network: Network, event_id: str, starts: datetime, ends: datetime) -> None:
+    network.google.events[GMAIL][event_id] = {
+        "id": event_id,
+        "status": "confirmed",
+        "start": {"dateTime": starts.isoformat()},
+        "end": {"dateTime": ends.isoformat()},
+        "etag": '"1"',
+    }
+
+
+def google_appointments(network: Network) -> set[str]:
+    return {
+        e["id"]
+        for e in network.google.events[GMAIL].values()
+        if e.get("status") != "cancelled" and "start" in e and e["id"] != "dentist"
+    }
+
+
+async def test_appointments_go_to_one_account_and_every_account_blocks_times(
+    demo: Shop,
+    database: Database,
+    network: Network,
+    providers: CalendarProviders,
+    owner: AsyncConnection,
+) -> None:
+    apple = (await connect_apple(demo))["connections"][0]
+    google = await connect_google(demo, network)
+    # Appointments already go to Apple, so Google only blocks times, from its one calendar.
+    assert google["write_calendar_id"] is None and google["busy_calendar_ids"] == [GMAIL]
+    status = await demo.get("calendar/connections")
+    assert [c["provider"] for c in status["connections"]] == ["apple", "google"]
+    assert status["max_connections"] == 5
+
+    made = await book(demo, at(14))
+    google_busy(network, "dentist", at(10), at(11))
+    network.icloud.put("home", "gym.ics", ics(at(16), at(17)))
+    await sync_each(database, providers, demo, apple["id"], google["id"])
+    assert f"{made}.ics" in network.icloud.events("home")
+    assert google_appointments(network) == set()
+    free = await free_times(database, demo)
+    assert at(10) not in free and at(9, 30) not in free  # Google's event
+    assert at(15) not in free  # Apple's own event, with a two-hour visit
+    assert at(8) in free
+
+    # Appointments now go to Google: Apple stops taking them, and keeps blocking times.
+    response = await demo.http.put(
+        f"calendar/connections/{google['id']}/calendars",
+        json={"write_calendar_id": GMAIL, "busy_calendar_ids": []},
+    )
+    assert response.status_code == 200, response.text
+    by_id = {c["id"]: c for c in response.json()["connections"]}
+    assert by_id[apple["id"]]["write_calendar_id"] is None
+    assert by_id[apple["id"]]["busy_calendar_ids"] == [HOME]
+    assert by_id[google["id"]]["write_calendar_name"] == "Owner"
+    # Google waits until Apple has taken its event out, so it is never in both.
+    await sync_each(database, providers, demo, google["id"])
+    assert google_appointments(network) == set()
+    await owner.execute(  # as if every queued sync had run
+        text("UPDATE outbox_events SET status = 'done' WHERE kind = 'calendar_sync'")
+    )
+    await owner.commit()
+    await sync_each(database, providers, demo, apple["id"])
+    assert f"{made}.ics" not in network.icloud.events("home")
+    async with database.tenant_session(UUID(demo.id)) as session:
+        again = await session.scalar(
+            select(func.count()).where(
+                OutboxEvent.kind == "calendar_sync", OutboxEvent.status == "pending"
+            )
+        )
+    assert again == 2  # Apple's sync queued another round, Google's included
+    await sync_each(database, providers, demo, google["id"])
+    assert google_appointments(network) == {"vea" + UUID(made).hex}
+    # Google's own appointment event isn't counted as busy; Apple's gym still is.
+    async with database.tenant_session(UUID(demo.id)) as session:
+        kept = sorted((await session.execute(select(CalendarBusyTime.starts_at))).scalars())
+    assert kept == [at(10), at(16)]
+    assert (await appointment(demo, made))["status"] == "confirmed"
+
+
+async def test_no_account_need_take_appointments(
+    demo: Shop,
+    database: Database,
+    network: Network,
+    providers: CalendarProviders,
+    owner: AsyncConnection,
+) -> None:
+    await connect_apple(demo)
+    made = await book(demo, at(9))
+    await sync(database, providers, demo)
+    await owner.execute(  # as if every sync had run
+        text("UPDATE outbox_events SET status = 'done' WHERE kind = 'calendar_sync'")
+    )
+    await owner.commit()
+    # Nothing goes here or blocks times now, but its written event must still be taken out:
+    # that alone queues a sync.
+    response = await demo.http.put(
+        await path(demo, "/calendars"), json={"write_calendar_id": None, "busy_calendar_ids": []}
+    )
+    assert response.status_code == 200, response.text
+    assert only(response.json())["write_calendar_id"] is None
+    async with database.tenant_session(UUID(demo.id)) as session:
+        queued = await session.scalar(
+            select(func.count()).where(
+                OutboxEvent.kind == "calendar_sync", OutboxEvent.status == "pending"
+            )
+        )
+    assert queued == 1
+    await sync(database, providers, demo)
+    assert f"{made}.ics" not in network.icloud.events("home")
+    refused(await demo.http.post("calendar/sync"), 409, "no_calendar_chosen")
+    response = await demo.http.put(
+        await path(demo, "/calendars"),
+        json={"write_calendar_id": None, "busy_calendar_ids": [HOME]},
+    )
+    assert response.status_code == 200, response.text
+    assert (await demo.http.post("calendar/sync")).status_code == 202  # it still blocks times
+
+
+async def test_an_account_is_connected_once_and_at_most_five(
+    demo: Shop, database: Database, providers: CalendarProviders
+) -> None:
+    await connect_apple(demo, choose=False)
+    response = await demo.http.post(
+        "calendar/connections/apple",
+        json={"apple_id": APPLE_ID.upper(), "app_password": APP_PASSWORD},
+    )
+    refused(response, 409, "calendar_already_connected")
+    async with database.tenant_session(UUID(demo.id)) as session:
+        for n in range(3):
+            session.add(
+                CalendarConnection(
+                    tenant_id=UUID(demo.id),
+                    provider="microsoft",
+                    account_name=f"owner{n}@outlook.example",
+                    credentials=b"sealed",
+                )
+            )
+    assert (await demo.http.post("calendar/connections/practice")).status_code == 201
+    refused(await demo.http.post("calendar/connections/practice"), 409, "too_many_calendars")
+    async with database.tenant_session(UUID(demo.id)) as session:
+        await session.execute(
+            delete(CalendarConnection).where(CalendarConnection.provider == "microsoft")
+        )
+    refused(
+        await demo.http.post("calendar/connections/practice"), 409, "calendar_already_connected"
+    )
+    # Two accounts can't both take appointments, even written straight to the database.
+    async with database.tenant_session(UUID(demo.id)) as session:
+        with pytest.raises(IntegrityError):
+            await session.execute(text("UPDATE calendar_connections SET write_calendar_id = 'x'"))
+
+
+async def test_disconnecting_one_account_leaves_the_others(
+    demo: Shop, database: Database, network: Network, providers: CalendarProviders
+) -> None:
+    apple = (await connect_apple(demo))["connections"][0]
+    google = await connect_google(demo, network)
+    google_busy(network, "dentist", at(10), at(11))
+    await sync_each(database, providers, demo, apple["id"], google["id"])
+    assert (await demo.http.delete(f"calendar/connections/{apple['id']}")).status_code == 204
+    left = (await demo.get("calendar/connections"))["connections"]
+    assert [c["id"] for c in left] == [google["id"]]
+    assert left[0]["write_calendar_id"] is None  # appointments go nowhere until chosen
+    assert not network.google.revoked
+    async with database.tenant_session(UUID(demo.id)) as session:
+        kept = list((await session.execute(select(CalendarBusyTime.starts_at))).scalars())
+    assert kept == [at(10)]  # Google's busy times stay
+    refused(await demo.http.delete(f"calendar/connections/{apple['id']}"), 404, "no_calendar")
+
+
+async def test_two_accounts_of_one_business_never_sync_at_once(
+    demo: Shop, database: Database, network: Network, providers: CalendarProviders
+) -> None:
+    apple = (await connect_apple(demo))["connections"][0]
+    google = await connect_google(demo, network)
+    async with database.tenant_session(UUID(demo.id)) as session:
+        await session.execute(
+            text(
+                "UPDATE calendar_connections SET sync_lease_until = now() + interval '1 minute' "
+                "WHERE id = :id"
+            ),
+            {"id": apple["id"]},
+        )
+    with pytest.raises(calendar_sync.SyncBusy):
+        await sync_each(database, providers, demo, google["id"])

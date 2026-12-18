@@ -875,28 +875,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/calendar/connection": {
+    "/api/v1/calendar/connections": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Get Connection */
-        get: operations["get_connection_api_v1_calendar_connection_get"];
+        /** Get Connections */
+        get: operations["get_connections_api_v1_calendar_connections_get"];
         put?: never;
         post?: never;
-        /**
-         * Disconnect
-         * @description Forgets the account and its busy times. Events already written stay in the calendar.
-         */
-        delete: operations["disconnect_api_v1_calendar_connection_delete"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/calendar/connection/apple": {
+    "/api/v1/calendar/connections/apple": {
         parameters: {
             query?: never;
             header?: never;
@@ -908,16 +904,17 @@ export interface paths {
         /**
          * Connect Apple
          * @description Checks the password with Apple first. `422 calendar_password_refused`; `409
-         *     calendar_already_connected`, `calendar_not_set_up`; `503 calendar_unavailable`.
+         *     calendar_already_connected`, `too_many_calendars`, `calendar_not_set_up`; `503
+         *     calendar_unavailable`.
          */
-        post: operations["connect_apple_api_v1_calendar_connection_apple_post"];
+        post: operations["connect_apple_api_v1_calendar_connections_apple_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/calendar/connection/practice": {
+    "/api/v1/calendar/connections/practice": {
         parameters: {
             query?: never;
             header?: never;
@@ -930,7 +927,7 @@ export interface paths {
          * Connect Practice
          * @description The labelled practice calendar, where the site allows it (never in production).
          */
-        post: operations["connect_practice_api_v1_calendar_connection_practice_post"];
+        post: operations["connect_practice_api_v1_calendar_connections_practice_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -958,7 +955,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/calendar/connection/calendars": {
+    "/api/v1/calendar/connections/{connection_id}/calendars": {
         parameters: {
             query?: never;
             header?: never;
@@ -967,14 +964,16 @@ export interface paths {
         };
         /**
          * List Calendars
-         * @description Asked of the provider now. `409 calendar_signed_out`; `503 calendar_unavailable`.
+         * @description Asked of the provider now. `404 no_calendar`; `409 calendar_signed_out`; `503
+         *     calendar_unavailable`.
          */
-        get: operations["list_calendars_api_v1_calendar_connection_calendars_get"];
+        get: operations["list_calendars_api_v1_calendar_connections__connection_id__calendars_get"];
         /**
          * Choose Calendars
-         * @description `422 calendar_not_writable`, `unknown_calendar`.
+         * @description A calendar for appointments here moves them off any other account. `404 no_calendar`;
+         *     `422 calendar_not_writable`, `unknown_calendar`.
          */
-        put: operations["choose_calendars_api_v1_calendar_connection_calendars_put"];
+        put: operations["choose_calendars_api_v1_calendar_connections__connection_id__calendars_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -982,7 +981,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/calendar/connection/sync": {
+    "/api/v1/calendar/sync": {
         parameters: {
             query?: never;
             header?: never;
@@ -993,10 +992,30 @@ export interface paths {
         put?: never;
         /**
          * Sync Now
-         * @description Queues a sync; it usually runs within seconds.
+         * @description Queues a sync of every account; it usually runs within seconds.
          */
-        post: operations["sync_now_api_v1_calendar_connection_sync_post"];
+        post: operations["sync_now_api_v1_calendar_sync_post"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/calendar/connections/{connection_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Disconnect
+         * @description Forgets one account and its busy times. Events already written stay in its calendar.
+         */
+        delete: operations["disconnect_api_v1_calendar_connections__connection_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1685,8 +1704,11 @@ export interface components {
         };
         /** CalendarChoice */
         CalendarChoice: {
-            /** Write Calendar Id */
-            write_calendar_id: string;
+            /**
+             * Write Calendar Id
+             * @description Send appointments here, and to no other account; null: not here
+             */
+            write_calendar_id: string | null;
             /**
              * Busy Calendar Ids
              * @description The write calendar always counts
@@ -1696,6 +1718,11 @@ export interface components {
         /** CalendarConnection */
         CalendarConnection: {
             /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
              * Provider
              * @enum {string}
              */
@@ -1704,7 +1731,7 @@ export interface components {
             account_name: string;
             /**
              * Write Calendar Id
-             * @description Where appointments are written
+             * @description Where appointments are written; set on at most one account
              */
             write_calendar_id: string | null;
             /** Write Calendar Name */
@@ -1728,8 +1755,14 @@ export interface components {
         };
         /** CalendarStatus */
         CalendarStatus: {
-            connection: components["schemas"]["CalendarConnection"] | null;
+            /**
+             * Connections
+             * @description Oldest first
+             */
+            connections: components["schemas"]["CalendarConnection"][];
             available: components["schemas"]["Providers"];
+            /** Max Connections */
+            max_connections: number;
         };
         /** CallDetail */
         CallDetail: {
@@ -5270,7 +5303,7 @@ export interface operations {
             };
         };
     };
-    get_connection_api_v1_calendar_connection_get: {
+    get_connections_api_v1_calendar_connections_get: {
         parameters: {
             query?: never;
             header: {
@@ -5301,36 +5334,7 @@ export interface operations {
             };
         };
     };
-    disconnect_api_v1_calendar_connection_delete: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-tenant-id": string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    connect_apple_api_v1_calendar_connection_apple_post: {
+    connect_apple_api_v1_calendar_connections_apple_post: {
         parameters: {
             query?: never;
             header: {
@@ -5365,7 +5369,7 @@ export interface operations {
             };
         };
     };
-    connect_practice_api_v1_calendar_connection_practice_post: {
+    connect_practice_api_v1_calendar_connections_practice_post: {
         parameters: {
             query?: never;
             header: {
@@ -5429,13 +5433,15 @@ export interface operations {
             };
         };
     };
-    list_calendars_api_v1_calendar_connection_calendars_get: {
+    list_calendars_api_v1_calendar_connections__connection_id__calendars_get: {
         parameters: {
             query?: never;
             header: {
                 "x-tenant-id": string;
             };
-            path?: never;
+            path: {
+                connection_id: string;
+            };
             cookie?: never;
         };
         requestBody?: never;
@@ -5460,13 +5466,15 @@ export interface operations {
             };
         };
     };
-    choose_calendars_api_v1_calendar_connection_calendars_put: {
+    choose_calendars_api_v1_calendar_connections__connection_id__calendars_put: {
         parameters: {
             query?: never;
             header: {
                 "x-tenant-id": string;
             };
-            path?: never;
+            path: {
+                connection_id: string;
+            };
             cookie?: never;
         };
         requestBody: {
@@ -5495,7 +5503,7 @@ export interface operations {
             };
         };
     };
-    sync_now_api_v1_calendar_connection_sync_post: {
+    sync_now_api_v1_calendar_sync_post: {
         parameters: {
             query?: never;
             header: {
@@ -5514,6 +5522,37 @@ export interface operations {
                 content: {
                     "application/json": unknown;
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    disconnect_api_v1_calendar_connections__connection_id__delete: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path: {
+                connection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
