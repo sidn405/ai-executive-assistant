@@ -19,11 +19,18 @@ class Rules:
     after_hours: str = "answer"
     screen_spam: bool = True
     blocked_numbers: tuple[str, ...] = ()
+    own_number: str | None = None
+    forwarding: str = "none"  # none, all, unanswered
     version: int = 0  # 0 until first saved
+
+    @property
+    def transfer_loops(self) -> bool:
+        """Transfers would ring the number whose every call comes straight back here."""
+        return self.forwarding == "all" and self.transfer_number == self.own_number
 
     def transfers_now(self, open_now: bool | None) -> bool:
         """Whether a caller may be put through to the owner at this moment."""
-        if self.transfer_number is None or self.transfer_when == "never":
+        if self.transfer_number is None or self.transfer_when == "never" or self.transfer_loops:
             return False
         return self.transfer_when == "always" or open_now is True
 
@@ -38,6 +45,8 @@ async def get_rules(access: Access) -> Rules:
         after_hours=found.after_hours,
         screen_spam=found.screen_spam,
         blocked_numbers=tuple(found.blocked_numbers),
+        own_number=found.own_number,
+        forwarding=found.forwarding,
         version=found.version,
     )
 
@@ -59,6 +68,8 @@ async def update_rules(access: Access, *, version: int, values: dict[str, Any]) 
             after_hours=defaults.after_hours,
             screen_spam=defaults.screen_spam,
             blocked_numbers=list(defaults.blocked_numbers),
+            own_number=defaults.own_number,
+            forwarding=defaults.forwarding,
         )
         access.session.add(found)
     for name, value in values.items():
@@ -68,6 +79,19 @@ async def update_rules(access: Access, *, version: int, values: dict[str, Any]) 
             422,
             "transfer_number_needed",
             "Add the number to transfer calls to, or turn off transfers.",
+        )
+    if found.forwarding != "none" and not found.own_number:
+        raise AppError(422, "own_number_needed", "Add the number you forward to the assistant.")
+    if (
+        found.forwarding == "all"
+        and found.transfer_when != "never"
+        and found.transfer_number == found.own_number
+    ):
+        raise AppError(
+            422,
+            "transfer_loops",
+            "Every call to that number comes to the assistant, so a transfer there would come "
+            "straight back. Transfer to another phone, or turn off transfers.",
         )
     found.version = version + 1
     audit.record(access, "answering_rules.update", target=None, changes={"fields": sorted(values)})

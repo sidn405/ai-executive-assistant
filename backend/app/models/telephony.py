@@ -154,8 +154,13 @@ class AnsweringRules(Updated, TenantOwned, Base):
             "transfer_when = 'never' OR transfer_number IS NOT NULL", name="transfer_needs_number"
         ),
         CheckConstraint("cardinality(blocked_numbers) <= 200", name="blocked_numbers"),
+        CheckConstraint(text(f"own_number IS NULL OR own_number ~ '{E164}'"), name="own_number"),
+        CheckConstraint(
+            "forwarding = 'none' OR own_number IS NOT NULL", name="forwarding_needs_number"
+        ),
         one_of("transfer_when", "never", "open_hours", "always"),
         one_of("after_hours", "answer", "message_only"),
+        one_of("forwarding", "none", "all", "unanswered"),
     )
 
     transfer_number: Mapped[str | None]  # the owner's own phone
@@ -163,6 +168,11 @@ class AnsweringRules(Updated, TenantOwned, Base):
     after_hours: Mapped[str] = mapped_column(server_default="answer")
     screen_spam: Mapped[bool] = mapped_column(server_default=text("true"))
     blocked_numbers: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default="{}")
+    # The business's existing number, which its carrier forwards to the assistant's number:
+    # every call, or only those the owner doesn't answer. Kept so a transfer never rings it
+    # while every call to it comes straight back.
+    own_number: Mapped[str | None]
+    forwarding: Mapped[str] = mapped_column(server_default="none")
     version: Mapped[int] = mapped_column(server_default=text("1"))
 
 
