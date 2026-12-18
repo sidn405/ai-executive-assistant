@@ -183,14 +183,31 @@ async def test_an_email_whose_mark_was_lost_is_not_sent_twice(
     assert len(await call_emails(auth, line, demo)) == 1
 
 
-async def test_a_caller_who_said_nothing_still_gets_a_record(
+async def test_a_caller_who_said_nothing_gets_a_record_but_no_email_by_default(
     auth: Auth, line: Line, demo: Shop, number: str
 ) -> None:
     model = use_model(auth)  # Claude is not asked
+    assert (await demo.get("business-profile"))["email_silent_calls"] is False
     await call(line, number)
-    [email] = await call_emails(auth, line, demo)
+    assert await call_emails(auth, line, demo) == []
     [summary] = await record(line, demo, CallSummary)
     assert summary.source == "silent" and model.requests == []
+    [listed] = await demo.get("calls")
+    assert listed["summary"]["summary"] == "The caller hung up before saying anything."
+    # A caller who did speak is still emailed.
+    use_model(auth, says("Hello."), summarised())
+    await call(line, number, "Hi")
+    assert len(await call_emails(auth, line, demo)) == 1
+
+
+async def test_the_owner_can_ask_to_hear_about_silent_calls(
+    auth: Auth, line: Line, demo: Shop, number: str
+) -> None:
+    response = await demo.save(email_silent_calls=True)
+    assert response.status_code == 200, response.text
+    use_model(auth)
+    await call(line, number)
+    [email] = await call_emails(auth, line, demo)
     assert "hung up before saying anything" in email["text"]
     assert email["subject"] == f"[MOCK] Call from {CALLER}"
 

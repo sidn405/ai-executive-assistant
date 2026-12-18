@@ -254,9 +254,19 @@ async def email_owner(
         summary = await session.scalar(select(CallSummary).where(CallSummary.call_id == call_id))
         if summary is None:
             raise LookupError("no summary")  # retried; the summary job creates it first
-        business, zone = (
-            await session.execute(select(BusinessProfile.display_name, BusinessProfile.timezone))
+        business, zone, email_silent = (
+            await session.execute(
+                select(
+                    BusinessProfile.display_name,
+                    BusinessProfile.timezone,
+                    BusinessProfile.email_silent_calls,
+                )
+            )
         ).one()
+        if summary.source == "silent" and not email_silent:
+            # The owners chose not to hear about these; the call stays in call history.
+            log.info("call_email_skipped", reason="silent")
+            return
         held = (
             await session.execute(
                 select(Appointment.starts_at, Appointment.title, Appointment.status)

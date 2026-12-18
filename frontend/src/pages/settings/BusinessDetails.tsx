@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import type { FormEvent } from "react";
 import { Link } from "react-router";
-import { Field, FormError, SaveBar, Select, TextArea } from "../../components/Form";
+import { Checkbox, Field, FormError, SaveBar, Select, TextArea } from "../../components/Form";
 import { Loading, ReadOnlyNote } from "../../components/Status";
 import { useBusiness, useProfile } from "../../hooks/useBusiness";
 import { api, type Template } from "../../services/api";
@@ -43,6 +43,7 @@ export function BusinessDetails() {
       },
       emergency_procedure: value("emergency_procedure"),
       call_transcript_days: Number(value("call_transcript_days")),
+      email_silent_calls: form.has("email_silent_calls"),
     });
   }
 
@@ -92,6 +93,9 @@ export function BusinessDetails() {
         <Field label="Keep what callers said for (days)" name="call_transcript_days" type="number" min={1} max={365}
           inputMode="numeric" defaultValue={data.call_transcript_days}
           hint="Then it’s erased. The record of the call, its summary and any message for you stay. From 1 to 365 days." />
+        <Checkbox label="Email me about calls where the caller said nothing" name="email_silent_calls"
+          defaultChecked={data.email_silent_calls} />
+        <p className="-mt-2 mb-4 text-sm text-muted">Hang-ups and silent calls are always in Call history.</p>
       </fieldset>
       <FormError error={save.error} />
       {canEdit && <SaveBar pending={save.isPending} saved={save.isSuccess} />}

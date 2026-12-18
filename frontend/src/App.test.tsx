@@ -644,7 +644,7 @@ test("signing out returns to the sign-in page", async () => {
 
 const profile = {
   display_name: "Example Co", legal_name: null, industry_key: "general", phone: null, email: null, website: null,
-  address: {}, timezone: "America/Chicago", description: null, service_areas: [], policies: {}, emergency_procedure: null, call_transcript_days: 90,
+  address: {}, timezone: "America/Chicago", description: null, service_areas: [], policies: {}, emergency_procedure: null, call_transcript_days: 90, email_silent_calls: false,
   hours: [], closures: [], version: 3,
 };
 const service = {
@@ -770,7 +770,7 @@ test("members see hours but cannot edit them", async () => {
 test("business details point to where prices are kept", async () => {
   const profile = {
     version: 1, display_name: "Example Co", legal_name: null, industry_key: "general", description: null, phone: null,
-    email: null, website: null, address: {}, timezone: "America/Chicago", service_areas: [], policies: {}, emergency_procedure: null, call_transcript_days: 90,
+    email: null, website: null, address: {}, timezone: "America/Chicago", service_areas: [], policies: {}, emergency_procedure: null, call_transcript_days: 90, email_silent_calls: false,
   };
   serve({
     "GET /business-profile": () => Response.json(profile),
@@ -780,6 +780,25 @@ test("business details point to where prices are kept", async () => {
   open("/settings/business");
   fireEvent.click(await screen.findByRole("link", { name: "Services and prices" }));
   expect(await screen.findByRole("button", { name: "Add a service" })).toBeTruthy();
+});
+
+test("emails about silent calls are off unless the owner turns them on", async () => {
+  const details = {
+    version: 1, display_name: "Example Co", legal_name: null, industry_key: "general", description: null, phone: null,
+    email: null, website: null, address: {}, timezone: "America/Chicago", service_areas: [], policies: {}, emergency_procedure: null, call_transcript_days: 90, email_silent_calls: false,
+  };
+  const fetch = serve({
+    "GET /business-profile": () => Response.json(details),
+    "PATCH /business-profile": () => Response.json({ ...details, email_silent_calls: true, version: 2 }),
+    "GET /industry-templates": () => Response.json([{ key: "general", name: "General business" }]),
+  });
+  open("/settings/business");
+  const box = await screen.findByRole("checkbox", { name: "Email me about calls where the caller said nothing" });
+  expect((box as HTMLInputElement).checked).toBe(false);
+  expect(screen.getByText("Hang-ups and silent calls are always in Call history.")).toBeTruthy();
+  fireEvent.click(box);
+  fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  await waitFor(() => expect(sent(fetch, "PATCH", "/business-profile")?.body).toMatchObject({ version: 1, email_silent_calls: true }));
 });
 
 test("hours are saved against the version that was opened", async () => {
