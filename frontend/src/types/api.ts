@@ -1462,6 +1462,10 @@ export interface components {
             screen_spam?: boolean | null;
             /** Blocked Numbers */
             blocked_numbers?: string[] | null;
+            /** Own Number */
+            own_number?: string | null;
+            /** Forwarding */
+            forwarding?: ("none" | "all" | "unanswered") | null;
         };
         /** AnsweringRules */
         AnsweringRules: {
@@ -1484,6 +1488,17 @@ export interface components {
             screen_spam: boolean;
             /** Blocked Numbers */
             blocked_numbers: string[];
+            /**
+             * Own Number
+             * @description The business's existing number, in E.164
+             */
+            own_number: string | null;
+            /**
+             * Forwarding
+             * @description How the existing number reaches the assistant: not at all, every call, or calls the owner doesn't answer (forwarded by their carrier)
+             * @enum {string}
+             */
+            forwarding: "none" | "all" | "unanswered";
             /**
              * Version
              * @description 0 until first saved

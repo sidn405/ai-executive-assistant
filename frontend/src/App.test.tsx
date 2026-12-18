@@ -910,7 +910,10 @@ test("only the owner sees permissions", async () => {
 
 // Calls
 
-const rules = { transfer_number: null, transfer_when: "never", after_hours: "answer", screen_spam: true, blocked_numbers: [], version: 0 };
+const rules = {
+  transfer_number: null, transfer_when: "never", after_hours: "answer", screen_spam: true, blocked_numbers: [],
+  own_number: null, forwarding: "none", version: 0,
+};
 
 test("answering rules are saved as the owner set them", async () => {
   const fetch = serve({
@@ -938,6 +941,54 @@ test("the connected number is shown", async () => {
   open("/settings/calls");
   expect(await screen.findByText("+13125550100")).toBeTruthy();
   expect(screen.queryByText(/No number is connected yet/)).toBeNull();
+});
+
+const appNumber = [{ e164: "+13125550100", label: null, connected_at: "2027-01-01T00:00:00Z" }];
+
+test("an existing number is forwarded, with the codes for the assistant's number", async () => {
+  const fetch = serve({
+    "GET /phone-numbers": () => Response.json(appNumber),
+    "GET /answering-rules": () => Response.json(rules),
+    "GET /calls": () => Response.json([]),
+    "PATCH /answering-rules": () => Response.json({ ...rules, own_number: "+13125550142", forwarding: "unanswered", version: 1 }),
+  });
+  open("/receptionist");
+  expect(await screen.findByText("Use your existing number")).toBeTruthy();
+  expect(screen.getByText("No calls yet.")).toBeTruthy();
+  expect(screen.queryByText(/Turn on forwarding/)).toBeNull();
+  fireEvent.change(screen.getByLabelText("Your existing business number"), { target: { value: "(312) 555-0142" } });
+  fireEvent.click(screen.getByRole("radio", { name: /Only calls I don’t answer/ }));
+  expect(screen.getByText("**004*3125550100#")).toBeTruthy();
+  expect(screen.getByText("*713125550100")).toBeTruthy();
+  fireEvent.click(screen.getByRole("radio", { name: /Every call/ }));
+  expect(screen.getByText("**21*3125550100#")).toBeTruthy();
+  expect(screen.getByText("*723125550100")).toBeTruthy();
+  fireEvent.click(screen.getByRole("radio", { name: /Only calls I don’t answer/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  await waitFor(() => expect(sent(fetch, "PATCH", "/answering-rules")?.body)
+    .toEqual({ version: 0, own_number: "(312) 555-0142", forwarding: "unanswered" }));
+});
+
+test("forwarding every call warns when transfers would ring the same number", async () => {
+  serve({
+    "GET /phone-numbers": () => Response.json(appNumber),
+    "GET /answering-rules": () => Response.json({ ...rules, transfer_number: "+13125550142", transfer_when: "always" }),
+    "GET /calls": () => Response.json([]),
+  });
+  open("/receptionist");
+  fireEvent.change(await screen.findByLabelText("Your existing business number"), { target: { value: "312-555-0142" } });
+  fireEvent.click(screen.getByRole("radio", { name: /Only calls I don’t answer/ }));
+  expect(screen.getByText(/If you miss one, your phone company sends it back/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("radio", { name: /Every call/ }));
+  expect(screen.getByText(/would come straight back to your assistant/)).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("Your existing business number"), { target: { value: "312-555-0199" } });
+  expect(screen.queryByText(/would come straight back to your assistant/)).toBeNull();
+});
+
+test("without the assistant's number, forwarding waits for it", async () => {
+  serve({ "GET /phone-numbers": () => Response.json([]), "GET /answering-rules": () => Response.json(rules) });
+  open("/receptionist");
+  expect(await screen.findByText(/Once your assistant’s number is connected/)).toBeTruthy();
 });
 
 test("only the owner sees the answering rules", async () => {

@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { Loading } from "../../components/Status";
 import { useBusiness } from "../../hooks/useBusiness";
 import type { PhoneNumber } from "../../services/api";
+import { ExistingNumber } from "./ExistingNumber";
 import { OwnersOnly } from "./OwnersOnly";
 
 const link = "font-medium text-accent underline";
@@ -30,6 +31,7 @@ function Overview() {
         <li><Link to="/knowledge" className={link}>Knowledge Base</Link>: the prices and answers it gives.</li>
       </ul>
       <p className="text-sm text-muted">Calls aren’t recorded. Transcripts are kept for the period set under Business details.</p>
+      <ExistingNumber appNumber={numbers.data[0]?.e164} />
     </div>
   );
 }

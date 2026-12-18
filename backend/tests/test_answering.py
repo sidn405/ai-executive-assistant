@@ -2,14 +2,15 @@
 
 import json
 from collections.abc import AsyncIterator
+from dataclasses import replace
 from datetime import timedelta
 from typing import Any
 from uuid import UUID
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, update
 
-from app.models import AuditEntry, Call, CallSummary, Membership, User
+from app.models import AnsweringRules, AuditEntry, Call, CallSummary, Membership, User
 from app.services import answering, calls, outbox
 from app.services.relay import UNANSWERED
 from tests.browser import Auth
@@ -20,6 +21,7 @@ from tests.shop import Shop, refused, set_membership
 
 CALLER = "+13125550188"
 OWNER_PHONE = "+12025550123"
+OWN_NUMBER = "+13125550142"  # the business's existing number, forwarded to the assistant
 
 
 @pytest.fixture(autouse=True)
@@ -97,6 +99,8 @@ async def test_the_owner_sets_the_rules(demo: Shop, line: Line) -> None:
         "after_hours": "answer",
         "screen_spam": True,
         "blocked_numbers": [],
+        "own_number": None,
+        "forwarding": "none",
         "version": 0,
     }
     saved = await set_rules(
@@ -130,12 +134,50 @@ async def test_the_owner_sets_the_rules(demo: Shop, line: Line) -> None:
         ({"blocked_numbers": [f"+1312555{n:04d}" for n in range(201)]}, 422, "validation_failed"),
         ({"transfer_when": "sometimes"}, 422, "validation_failed"),
         ({"screen_spam": None}, 422, "validation_failed"),
+        ({"forwarding": "all"}, 422, "own_number_needed"),
+        ({"forwarding": "sometimes", "own_number": OWN_NUMBER}, 422, "validation_failed"),
+        ({"forwarding": None}, 422, "validation_failed"),
+        ({"own_number": "12345"}, 422, "validation_failed"),
+        (
+            {
+                "own_number": OWNER_PHONE,
+                "forwarding": "all",
+                "transfer_number": "202-555-0123",
+                "transfer_when": "always",
+            },
+            422,
+            "transfer_loops",
+        ),
     ],
 )
 async def test_unusable_rules_are_refused(
     demo: Shop, changes: dict[str, Any], status: int, code: str
 ) -> None:
     refused(await demo.http.patch("answering-rules", json={"version": 0} | changes), status, code)
+
+
+async def test_an_existing_number_is_forwarded_without_a_transfer_loop(demo: Shop) -> None:
+    saved = await set_rules(demo, own_number="(312) 555-0142", forwarding="all")
+    assert (saved["own_number"], saved["forwarding"]) == (OWN_NUMBER, "all")
+    # Every call to it comes here: transfers must ring another phone.
+    await set_rules(demo, transfer_number=OWNER_PHONE, transfer_when="always")
+    version = (await demo.get("answering-rules"))["version"]
+    loop = {"version": version, "transfer_number": OWN_NUMBER}
+    refused(await demo.http.patch("answering-rules", json=loop), 422, "transfer_loops")
+    # Only unanswered calls come here: ringing it is fine, as is any number with transfers off.
+    saved = await set_rules(demo, forwarding="unanswered", transfer_number=OWN_NUMBER)
+    assert saved["transfer_number"] == OWN_NUMBER
+    saved = await set_rules(demo, transfer_when="never", forwarding="all")
+    assert saved["forwarding"] == "all"
+    refused(
+        await demo.http.patch(
+            "answering-rules", json={"version": saved["version"], "transfer_when": "always"}
+        ),
+        422,
+        "transfer_loops",
+    )
+    saved = await set_rules(demo, forwarding="none", own_number=None)
+    assert saved["own_number"] is None
 
 
 @pytest.mark.parametrize("role", ["admin", "member"])
@@ -259,6 +301,38 @@ async def test_no_transfer_outside_the_rules(
     assert '"transfers_available_now": "no"' in model.requests[0].business_settings
     assert (await the_call(line, demo)).transfer_status is None
     await socket.hang_up()
+
+
+def test_only_a_number_forwarding_every_call_stops_transfers_to_it() -> None:
+    same = answering.Rules(
+        transfer_number=OWN_NUMBER, transfer_when="always", own_number=OWN_NUMBER
+    )
+    assert same.transfers_now(True)
+    # Unanswered calls come back only if the owner misses the transfer too: still allowed.
+    assert replace(same, forwarding="unanswered").transfers_now(True)
+    assert not replace(same, forwarding="all").transfers_now(True)
+    assert replace(same, forwarding="all", transfer_number=OWNER_PHONE).transfers_now(True)
+
+
+async def test_a_transfer_never_rings_a_number_that_forwards_every_call_back(
+    auth: Auth, line: Line, demo: Shop, number: str, open_now: dict[str, bool | None]
+) -> None:
+    await set_rules(demo, transfer_number=OWN_NUMBER, transfer_when="always")
+    # Saved some other way than the rules page, which refuses it.
+    async with line.database.tenant_session(UUID(demo.id)) as session:
+        await session.execute(
+            update(AnsweringRules).values(own_number=OWN_NUMBER, forwarding="all")
+        )
+    model = use_model(auth, uses("transfer_call"), says("I can take a message."))
+    params = await ring(line, number)
+    socket = await talk(line, number, params["CallSid"], "The owner, please.")
+    assert await socket.reply() == "I can take a message."
+    assert model.last_result["is_error"]
+    assert '"transfers_available_now": "no"' in model.requests[0].business_settings
+    await socket.hang_up()
+    over = line.params(number, CallSid=params["CallSid"], SessionStatus="ended")
+    response = await line.post(over | {"HandoffData": '{"kind": "transfer"}'}, path=ACTION)
+    assert "<Dial" not in response.text
 
 
 async def test_rules_changed_during_the_call_still_stop_the_transfer(

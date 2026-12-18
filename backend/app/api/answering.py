@@ -11,6 +11,7 @@ router = APIRouter(prefix="/answering-rules", tags=["calls"])
 
 TransferWhen = Literal["never", "open_hours", "always"]
 AfterHours = Literal["answer", "message_only"]
+Forwarding = Literal["none", "all", "unanswered"]
 Phone = Annotated[str, AfterValidator(phone)]
 
 
@@ -20,12 +21,17 @@ class AnsweringRules(BaseModel):
     after_hours: AfterHours
     screen_spam: bool
     blocked_numbers: list[str]
+    own_number: str | None = Field(description="The business's existing number, in E.164")
+    forwarding: Forwarding = Field(
+        description="How the existing number reaches the assistant: not at all, every call, "
+        "or calls the owner doesn't answer (forwarded by their carrier)"
+    )
     version: int = Field(description="0 until first saved")
 
 
 class AnsweringChanges(Changes):
     not_null: ClassVar = frozenset(
-        {"transfer_when", "after_hours", "screen_spam", "blocked_numbers"}
+        {"transfer_when", "after_hours", "screen_spam", "blocked_numbers", "forwarding"}
     )
 
     version: int = Field(description="The version these changes were made to")
@@ -34,6 +40,8 @@ class AnsweringChanges(Changes):
     after_hours: AfterHours | None = None
     screen_spam: bool | None = None
     blocked_numbers: Annotated[list[Phone], Field(max_length=200)] | None = None
+    own_number: OptionalPhone = None
+    forwarding: Forwarding | None = None
 
 
 def present(rules: service.Rules) -> AnsweringRules:
@@ -43,6 +51,8 @@ def present(rules: service.Rules) -> AnsweringRules:
         after_hours=rules.after_hours,
         screen_spam=rules.screen_spam,
         blocked_numbers=list(rules.blocked_numbers),
+        own_number=rules.own_number,
+        forwarding=rules.forwarding,
         version=rules.version,
     )
 
