@@ -9,16 +9,18 @@ connection can carry on where it left off.
 import asyncio
 import json
 from collections.abc import Awaitable, Callable
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
+from typing import Any
 from uuid import UUID
 
 import structlog
 from redis.asyncio import Redis
 
+from app.auth.tenancy import OpensBusiness, SelectedBusiness
 from app.database import Database
 from app.errors import AppError
 from app.integrations.ports import CallProvider, Embedder, LanguageModel, Started
-from app.services import calls, spending, turns
+from app.services import calls, owner_line, owner_tools, spending, turns
 
 log = structlog.get_logger()
 
@@ -63,6 +65,10 @@ class State:
     replied: bool = False  # whether any reply has been stored, as against only the greeting
     taking_message: bool = False  # Claude failed: the script takes a message instead
     message_parts: int = 0
+    # On the owner's line: a change that waits for their key press, and what came of earlier
+    # ones, for the assistant to hear about with the owner's next words.
+    pending: dict[str, Any] | None = None
+    outcomes: list[str] = field(default_factory=list)
 
 
 class LiveCall:
@@ -84,7 +90,8 @@ class LiveCall:
         self._embedder = embedder
         self._call_sid = ""
         self._business: calls.Business | None = None
-        self._line: calls.CallerLine | None = None
+        self._line: OpensBusiness | None = None
+        self._owner = False  # the owner, after their PIN
         self._key = ""
         self._state = State("")
         self._reply: asyncio.Task[None] | None = None
@@ -104,6 +111,14 @@ class LiveCall:
             log.info("call_refused", reason="number")
             return False
         self._business, self._line = business, calls.CallerLine(self._database, business.tenant_id)
+        owner_id = await calls.owner_on_call(self._line, event.call_sid)
+        if owner_id is not None:
+            # Their membership is checked again each time the business is opened, and the audit
+            # log names them, with the call.
+            self._owner = True
+            self._line = SelectedBusiness(
+                self._database, business.tenant_id, owner_id, event.call_sid
+            )
         self._key = f"t:{business.tenant_id}:call:{event.session_id}"
         saved = await self._redis.get(self._key)
         self._call_sid = event.call_sid
@@ -140,7 +155,11 @@ class LiveCall:
             return
         received = asyncio.get_running_loop().time()
         unanswered = await self._stop_reply()
+        waiting = self._state.pending
         notes = [n for n in (self._state.note, self._unheard(unanswered)) if n]
+        notes += self._state.outcomes
+        if waiting:
+            notes.append(f"{NOTE}Still waiting for the owner to press 1: {waiting['spoken']}")
         if self._line is None:
             raise RuntimeError("said() before start()")
         try:
@@ -151,7 +170,7 @@ class LiveCall:
                 UUID(self._state.conversation_id),
                 text,
                 notes,
-                "phone",
+                "owner" if self._owner else "phone",
                 self._embedder,
             )
         except AppError as error:
@@ -159,11 +178,44 @@ class LiveCall:
             _timing(received, "fallback", lookups=0)
             await self._fall_back(text)
             return
-        self._state.note = None
+        self._state.note, self._state.outcomes = None, []
         await self._save()
         self._asked = text
         self._reply = asyncio.create_task(self._answer(turn, received))
         self._reply.add_done_callback(_report)
+
+    async def pressed(self, digit: str) -> None:
+        """A key on the owner's line: 1 makes the change that was read out, 2 drops it. This is
+        the only way a change is made, so the assistant can't make one by itself."""
+        if not self._owner or digit not in ("1", "2"):
+            return
+        assert self._line is not None  # noqa: S101 - set by start()
+        if unheard := self._unheard(await self._stop_reply()):
+            self._state.outcomes.append(unheard)
+        pending, self._state.pending = self._state.pending, None
+        if pending is None:
+            await self._save()
+            await self._speak(owner_tools.NOTHING[self._language], True)
+            return
+        await self._save()  # first, so a second press can't make the change again
+        change = owner_tools.Change(**pending)
+        if digit == "2":
+            said = owner_tools.DROPPED[self._language]
+        else:
+            try:
+                async with self._line.open("owner") as access:
+                    said = await owner_tools.apply(access, change, self._language)
+            except AppError as error:
+                log.warning("owner_change_refused", code=error.code)
+                await self._fall_back(None)
+                return
+            log.info("owner_change", kind=change.kind)
+        self._state.outcomes.append(
+            f'{NOTE}It read out: "{change.spoken}" The owner pressed {digit}. It told them: '
+            f'"{said}"'
+        )
+        await self._save()
+        await self._speak(said, True)
 
     async def interrupted(self, heard: str) -> None:
         """The caller talked over the reply. Only `heard` reached them."""
@@ -207,6 +259,7 @@ class LiveCall:
 
         runner = asyncio.create_task(work())
         action: dict[str, object] | None = None
+        proposed: dict[str, Any] | None = None
         loop = asyncio.get_running_loop()
         began, held, spoken, lookups = loop.time(), False, False, 0
         try:
@@ -238,6 +291,8 @@ class LiveCall:
                     await calls.handed_over(
                         self._line, self._call_sid, kind, str(reason) if reason else None
                     )
+                elif event.name == "change.proposed":
+                    proposed = dict(event.data)
                 elif event.name == "tool.started":
                     lookups += 1
                 elif event.name == "text.delta":
@@ -251,6 +306,12 @@ class LiveCall:
                         self._state.replied = True
                         await self._save()
                     await self._speak("", True)
+                    if proposed:
+                        # In the phone system's words, from the records: what the owner confirms
+                        # is what they were read, whatever the assistant said about it.
+                        self._state.pending = proposed
+                        await self._save()
+                        await self._speak(str(proposed["spoken"]), True)
                     if action:  # after the last words, so the caller hears them first
                         log.info("call_handed_over", kind=action["kind"])
                         await self._hand_over(json.dumps(action))
@@ -272,6 +333,10 @@ class LiveCall:
         if self._line is None:
             return
         log.warning("call_fell_back", reason="claude")
+        if self._owner:  # no message to take: they would be leaving it for themselves
+            await self._speak(owner_line.TROUBLE[self._language], True)
+            await self._hand_over(json.dumps({"kind": "end", "reason": "trouble"}))
+            return
         prompt = TAKE_MESSAGE[self._language]
         said = [("user", question)] if question else []
         await calls.fell_back(

@@ -65,11 +65,19 @@ export function BusinessDetails() {
     // A new version rebuilds the form, showing values as the server stored them.
     <form key={data.version} onSubmit={submit} onChange={() => { if (save.isSuccess) save.reset(); }}>
       {!canEdit && <ReadOnlyNote />}
-      <p className="mb-6 text-muted">
-        Looking for prices? They’re in the Knowledge Base, under{" "}
-        <Link to="/knowledge" className="font-medium text-accent underline">Services and prices</Link>.
-      </p>
       <fieldset disabled={!canEdit}>
+        <h2 className="mb-4 font-medium">Morning briefing</h2>
+        <Select label="Email the owners a briefing at" name="briefing_at" defaultValue={data.briefing_at ?? ""} options={briefingTimes} />
+        <p className="-mt-2 mb-4 text-sm text-muted">
+          Today’s appointments and tasks, the last day’s calls, and what’s waiting for your decision. Sent every day, in your
+          business’s time zone.
+        </p>
+
+        <h2 className={heading}>About the business</h2>
+        <p className="-mt-3 mb-4 text-muted">
+          Looking for prices? They’re in the Knowledge Base, under{" "}
+          <Link to="/knowledge" className="font-medium text-accent underline">Services and prices</Link>.
+        </p>
         <Field label="Business name" name="display_name" maxLength={200} defaultValue={data.display_name} />
         <Field label="Legal name" name="legal_name" {...optional} defaultValue={data.legal_name ?? ""} hint="If different from the business name" />
         <Select label="Industry" name="industry_key" defaultValue={data.industry_key ?? ""}
@@ -107,13 +115,6 @@ export function BusinessDetails() {
         <Checkbox label="Email me about calls where the caller said nothing" name="email_silent_calls"
           defaultChecked={data.email_silent_calls} />
         <p className="-mt-2 mb-4 text-sm text-muted">Hang-ups and silent calls are always in Call history.</p>
-
-        <h2 className={heading}>Morning briefing</h2>
-        <Select label="Email the owners a briefing at" name="briefing_at" defaultValue={data.briefing_at ?? ""} options={briefingTimes} />
-        <p className="-mt-2 mb-4 text-sm text-muted">
-          Today’s appointments and tasks, the last day’s calls, and what’s waiting for your decision. Sent every day, in your
-          business’s time zone.
-        </p>
       </fieldset>
       <FormError error={save.error} />
       {canEdit && <SaveBar pending={save.isPending} saved={save.isSuccess} />}

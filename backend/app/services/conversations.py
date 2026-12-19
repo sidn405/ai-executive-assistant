@@ -8,7 +8,7 @@ from uuid import UUID
 
 from sqlalchemy import func, or_, select, update
 
-from app.agents.tools import TOOLS
+from app.agents.tools import OWNER_TOOLS, TOOLS
 from app.auth.tenancy import Access
 from app.errors import AppError
 from app.integrations.ports import Block
@@ -42,7 +42,11 @@ async def recent(access: Access) -> Sequence[Conversation]:
     return (
         await access.session.scalars(
             select(Conversation)
-            .where(Conversation.user_id == access.user_id, Conversation.title.is_not(None))
+            .where(
+                Conversation.user_id == access.user_id,
+                Conversation.title.is_not(None),
+                Conversation.channel == "dashboard",  # not their calls on the owner's line
+            )
             .order_by(Conversation.updated_at.desc(), Conversation.id.desc())
             .limit(LIST_LIMIT)
         )
@@ -74,7 +78,7 @@ async def transcript(access: Access, conversation_id: UUID) -> list[Line]:
 
 
 def lookup_label(tool_key: str) -> str | None:
-    tool = TOOLS.get(tool_key)
+    tool = TOOLS.get(tool_key) or OWNER_TOOLS.get(tool_key)
     return tool.label if tool else None
 
 

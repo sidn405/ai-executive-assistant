@@ -15,11 +15,11 @@ import structlog
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 
 from app.agents.instructions import Channel
-from app.agents.tools import CALL_CONTROLS, TOOLS
+from app.agents.tools import CALL_CONTROLS, OWNER_TOOLS, TOOLS
 from app.auth.tenancy import Access
 from app.integrations.ports import Embedder, ToolDefinition
-from app.services import answering, bookings, lookups, quote_drafts
-from app.services.assistant import get_permissions_by_key
+from app.services import answering, bookings, lookups, owner_tools, quote_drafts
+from app.services.assistant import get_permissions_by_key, get_settings
 from app.services.lookups import Facts
 
 log = structlog.get_logger()
@@ -75,6 +75,31 @@ class Holding(ServiceName):
     notes: Phrase | None = None
 
 
+Ref = Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[0-9a-f]{8}$")]
+LocalTime = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, pattern=r"^(\w+ )?\d{4}-\d{2}-\d{2} \d{2}:\d{2}$"),
+]
+
+
+class DayWanted(Nothing):
+    day: date | None = None
+
+
+class NewTask(Nothing):
+    title: Annotated[Phrase, Field(max_length=200)]
+    due: LocalTime | None = None
+
+
+class TaskDone(Nothing):
+    ref: Ref
+
+
+class ChangeWanted(TaskDone):
+    change: owner_tools.Kind
+    new_start: LocalTime | None = None
+
+
 @dataclass(frozen=True)
 class Context:
     """Known to the server, never taken from the model."""
@@ -98,6 +123,7 @@ class Outcome:
     content: str
     is_error: bool = False
     action: CallAction | None = None
+    change: owner_tools.Change | None = None  # waits for the owner's key press
 
 
 @dataclass(frozen=True)
@@ -232,8 +258,99 @@ ABILITIES = {
 }
 
 
+async def _propose(access: Access, given: ChangeWanted, context: Context) -> Outcome:
+    language = (await get_settings(access)).assistant.language.split("-")[0]
+    found = await owner_tools.propose(
+        access, given.ref, given.change, given.new_start, context.now, language
+    )
+    if not isinstance(found, owner_tools.Change):
+        return Outcome(json.dumps(found))
+    return Outcome(
+        json.dumps(
+            {
+                "proposed": True,
+                "result": "Nothing has changed yet. As soon as you finish speaking, the phone "
+                "system reads the change out and asks the owner to press 1. Say only a few "
+                "words, such as: Here is the change.",
+            }
+        ),
+        change=found,
+    )
+
+
+async def _owner_ends(_: Access, __: Nothing, ___: Context) -> Outcome:
+    return Outcome(
+        json.dumps({"result": "The call ends once you finish speaking. Say a short goodbye."}),
+        action=CallAction("end", "finished"),
+    )
+
+
+OWNER_ABILITIES = {
+    "owner_day": Ability(
+        "One day's appointments, confirmed and held, and the tasks due; for today, overdue "
+        "tasks too. `day` is YYYY-MM-DD, today if left out.",
+        DayWanted,
+        lambda access, given, context: owner_tools.day(access, given.day, context.now),
+    ),
+    "owner_find_appointments": Ability(
+        "Upcoming appointments whose customer or title has these words, such as a first name.",
+        Search,
+        lambda access, given, context: owner_tools.find_appointments(
+            access, given.query, context.now
+        ),
+    ),
+    "owner_waiting": Ability(
+        "Everything waiting for the owner's decision: held appointments, requests from calls "
+        "and quotes to check.",
+        Nothing,
+        lambda access, _, context: owner_tools.waiting(access, context.now),
+    ),
+    "owner_recent_calls": Ability(
+        "Who called in the last seven days, what about, and any message they left.",
+        Nothing,
+        lambda access, _, context: owner_tools.recent_calls(access, context.now),
+    ),
+    "owner_free_times": Ability(
+        "Free start times for one service, from from_date (YYYY-MM-DD; today if left out) over "
+        "the next week. If the service name is not found, the result lists the names.",
+        FreeTimesWanted,
+        lambda access, given, context: bookings.free_times(
+            access, given.service, given.from_date, context.now
+        ),
+    ),
+    "owner_add_task": Ability(
+        "Adds a task to the owner's list. `due` is YYYY-MM-DD HH:MM in the business's time zone; "
+        "leave it out if they gave no time.",
+        NewTask,
+        lambda access, given, context: owner_tools.add_task(
+            access, given.title, given.due, context.now
+        ),
+    ),
+    "owner_finish_task": Ability(
+        "Marks one task as done. `ref` is from owner_day.",
+        TaskDone,
+        lambda access, given, context: owner_tools.finish_task(access, given.ref, context.now),
+    ),
+    "owner_propose_change": Ability(
+        "Proposes moving, cancelling, approving or declining one appointment. `ref` is from a "
+        "lookup. For a move, `new_start` is YYYY-MM-DD HH:MM in the business's time zone. "
+        "Nothing changes until the owner presses 1.",
+        ChangeWanted,
+        _propose,
+    ),
+    "owner_end_call": Ability(
+        "Hangs up after your reply, once the owner has said goodbye.", Nothing, _owner_ends
+    ),
+}
+
+
 async def offered(access: Access, channel: Channel = "dashboard") -> list[ToolDefinition]:
     """The tools to tell the model about: only those that may run."""
+    if channel == "owner":
+        return [
+            ToolDefinition(key, ability.description, ability.arguments.model_json_schema())
+            for key, ability in OWNER_ABILITIES.items()
+        ]
     modes = await get_permissions_by_key(access)
     return [
         ToolDefinition(key, ability.description, ability.arguments.model_json_schema())
@@ -254,11 +371,17 @@ async def run(
     conversation_id: UUID | None = None,
     embedder: Embedder | None = None,
 ) -> Outcome:
-    ability = ABILITIES.get(name)
-    if ability is None or name not in TOOLS or (name in CALL_CONTROLS and channel != "phone"):
+    if channel == "owner":
+        # Checked again on every call, like a permission: they may no longer be an owner.
+        ability = OWNER_ABILITIES.get(name) if access.role == "owner" else None
+        known = ability is not None and name in OWNER_TOOLS
+    else:
+        ability = ABILITIES.get(name)
+        known = name in TOOLS and (name not in CALL_CONTROLS or channel == "phone")
+    if ability is None or not known:
         return Outcome("There is no such tool.", is_error=True)
     # Under "ask" only tools whose whole effect is to wait for the owner's decision run.
-    if not _runs(ability, (await get_permissions_by_key(access))[name]):
+    if channel != "owner" and not _runs(ability, (await get_permissions_by_key(access))[name]):
         log.info("tool_refused", tool=name)
         return Outcome(
             "The owner has not allowed this. Say you need to check with the owner.", is_error=True

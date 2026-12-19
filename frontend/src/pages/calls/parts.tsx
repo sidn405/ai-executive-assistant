@@ -11,7 +11,8 @@ export function length(seconds: number | null) {
   return seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min ${seconds % 60} s`;
 }
 
-export function caller(call: Pick<CallItem, "customer_name" | "from_number" | "summary">) {
+export function caller(call: Pick<CallItem, "owner" | "customer_name" | "from_number" | "summary">) {
+  if (call.owner) return "Owner";
   return call.customer_name ?? call.summary?.caller_name ?? call.from_number ?? "Withheld number";
 }
 
@@ -43,7 +44,7 @@ export function CallList({ calls, empty }: { calls: CallItem[]; empty: string })
           <Link to={`/calls/${call.id}`} className="flex flex-col gap-1 py-3 hover:text-accent sm:flex-row sm:items-baseline sm:gap-4">
             <span className="min-w-0 flex-1">
               <span className="font-medium">{caller(call)}</span>
-              <span className="block truncate text-sm text-muted">{call.summary?.reason ?? call.summary?.summary ?? "Summary not written yet"}</span>
+              <span className="block truncate text-sm text-muted">{call.owner ? "On the owner’s line, with their PIN" : call.summary?.reason ?? call.summary?.summary ?? "Summary not written yet"}</span>
               <span className="flex flex-wrap gap-x-3"><Badges call={call} /></span>
             </span>
             <span className="shrink-0 text-sm text-muted">

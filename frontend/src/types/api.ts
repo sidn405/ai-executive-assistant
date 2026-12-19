@@ -406,6 +406,29 @@ export interface paths {
         patch: operations["update_rules_api_v1_answering_rules_patch"];
         trace?: never;
     };
+    "/api/v1/owner-line": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Line */
+        get: operations["get_line_api_v1_owner_line_get"];
+        /**
+         * Save Line
+         * @description Sets the phone and PIN together, and unlocks the line. `422 weak_pin` if it is easy to
+         *     guess.
+         */
+        put: operations["save_line_api_v1_owner_line_put"];
+        post?: never;
+        /** Remove Line */
+        delete: operations["remove_line_api_v1_owner_line_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/phone-numbers": {
         parameters: {
             query?: never;
@@ -1796,6 +1819,11 @@ export interface components {
              * @description None when the caller withheld it
              */
             from_number: string | null;
+            /**
+             * Owner
+             * @description The owner on their own line, not a caller
+             */
+            owner: boolean;
             /** Customer Id */
             customer_id: string | null;
             /** Customer Name */
@@ -1850,6 +1878,11 @@ export interface components {
              * @description None when the caller withheld it
              */
             from_number: string | null;
+            /**
+             * Owner
+             * @description The owner on their own line, not a caller
+             */
+            owner: boolean;
             /** Customer Id */
             customer_id: string | null;
             /** Customer Name */
@@ -2714,6 +2747,17 @@ export interface components {
             /** Body */
             body: string;
         };
+        /** NewOwnerLine */
+        NewOwnerLine: {
+            /** Phone */
+            phone: string;
+            /**
+             * Pin
+             * Format: password
+             * @description 6 to 8 digits
+             */
+            pin: string;
+        };
         /** NewService */
         NewService: {
             /** Name */
@@ -2794,6 +2838,24 @@ export interface components {
             name: string;
             /** Writable */
             writable: boolean;
+        };
+        /** OwnerLine */
+        OwnerLine: {
+            /**
+             * Phone
+             * @description The phone that opens the line; null while it is off
+             */
+            phone: string | null;
+            /**
+             * Locked
+             * @description After five wrong PINs in a row, until a new PIN is set
+             */
+            locked: boolean;
+            /**
+             * Wrong Tries
+             * @description Wrong PINs since the last right one
+             */
+            wrong_tries: number;
         };
         /** Permission */
         Permission: {
@@ -4206,6 +4268,101 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["AnsweringRules"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_line_api_v1_owner_line_get: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerLine"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_line_api_v1_owner_line_put: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewOwnerLine"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerLine"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_line_api_v1_owner_line_delete: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

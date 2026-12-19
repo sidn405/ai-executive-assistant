@@ -7,7 +7,7 @@ first one that changes something will need its result stored even when the turn 
 
 import asyncio
 from collections.abc import AsyncIterator, Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from uuid import UUID
 
 import structlog
@@ -220,6 +220,8 @@ async def _use(turn: Turn, use: Block, emit: Emit) -> Block:
     emit(Event("tool.finished", {"label": label}))
     if outcome.action:
         emit(Event("call.action", {"kind": outcome.action.kind, "reason": outcome.action.reason}))
+    if outcome.change:
+        emit(Event("change.proposed", asdict(outcome.change)))
     return {
         "type": "tool_result",
         "tool_use_id": use["id"],

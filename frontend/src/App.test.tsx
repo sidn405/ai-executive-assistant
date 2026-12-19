@@ -939,6 +939,9 @@ const rules = {
   transfer_number: null, transfer_when: "never", after_hours: "answer", screen_spam: true, blocked_numbers: [],
   own_number: null, forwarding: "none", version: 0,
 };
+const callSettings = {
+  "GET /phone-numbers": () => Response.json([]), "GET /answering-rules": () => Response.json(rules),
+};
 
 test("answering rules are saved as the owner set them", async () => {
   const fetch = serve({
@@ -1014,6 +1017,34 @@ test("without the assistant's number, forwarding waits for it", async () => {
   serve({ "GET /phone-numbers": () => Response.json([]), "GET /answering-rules": () => Response.json(rules) });
   open("/receptionist");
   expect(await screen.findByText(/Once your assistant’s number is connected/)).toBeTruthy();
+});
+
+test("the owner turns on their own line with a phone and PIN, then off", async () => {
+  let line = { phone: null as string | null, locked: false, wrong_tries: 0 };
+  const fetch = serve({
+    ...callSettings,
+    "GET /owner-line": () => Response.json(line),
+    "PUT /owner-line": () => Response.json(line = { ...line, phone: "+12025550123" }),
+    "DELETE /owner-line": () => { line = { ...line, phone: null }; return new Response(null, { status: 204 }); },
+  });
+  open("/settings/calls");
+  expect(await screen.findByText(/Off. Set a phone and PIN/)).toBeTruthy();
+  const pin = screen.getByLabelText<HTMLInputElement>("PIN");
+  expect(pin.type).toBe("password");
+  fireEvent.change(screen.getByLabelText("The phone you’ll call from"), { target: { value: "(202) 555-0123" } });
+  fireEvent.change(pin, { target: { value: "482915" } });
+  fireEvent.click(screen.getByRole("button", { name: "Turn on" }));
+  expect(await screen.findByText("+12025550123")).toBeTruthy();
+  expect(sent(fetch, "PUT", "/owner-line")?.body).toEqual({ phone: "(202) 555-0123", pin: "482915" });
+  expect(screen.getByLabelText<HTMLInputElement>("New PIN").value).toBe("");
+  fireEvent.click(screen.getByRole("button", { name: "Turn off" }));
+  expect(await screen.findByText(/Off. Set a phone and PIN/)).toBeTruthy();
+});
+
+test("a locked owner line says how to open it", async () => {
+  serve({ ...callSettings, "GET /owner-line": () => Response.json({ phone: "+12025550123", locked: true, wrong_tries: 5 }) });
+  open("/settings/calls");
+  expect(await screen.findByText(/Locked after five wrong PINs/)).toBeTruthy();
 });
 
 test("only the owner sees the answering rules", async () => {

@@ -39,7 +39,7 @@ function Call() {
         <CallerName callId={call.id} customerName={call.customer_name} callerName={call.summary.caller_name} invalidate={[queryKey]} />
       )}
 
-      <section aria-labelledby="summary">
+      {!call.owner && <section aria-labelledby="summary">
         <h2 id="summary" className="mb-2 font-medium">Summary</h2>
         {call.summary ? (
           <div className="space-y-3 rounded-lg border border-line bg-surface p-5">
@@ -49,7 +49,7 @@ function Call() {
             )}
           </div>
         ) : <p className="text-muted">Not written yet. It usually appears about a minute after the call ends.</p>}
-      </section>
+      </section>}
 
       {call.approvals.length > 0 && (
         <section aria-labelledby="decisions">
@@ -65,7 +65,7 @@ function Call() {
             <ol className="space-y-2 rounded-lg border border-line bg-surface p-5">
               {call.transcript.map((line, n) => (
                 <li key={n} className={line.speaker === "phone_system" ? "text-sm text-muted" : ""}>
-                  <span className="font-medium">{speakers[line.speaker]}: </span>
+                  <span className="font-medium">{call.owner && line.speaker === "caller" ? "Owner" : speakers[line.speaker]}: </span>
                   <span className="whitespace-pre-wrap break-words">{line.text}</span>
                 </li>
               ))}

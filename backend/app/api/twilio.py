@@ -8,16 +8,16 @@ from typing import Annotated
 from urllib.parse import parse_qsl
 
 import structlog
-from fastapi import APIRouter, Depends, Request, Response, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Depends, Query, Request, Response, WebSocket, WebSocketDisconnect
 
 from app.auth.dependencies import AppDatabase, AppSettings
 from app.config import Settings
 from app.database import Database
 from app.dependencies import Resources
 from app.errors import AppError
-from app.integrations.ports import CallProvider, Interrupted, Other, Said, Started
+from app.integrations.ports import CallProvider, Interrupted, Other, Pressed, Said, Started
 from app.integrations.twilio import relay as messages
-from app.services import calls
+from app.services import calls, owner_line
 from app.services.relay import LiveCall
 from app.services.spending import Limits
 
@@ -29,6 +29,7 @@ CALL_SID = re.compile(r"^CA[0-9a-f]{32}$")
 RELAY_PATH = "/api/v1/webhooks/twilio/relay"
 ACTION_PATH = "/api/v1/webhooks/twilio/connect-action"
 DIAL_PATH = "/api/v1/webhooks/twilio/dial-action"
+PIN_PATH = "/api/v1/webhooks/twilio/owner-pin"
 MESSAGE_PATH = "/api/v1/webhooks/twilio/message"
 # A message taken by speech can take a minute to say, so its summary waits longer.
 SPEECH_SUMMARY_AFTER = timedelta(minutes=2)
@@ -101,13 +102,80 @@ async def incoming_call(
             log.info("call_blocked", tenant_id=business.tenant_id)
         short = business.language.split("-")[0]
         return xml(provider.say_and_hang_up(calls.BLOCKED[short], language=business.language))
+    line = await owner_line.state(database, business, caller)
+    if line is not None:  # the owner's own phone, or someone faking its number
+        return xml(ask_pin(provider, settings, business, line, attempt=1))
+    return await caller_connected(database, provider, settings, business, call_sid, caller)
+
+
+async def caller_connected(
+    database: Database,
+    provider: CallProvider,
+    settings: Settings,
+    business: calls.Business,
+    call_sid: str,
+    caller: str,
+) -> Response:
     # On a repeat too, in case the first attempt failed part-way.
     await calls.record_call(database, business, call_id=call_sid, caller=caller)
     return xml(connect(provider, settings, business, business.greeting))
 
 
+def ask_pin(
+    provider: CallProvider,
+    settings: Settings,
+    business: calls.Business,
+    line: owner_line.Line,
+    attempt: int,
+) -> str:
+    short = business.language.split("-")[0]
+    if line.locked:
+        return provider.say_and_hang_up(owner_line.LOCKED[short], language=business.language)
+    return provider.ask_digits(
+        prompt=(owner_line.ASK if attempt == 1 else owner_line.ASK_AGAIN)[short],
+        language=business.language,
+        action_url=f"{settings.origin}{PIN_PATH}?attempt={attempt}",
+    )
+
+
+@router.post("/owner-pin")
+async def owner_pin(
+    params: SignedParams,
+    database: AppDatabase,
+    provider: Calls,
+    settings: AppSettings,
+    attempt: Annotated[int, Query(ge=1, le=owner_line.TRIES_PER_CALL)],
+) -> Response:
+    """The PIN typed on the owner's phone. The digits are never logged."""
+    call_sid, caller = params.get("CallSid", ""), params.get("From", "")
+    business = await calls.find(database, params.get("To", ""))
+    if not CALL_SID.match(call_sid) or business is None:
+        return xml(provider.say_and_hang_up(calls.NOT_IN_SERVICE, language="en-US"))
+    pin = params.get("Digits", "")
+    if not pin:  # just pound, or nothing: an ordinary call
+        return await caller_connected(database, provider, settings, business, call_sid, caller)
+    first = await calls.first_time(database, provider.name, f"pin:{call_sid}:{attempt}")
+    result = await owner_line.check_pin(
+        database, business, call_id=call_sid, caller=caller, pin=pin, first=first
+    )
+    if result == "right":
+        greeting = business.owner_greeting
+        return xml(connect(provider, settings, business, greeting, keypad=True))
+    short = business.language.split("-")[0]
+    if result == "wrong" and attempt < owner_line.TRIES_PER_CALL:
+        line = owner_line.Line(caller)
+        return xml(ask_pin(provider, settings, business, line, attempt + 1))
+    said = owner_line.LOCKED if result == "locked" else owner_line.WRONG
+    return xml(provider.say_and_hang_up(said[short], language=business.language))
+
+
 def connect(
-    provider: CallProvider, settings: Settings, business: calls.Business, greeting: str
+    provider: CallProvider,
+    settings: Settings,
+    business: calls.Business,
+    greeting: str,
+    *,
+    keypad: bool = False,
 ) -> str:
     return provider.connect(
         greeting=greeting,
@@ -115,6 +183,7 @@ def connect(
         voice=business.voice,
         relay_url=socket_origin(settings) + RELAY_PATH,
         action_url=settings.origin + ACTION_PATH,
+        keypad=keypad,
     )
 
 
@@ -150,6 +219,9 @@ async def conversation_ended(
         business = await calls.find(database, dialled)
         if business is None:
             return xml(provider.say_and_hang_up(calls.NOT_IN_SERVICE, language="en-US"))
+        if await calls.is_owners(database, dialled, call_sid):
+            sorry = owner_line.TROUBLE[business.language.split("-")[0]]
+            return xml(provider.say_and_hang_up(sorry, language=business.language))
         log.warning("call_fell_back", reason="connection")
         prompt = calls.SPEECH_PROMPT[business.language.split("-")[0]]
         return xml(
@@ -274,6 +346,8 @@ async def live_call(websocket: WebSocket) -> None:
                 await call.said(event.text)
             elif isinstance(event, Interrupted):
                 await call.interrupted(event.heard)
+            elif isinstance(event, Pressed):
+                await call.pressed(event.digit)
             elif isinstance(event, Other):
                 log.info("call_message_ignored", kind=event.kind)
     except WebSocketDisconnect:

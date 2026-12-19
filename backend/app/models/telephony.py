@@ -6,6 +6,7 @@ from sqlalchemy import (
     ForeignKey,
     ForeignKeyConstraint,
     Index,
+    SmallInteger,
     Text,
     UniqueConstraint,
     text,
@@ -76,6 +77,9 @@ class Call(Updated, TenantOwned, Base):
     phone_number_id: Mapped[UUID]
     customer_id: Mapped[UUID | None]  # none when the caller's number was withheld
     conversation_id: Mapped[UUID | None]  # set once the live conversation starts
+    # The owner who opened this call with their PIN. None for callers. The live conversation
+    # trusts only this, which is set after the PIN was checked.
+    owner_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
     provider_call_id: Mapped[str]
     direction: Mapped[str] = mapped_column(server_default="inbound")
     from_number: Mapped[str | None]
@@ -174,6 +178,28 @@ class AnsweringRules(Updated, TenantOwned, Base):
     own_number: Mapped[str | None]
     forwarding: Mapped[str] = mapped_column(server_default="none")
     version: Mapped[int] = mapped_column(server_default=text("1"))
+
+
+class OwnerLine(Updated, TenantOwned, Base):
+    """The phone and PIN with which one owner calls their own assistant. One per owner."""
+
+    __tablename__ = "owner_lines"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "user_id"),
+        UniqueConstraint("tenant_id", "phone"),
+        ForeignKeyConstraint(
+            ["tenant_id", "user_id"],
+            ["memberships.tenant_id", "memberships.user_id"],
+            ondelete="CASCADE",
+        ),
+        CheckConstraint(text(f"phone ~ '{E164}'"), name="phone"),
+        CheckConstraint("wrong_tries BETWEEN 0 AND 5", name="wrong_tries"),
+    )
+
+    user_id: Mapped[UUID]
+    phone: Mapped[str]
+    pin_hash: Mapped[str]  # Argon2id, like passwords
+    wrong_tries: Mapped[int] = mapped_column(SmallInteger, server_default=text("0"))
 
 
 class WebhookEvent(Base):
