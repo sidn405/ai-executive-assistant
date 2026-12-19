@@ -693,7 +693,7 @@ test("signing out returns to the sign-in page", async () => {
 
 const profile = {
   display_name: "Example Co", legal_name: null, industry_key: "general", phone: null, email: null, website: null,
-  address: {}, timezone: "America/Chicago", description: null, service_areas: [], policies: {}, emergency_procedure: null, call_transcript_days: 90, email_silent_calls: false,
+  address: {}, timezone: "America/Chicago", description: null, service_areas: [], policies: {}, emergency_procedure: null, call_transcript_days: 90, email_silent_calls: false, briefing_at: null,
   hours: [], closures: [], version: 3,
 };
 const service = {
@@ -819,7 +819,7 @@ test("members see hours but cannot edit them", async () => {
 test("business details point to where prices are kept", async () => {
   const profile = {
     version: 1, display_name: "Example Co", legal_name: null, industry_key: "general", description: null, phone: null,
-    email: null, website: null, address: {}, timezone: "America/Chicago", service_areas: [], policies: {}, emergency_procedure: null, call_transcript_days: 90, email_silent_calls: false,
+    email: null, website: null, address: {}, timezone: "America/Chicago", service_areas: [], policies: {}, emergency_procedure: null, call_transcript_days: 90, email_silent_calls: false, briefing_at: null,
   };
   serve({
     "GET /business-profile": () => Response.json(profile),
@@ -834,7 +834,7 @@ test("business details point to where prices are kept", async () => {
 test("emails about silent calls are off unless the owner turns them on", async () => {
   const details = {
     version: 1, display_name: "Example Co", legal_name: null, industry_key: "general", description: null, phone: null,
-    email: null, website: null, address: {}, timezone: "America/Chicago", service_areas: [], policies: {}, emergency_procedure: null, call_transcript_days: 90, email_silent_calls: false,
+    email: null, website: null, address: {}, timezone: "America/Chicago", service_areas: [], policies: {}, emergency_procedure: null, call_transcript_days: 90, email_silent_calls: false, briefing_at: null,
   };
   const fetch = serve({
     "GET /business-profile": () => Response.json(details),
@@ -848,6 +848,31 @@ test("emails about silent calls are off unless the owner turns them on", async (
   fireEvent.click(box);
   fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
   await waitFor(() => expect(sent(fetch, "PATCH", "/business-profile")?.body).toMatchObject({ version: 1, email_silent_calls: true }));
+});
+
+test("the morning briefing is off until a time is chosen, and can be turned off again", async () => {
+  let details = {
+    version: 1, display_name: "Example Co", legal_name: null, industry_key: "general", description: null, phone: null,
+    email: null, website: null, address: {}, timezone: "America/Chicago", service_areas: [], policies: {}, emergency_procedure: null,
+    call_transcript_days: 90, email_silent_calls: false, briefing_at: null as string | null,
+  };
+  const fetch = serve({
+    "GET /business-profile": () => Response.json(details),
+    "PATCH /business-profile": () => {
+      details = { ...details, briefing_at: "07:00:00", version: 2 };
+      return Response.json(details);
+    },
+    "GET /industry-templates": () => Response.json([{ key: "general", name: "General business" }]),
+  });
+  open("/settings/business");
+  const choice = async () => (await screen.findByLabelText("Email the owners a briefing at")) as HTMLSelectElement;
+  expect((await choice()).value).toBe("");
+  const labels = Array.from((await choice()).options, (o) => o.label);
+  expect([labels.length, labels[0], labels[1], labels[17]]).toEqual([18, "Off", "4:00 AM", "12:00 PM"]);
+  fireEvent.change(await choice(), { target: { value: "07:00:00" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  await waitFor(() => expect(sent(fetch, "PATCH", "/business-profile")?.body).toMatchObject({ version: 1, briefing_at: "07:00:00" }));
+  await waitFor(async () => expect((await choice()).value).toBe("07:00:00"));
 });
 
 test("hours are saved against the version that was opened", async () => {

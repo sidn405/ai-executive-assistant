@@ -4,7 +4,7 @@ import asyncio
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
@@ -19,6 +19,7 @@ from app.integrations.mock.mailer import DevOutboxMailer
 from app.integrations.ports import Embedder, LanguageModel, TransactionalMailer
 from app.integrations.resend.mailer import ResendMailer
 from app.services import (
+    briefing,
     calendar_sync,
     call_summaries,
     document_emails,
@@ -29,12 +30,15 @@ from app.services.account_email import send_account_email
 from app.services.calls import erase_expired_transcripts
 from app.services.outbox import (
     ACCOUNT_EMAIL,
+    BRIEFING,
+    BRIEFING_EMAIL,
     CALENDAR_SYNC,
     CALL_EMAIL,
     CALL_SUMMARY,
     DOCUMENT_EMAIL,
     EMBED_DOCUMENT,
     TASK_REMINDER,
+    queue_briefings,
     queue_calendar_syncs,
     queue_missing_embeddings,
 )
@@ -50,6 +54,7 @@ POLL_SECONDS = 1.0
 CLEANUP_SECONDS = 3600.0
 # Calendars have no reliable way to tell the app of changes, so each is asked this often.
 CALENDAR_SECONDS = 300.0
+BRIEFING_SECONDS = 60.0
 
 
 @dataclass(frozen=True)
@@ -89,7 +94,7 @@ class OutboxWorker:
 
     async def run(self) -> None:
         """Run until cancelled."""
-        next_cleanup = next_calendars = 0.0
+        next_cleanup = next_calendars = next_briefings = 0.0
         while True:
             handled = 0
             try:
@@ -99,6 +104,9 @@ class OutboxWorker:
                 if time.monotonic() >= next_calendars:
                     next_calendars = time.monotonic() + CALENDAR_SECONDS
                     await self.queue_calendar_syncs()
+                if time.monotonic() >= next_briefings:
+                    next_briefings = time.monotonic() + BRIEFING_SECONDS
+                    await self.queue_briefings()
                 handled = await self.run_once()
             except Exception as error:
                 log.error("worker_error", error_type=type(error).__name__)
@@ -119,6 +127,10 @@ class OutboxWorker:
         if self._calendars and self._calendars.sealer:
             async with self._database.system_session() as session:
                 await queue_calendar_syncs(session)
+
+    async def queue_briefings(self) -> None:
+        async with self._database.system_session() as session:
+            await queue_briefings(session, datetime.now(UTC))
 
     async def run_once(self) -> int:
         events = await self._claim()
@@ -172,6 +184,19 @@ class OutboxWorker:
                 event.tenant_id,
                 UUID(event.payload["task_id"]),
                 datetime.fromisoformat(event.payload["remind_at"]),
+            )
+        elif event.kind == BRIEFING and event.tenant_id:
+            await briefing.queue_emails(
+                self._database, event.tenant_id, date.fromisoformat(event.payload["day"])
+            )
+        elif event.kind == BRIEFING_EMAIL and event.tenant_id:
+            await briefing.send(
+                self._database,
+                self._mailer,
+                self._origin,
+                event.tenant_id,
+                UUID(event.payload["user_id"]),
+                date.fromisoformat(event.payload["day"]),
             )
         elif event.kind == DOCUMENT_EMAIL and event.tenant_id:
             await document_emails.send(

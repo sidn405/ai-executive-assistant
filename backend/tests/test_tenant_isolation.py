@@ -53,12 +53,15 @@ EXTRA_POLICIES = {
     ("calendar_connections", "calendar_sweep", "SELECT", "vea_owner"),
     # And which accounts still hold events written for appointments, to remove them.
     ("calendar_event_links", "calendar_sweep", "SELECT", "vea_owner"),
+    # For queue_briefings only: finds businesses whose briefing time has come.
+    ("business_profiles", "briefing_sweep", "SELECT", "vea_owner"),
 }
 # Functions that run with the owner's rights. Adding one here is a security decision.
 OWNER_FUNCTIONS = {
     "claim_outbox_events",
     "erase_expired_call_transcripts",
     "queue_missing_embeddings",
+    "queue_briefings",
     "queue_calendar_syncs",
     "request_calendar_sync",
     "finish_outbox_event",

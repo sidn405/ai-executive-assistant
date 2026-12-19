@@ -9,6 +9,16 @@ import { timezoneOptions } from "../../services/timezones";
 
 const heading = "mt-8 mb-4 font-medium";
 
+// Every half hour from 4:00 AM to noon, as the server accepts.
+const briefingTimes = [
+  { value: "", label: "Off" },
+  ...Array.from({ length: 17 }, (_, i) => {
+    const hour = 4 + Math.floor(i / 2);
+    const minute = i % 2 ? "30" : "00";
+    return { value: `${String(hour).padStart(2, "0")}:${minute}:00`, label: `${hour}:${minute} ${hour < 12 ? "AM" : "PM"}` };
+  }),
+];
+
 export function BusinessDetails() {
   const { canEdit } = useBusiness();
   const { profile, save } = useProfile();
@@ -44,6 +54,7 @@ export function BusinessDetails() {
       emergency_procedure: value("emergency_procedure"),
       call_transcript_days: Number(value("call_transcript_days")),
       email_silent_calls: form.has("email_silent_calls"),
+      briefing_at: value("briefing_at") || null,
     });
   }
 
@@ -96,6 +107,13 @@ export function BusinessDetails() {
         <Checkbox label="Email me about calls where the caller said nothing" name="email_silent_calls"
           defaultChecked={data.email_silent_calls} />
         <p className="-mt-2 mb-4 text-sm text-muted">Hang-ups and silent calls are always in Call history.</p>
+
+        <h2 className={heading}>Morning briefing</h2>
+        <Select label="Email the owners a briefing at" name="briefing_at" defaultValue={data.briefing_at ?? ""} options={briefingTimes} />
+        <p className="-mt-2 mb-4 text-sm text-muted">
+          Today’s appointments and tasks, the last day’s calls, and what’s waiting for your decision. Sent every day, in your
+          business’s time zone.
+        </p>
       </fieldset>
       <FormError error={save.error} />
       {canEdit && <SaveBar pending={save.isPending} saved={save.isSuccess} />}
