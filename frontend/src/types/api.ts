@@ -2897,6 +2897,11 @@ export interface components {
              * @description Email the owners about calls where the caller said nothing
              */
             email_silent_calls: boolean;
+            /**
+             * Briefing At
+             * @description When the owners' morning email goes out, in the business's time zone; null for none
+             */
+            briefing_at: string | null;
             /** Hours */
             hours: components["schemas"]["Hours"][];
             /** Closures */
@@ -2937,6 +2942,8 @@ export interface components {
             call_transcript_days?: number | null;
             /** Email Silent Calls */
             email_silent_calls?: boolean | null;
+            /** Briefing At */
+            briefing_at?: string | null;
             /** Hours */
             hours?: components["schemas"]["Hours"][] | null;
             /** Closures */

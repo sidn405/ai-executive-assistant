@@ -37,6 +37,7 @@ class BusinessProfile(Updated, TenantOwned, Base):
         CheckConstraint("call_transcript_days BETWEEN 1 AND 365", name="call_transcript_days"),
         CheckConstraint("buffer_minutes BETWEEN 0 AND 240", name="buffer_minutes"),
         CheckConstraint("booking_days_ahead BETWEEN 1 AND 365", name="booking_days_ahead"),
+        CheckConstraint("briefing_at BETWEEN '04:00' AND '12:00'", name="briefing_at"),
     )
 
     display_name: Mapped[str]
@@ -55,6 +56,8 @@ class BusinessProfile(Updated, TenantOwned, Base):
     call_transcript_days: Mapped[int] = mapped_column(SmallInteger, server_default=text("90"))
     # Whether a call where the caller said nothing is emailed. Off: it's only in call history.
     email_silent_calls: Mapped[bool] = mapped_column(server_default=text("false"))
+    # When the owners' morning email goes out, in the business's time zone. None: it doesn't.
+    briefing_at: Mapped[time | None]
     # Appointments: time kept free after each one, and how far ahead the assistant may offer.
     buffer_minutes: Mapped[int] = mapped_column(SmallInteger, server_default=text("0"))
     booking_days_ahead: Mapped[int] = mapped_column(SmallInteger, server_default=text("30"))

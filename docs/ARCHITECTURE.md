@@ -270,6 +270,13 @@ appointment synced to it, which a local run-through caught.
   `CALENDAR_MOCK`, `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET`, `MICROSOFT_CLIENT_ID`/`MICROSOFT_CLIENT_SECRET`. The
   sign-in return address is `<PUBLIC_APP_URL>/api/v1/calendar/sign-in/<google|microsoft>/callback`.
 
+## 7b. Morning briefing (step 3.9)
+
+Every minute the worker asks `queue_briefings` which businesses' chosen time has come, in their own time zone, and
+queues one job a day for each (the date is the key), never more than three hours late. That job queues one email per
+owner. The email is written from stored records without Claude: nothing in it is generated, and it costs no tokens. It
+is skipped if the briefing was turned off, the day has passed, or the person is no longer an owner.
+
 ## 8. Security baseline
 
 | Area | Control |

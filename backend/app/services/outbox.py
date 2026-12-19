@@ -1,6 +1,6 @@
 """Saving background work. `app.workers.outbox` carries it out."""
 
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any, Literal
 from uuid import UUID, uuid4
 
@@ -17,6 +17,8 @@ TASK_REMINDER = "task_reminder"
 DOCUMENT_EMAIL = "document_email"
 EMBED_DOCUMENT = "embed_document"
 CALENDAR_SYNC = "calendar_sync"
+BRIEFING = "briefing"  # one a day per business, which makes one of these per owner:
+BRIEFING_EMAIL = "briefing_email"
 # The caller's last words can still be being stored when Twilio reports the end of the call.
 SUMMARY_DELAY = timedelta(seconds=15)
 AccountEmailPurpose = Literal["verify", "reset", "password_changed"]
@@ -99,6 +101,26 @@ async def enqueue_embedding(
         )
         .on_conflict_do_nothing(index_elements=["tenant_id", "kind", "dedupe_key"])
     )
+
+
+async def enqueue_briefing_email(
+    session: AsyncSession, tenant_id: UUID, user_id: UUID, day: date
+) -> None:
+    await session.execute(
+        pg_insert(OutboxEvent)
+        .values(
+            tenant_id=tenant_id,
+            kind=BRIEFING_EMAIL,
+            payload={"user_id": str(user_id), "day": day.isoformat()},
+            dedupe_key=f"{day}:{user_id}",
+        )
+        .on_conflict_do_nothing(index_elements=["tenant_id", "kind", "dedupe_key"])
+    )
+
+
+async def queue_briefings(session: AsyncSession, now: datetime) -> int:
+    """Across businesses: today's briefing for each one whose chosen time has come."""
+    return int(await session.scalar(select(func.queue_briefings(now))) or 0)
 
 
 async def queue_missing_embeddings(session: AsyncSession, model: str) -> int:
