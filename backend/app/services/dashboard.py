@@ -308,12 +308,13 @@ async def _leads(access: Access, now: datetime) -> Leads:
 
 async def _calls(access: Access, start: datetime) -> Calls:
     session = access.session
+    by_callers = Call.owner_id.is_(None)  # the owner's own calls use minutes, but aren't callers
     today, completed, failed, spam, seconds = (
         await session.execute(
             select(
-                func.count(),
-                func.count().filter(Call.status == "completed"),
-                func.count().filter(Call.status == "failed"),
+                func.count().filter(by_callers),
+                func.count().filter(by_callers, Call.status == "completed"),
+                func.count().filter(by_callers, Call.status == "failed"),
                 func.count().filter(Call.screened_as_spam),
                 func.coalesce(func.sum(Call.duration_seconds), 0),
             ).where(Call.created_at >= start)
@@ -340,6 +341,7 @@ async def _conversations_since(access: Access, start: datetime) -> int:
             select(func.count()).where(
                 Conversation.user_id == access.user_id,
                 Conversation.title.is_not(None),
+                Conversation.channel == "dashboard",
                 Conversation.created_at >= start,
             )
         )

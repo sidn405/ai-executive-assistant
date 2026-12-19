@@ -100,11 +100,16 @@ class Interrupted:
 
 
 @dataclass(frozen=True)
+class Pressed:
+    digit: str  # on the keypad; only sent when the call was connected with `keypad`
+
+
+@dataclass(frozen=True)
 class Other:
-    kind: str  # dtmf, info, error, a partial prompt, or anything Twilio adds later
+    kind: str  # info, error, a partial prompt, or anything Twilio adds later
 
 
-CallEvent = Started | Said | Interrupted | Other
+CallEvent = Started | Said | Interrupted | Pressed | Other
 
 
 @dataclass(frozen=True)
@@ -129,9 +134,17 @@ class CallProvider(Protocol):
         ...
 
     def connect(
-        self, *, greeting: str, language: str, voice: Voice, relay_url: str, action_url: str
+        self,
+        *,
+        greeting: str,
+        language: str,
+        voice: Voice,
+        relay_url: str,
+        action_url: str,
+        keypad: bool = False,
     ) -> str:
-        """The reply that greets the caller and opens a live conversation at `relay_url`."""
+        """The reply that greets the caller and opens a live conversation at `relay_url`. With
+        `keypad`, key presses are passed on too."""
         ...
 
     async def point_number(self, e164: str, *, voice_url: str, fallback_url: str | None) -> str:
@@ -151,6 +164,11 @@ class CallProvider(Protocol):
     def take_message(self, *, prompt: str, language: str, action_url: str) -> str:
         """The reply that reads `prompt`, then sends what the caller says, as text, to
         `action_url`. The provider recognises the speech; nothing is recorded."""
+        ...
+
+    def ask_digits(self, *, prompt: str, language: str, action_url: str) -> str:
+        """The reply that reads `prompt`, then sends what is typed on the keypad, up to the pound
+        key, to `action_url`, even if nothing was."""
         ...
 
     def transfer(self, *, number: str, action_url: str, ring_seconds: int) -> str:

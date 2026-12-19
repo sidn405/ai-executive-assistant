@@ -7,12 +7,19 @@ from typing import Any
 
 from sqlalchemy import delete, select
 
-from app.agents.instructions import PLACEHOLDER, Channel, Instructions, assemble, opening
+from app.agents.instructions import (
+    PLACEHOLDER,
+    Channel,
+    Instructions,
+    assemble,
+    assemble_for_owner,
+    opening,
+)
 from app.agents.tools import TOOLS, Mode, Tool, effective_mode
 from app.auth.tenancy import Access
 from app.errors import AppError
 from app.models import Assistant, AssistantPermission, BusinessProfile
-from app.services import answering, audit
+from app.services import answering, audit, lookups
 
 DEFAULT_NAME = "Ava"
 # Voice accents that make sense for each language. Phase 2 matches them to real voices.
@@ -34,6 +41,9 @@ async def get_settings(access: Access) -> Settings:
 
 
 async def get_instructions(access: Access, channel: Channel = "dashboard") -> Instructions:
+    if channel == "owner":
+        facts = await lookups.business_hours(access)
+        return assemble_for_owner(*await _load(access), facts["local_time_now"])
     handling = await call_handling(access) if channel == "phone" else None
     return assemble(*await _load(access), channel, handling)
 

@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import { Checkbox, Field, FormError, SaveBar, Select, TextArea } from "../../components/Form";
 import { Loading } from "../../components/Status";
 import { useBusiness } from "../../hooks/useBusiness";
+import { OwnerLine } from "./OwnerLine";
 import type { AnsweringRules, AnsweringChanges, PhoneNumber } from "../../services/api";
 
 const heading = "mt-8 mb-4 text-lg font-medium";
@@ -13,7 +14,7 @@ export function Calls() {
   if (business.role !== "owner") {
     return <p className="text-muted">Only the owner can see and change how calls are handled.</p>;
   }
-  return <><PhoneNumbers /><CallRules /></>;
+  return <><PhoneNumbers /><CallRules /><OwnerLine /></>;
 }
 
 function PhoneNumbers() {

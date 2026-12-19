@@ -87,6 +87,22 @@ TOOLS = catalog(
 CALL_CONTROLS = frozenset({"transfer_call", "end_call"})
 
 
+# On the owner's own phone line only, after their PIN, and never for customers. The owner is
+# the one acting, so there are no settings for these: the gate is the PIN and their role, and a
+# commitment also needs their key press.
+OWNER_TOOLS = catalog(
+    Tool("owner_day", "Read out a day's appointments and tasks", "read"),
+    Tool("owner_find_appointments", "Find upcoming appointments by name", "read"),
+    Tool("owner_waiting", "Read out what is waiting for a decision", "read"),
+    Tool("owner_recent_calls", "Read out recent calls and messages", "read"),
+    Tool("owner_free_times", "Find free times for a service", "read"),
+    Tool("owner_add_task", "Add a task", "internal_write"),
+    Tool("owner_finish_task", "Mark a task as done", "internal_write"),
+    Tool("owner_propose_change", "Change an appointment once a key is pressed", "commitment"),
+    Tool("owner_end_call", "End the call", "call_control"),
+)
+
+
 def effective_mode(tool: Tool, stored: Mapping[str, str]) -> Mode:
     """The mode to apply, whatever the database holds.
 

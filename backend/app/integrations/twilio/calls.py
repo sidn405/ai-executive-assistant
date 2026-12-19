@@ -51,7 +51,14 @@ class TwilioCalls:
         return secrets.compare_digest(account_id, self._account_sid)
 
     def connect(
-        self, *, greeting: str, language: str, voice: Voice, relay_url: str, action_url: str
+        self,
+        *,
+        greeting: str,
+        language: str,
+        voice: Voice,
+        relay_url: str,
+        action_url: str,
+        keypad: bool = False,
     ) -> str:
         """ConversationRelay turns speech into text for us, and our text back into speech."""
         response = VoiceResponse()
@@ -67,6 +74,7 @@ class TwilioCalls:
             welcome_greeting_interruptible="any",
             # Without this, a dropped connection ends the call.
             application_reconnect="true",
+            dtmf_detection="true" if keypad else None,
         )
         return str(response)
 
@@ -84,6 +92,18 @@ class TwilioCalls:
             language=language,
             speech_timeout="auto",
             timeout=8,
+            action_on_empty_result=True,
+        )
+        gather.say(prompt, language=language)
+        return str(response)
+
+    def ask_digits(self, *, prompt: str, language: str, action_url: str) -> str:
+        response = VoiceResponse()
+        gather = response.gather(
+            input="dtmf",
+            action=action_url,
+            finish_on_key="#",
+            timeout=10,
             action_on_empty_result=True,
         )
         gather.say(prompt, language=language)

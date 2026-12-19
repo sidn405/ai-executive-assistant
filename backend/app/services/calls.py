@@ -16,8 +16,8 @@ from sqlalchemy import Integer, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.agents.instructions import opening
-from app.auth.tenancy import Access, Role
+from app.agents.instructions import opening, owner_opening
+from app.auth.tenancy import Access, OpensBusiness, Role
 from app.database import Database
 from app.errors import AppError
 from app.integrations.ports import Voice
@@ -48,6 +48,7 @@ class Business:
 
     tenant_id: UUID
     greeting: str
+    owner_greeting: str  # on the owner's own line, after their PIN
     language: str  # BCP 47, e.g. en-US
     phone_number_id: UUID
     transcript_days: int
@@ -142,6 +143,7 @@ async def find(database: Database, dialled: str) -> Business | None:
     return Business(
         tenant_id,
         opening(assistant, profile),
+        owner_opening(assistant),
         assistant.language,
         number_id,
         profile.call_transcript_days,
@@ -202,7 +204,7 @@ async def _customer_for(session: AsyncSession, tenant_id: UUID, number: str) -> 
     return customer.id
 
 
-async def call_connected(line: "CallerLine", *, call_id: str, conversation_id: UUID) -> None:
+async def call_connected(line: OpensBusiness, *, call_id: str, conversation_id: UUID) -> None:
     """The live conversation started. On a reconnect the same conversation is given again."""
     async with line.open("member") as access:
         await access.session.execute(
@@ -212,7 +214,7 @@ async def call_connected(line: "CallerLine", *, call_id: str, conversation_id: U
         )
 
 
-async def resumed(line: "CallerLine", call_id: str) -> tuple[UUID | None, str | None, str | None]:
+async def resumed(line: OpensBusiness, call_id: str) -> tuple[UUID | None, str | None, str | None]:
     """The conversation already held on this call, how any transfer went, and whether a
     message was being taken without Claude. A new live conversation carries on from the
     first."""
@@ -227,7 +229,23 @@ async def resumed(line: "CallerLine", call_id: str) -> tuple[UUID | None, str | 
     return (found[0], found[1], found[2]) if found else (None, None, None)
 
 
-async def handed_over(line: "CallerLine", call_id: str, kind: str, reason: str | None) -> None:
+async def owner_on_call(line: OpensBusiness, call_id: str) -> UUID | None:
+    """The owner who opened this call with their PIN, if one did."""
+    async with line.open("member") as access:
+        found: UUID | None = await access.session.scalar(
+            select(Call.owner_id).where(Call.provider_call_id == call_id)
+        )
+    return found
+
+
+async def is_owners(database: Database, dialled: str, call_id: str) -> bool:
+    tenant_id = await owner_of(database, dialled)
+    if tenant_id is None:
+        return False
+    return await owner_on_call(CallerLine(database, tenant_id), call_id) is not None
+
+
+async def handed_over(line: OpensBusiness, call_id: str, kind: str, reason: str | None) -> None:
     """The assistant chose to transfer or end the call."""
     values: dict[str, object] = {"transfer_status": "requested"} if kind == "transfer" else {}
     if kind == "end" and reason == "spam":
@@ -287,25 +305,29 @@ async def call_ended(
     if tenant_id is None:
         return
     async with database.tenant_session(tenant_id) as session:
-        ended: UUID | None = await session.scalar(
-            update(Call)
-            .where(Call.provider_call_id == call_id, Call.ended_at.is_(None))
-            .values(
-                status="failed" if failed else "completed",
-                ended_at=func.now(),
-                # Without a figure from Twilio, the whole call, from the first ring.
-                duration_seconds=seconds
-                if seconds is not None
-                else func.extract("epoch", func.now() - Call.created_at).cast(Integer),
+        ended = (
+            await session.execute(
+                update(Call)
+                .where(Call.provider_call_id == call_id, Call.ended_at.is_(None))
+                .values(
+                    status="failed" if failed else "completed",
+                    ended_at=func.now(),
+                    # Without a figure from Twilio, the whole call, from the first ring.
+                    duration_seconds=seconds
+                    if seconds is not None
+                    else func.extract("epoch", func.now() - Call.created_at).cast(Integer),
+                )
+                .returning(Call.id, Call.owner_id)
             )
-            .returning(Call.id)
-        )
-        if ended:  # in the same transaction, so a call is never closed without its summary
+        ).first()
+        # In the same transaction, so a call is never closed without its summary. The owner's
+        # own calls get none: they were there.
+        if ended and ended.owner_id is None:
             await outbox.enqueue_for_call(
                 session,
                 tenant_id,
                 outbox.CALL_SUMMARY,
-                ended,
+                ended.id,
                 summary_after or outbox.SUMMARY_DELAY,
             )
 
@@ -328,7 +350,7 @@ async def add_words(access: Access, conversation_id: UUID, said: Sequence[tuple[
 
 
 async def fell_back(
-    line: CallerLine, call_id: str, conversation_id: UUID, said: Sequence[tuple[str, str]]
+    line: OpensBusiness, call_id: str, conversation_id: UUID, said: Sequence[tuple[str, str]]
 ) -> None:
     """Claude failed during the call: the assistant's script takes a message instead."""
     async with line.open("member") as access:
@@ -339,7 +361,7 @@ async def fell_back(
 
 
 async def message_words(
-    line: CallerLine, conversation_id: UUID, said: Sequence[tuple[str, str]]
+    line: OpensBusiness, conversation_id: UUID, said: Sequence[tuple[str, str]]
 ) -> None:
     async with line.open("member") as access:
         await add_words(access, conversation_id, said)
@@ -365,10 +387,12 @@ async def left_by_speech(
         await add_words(access, call.conversation_id, [("assistant", prompt), ("user", words)])
 
 
-async def start_conversation(line: CallerLine) -> UUID:
-    """A conversation with no member: phone conversations never show in anyone's chat list."""
+async def start_conversation(line: OpensBusiness) -> UUID:
+    """With no member, or the owner on their own line. Never shown in anyone's chat list."""
     async with line.open("member") as access:
-        conversation = Conversation(tenant_id=access.tenant_id, channel="phone")
+        conversation = Conversation(
+            tenant_id=access.tenant_id, channel="phone", user_id=access.user_id
+        )
         access.session.add(conversation)
         await access.session.flush()
         return conversation.id

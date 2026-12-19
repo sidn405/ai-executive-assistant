@@ -29,6 +29,7 @@ from app.models.telephony import (
     ApprovalRequest,
     Call,
     CallSummary,
+    OwnerLine,
     PhoneNumber,
     WebhookEvent,
 )
@@ -66,6 +67,7 @@ __all__ = [
     "Membership",
     "Message",
     "OutboxEvent",
+    "OwnerLine",
     "PhoneNumber",
     "PlatformSpend",
     "Service",

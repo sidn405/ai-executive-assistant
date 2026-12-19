@@ -23,6 +23,7 @@ from app.api import (
     knowledge,
     leads,
     numbers,
+    owner_line,
     records,
     tasks,
     twilio,
@@ -87,6 +88,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     v1.include_router(catalog.router)
     v1.include_router(assistant.router)
     v1.include_router(answering.router)
+    v1.include_router(owner_line.router)
     v1.include_router(numbers.router)
     v1.include_router(records.router)
     v1.include_router(customers.router)

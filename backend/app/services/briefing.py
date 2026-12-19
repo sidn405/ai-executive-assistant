@@ -156,7 +156,7 @@ async def gather(access: Access, profile: BusinessProfile, local: datetime) -> B
             )
             .select_from(Call)
             .outerjoin(CallSummary, CallSummary.call_id == Call.id)
-            .where(Call.created_at >= since)
+            .where(Call.created_at >= since, Call.owner_id.is_(None))
         )
     ).one()
     new_customers = await session.scalar(

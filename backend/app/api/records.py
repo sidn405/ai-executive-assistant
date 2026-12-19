@@ -29,6 +29,7 @@ class CallItem(BaseModel):
     id: UUID
     started_at: datetime
     from_number: str | None = Field(description="None when the caller withheld it")
+    owner: bool = Field(description="The owner on their own line, not a caller")
     customer_id: UUID | None
     customer_name: str | None
     status: Literal["ringing", "in_progress", "completed", "failed"]
@@ -86,6 +87,7 @@ def call_item(row: service.CallRow) -> dict[str, object]:
         "id": call.id,
         "started_at": call.created_at,
         "from_number": call.from_number,
+        "owner": call.owner_id is not None,
         "customer_id": call.customer_id,
         "customer_name": row.customer_name,
         "status": call.status,

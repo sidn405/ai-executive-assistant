@@ -7,7 +7,7 @@ Twilio sends `setup` once per connection, then `prompt` for each thing the calle
 import json
 from typing import Any
 
-from app.integrations.ports import CallEvent, Interrupted, Other, Said, Started
+from app.integrations.ports import CallEvent, Interrupted, Other, Pressed, Said, Started
 
 
 class Malformed(ValueError):
@@ -30,6 +30,8 @@ def read(raw: str) -> CallEvent:
             return Said(_text(message["voicePrompt"]))
         if kind == "interrupt":
             return Interrupted(_text(message.get("utteranceUntilInterrupt", "")))
+        if kind == "dtmf":
+            return Pressed(_text(message["digit"]))
         return Other(str(kind) if kind != "prompt" else "partial_prompt")
     except (ValueError, KeyError, TypeError) as error:
         raise Malformed from error

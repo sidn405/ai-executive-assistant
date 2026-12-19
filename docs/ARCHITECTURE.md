@@ -277,6 +277,32 @@ queues one job a day for each (the date is the key), never more than three hours
 owner. The email is written from stored records without Claude: nothing in it is generated, and it costs no tokens. It
 is skipped if the briefing was turned off, the day has passed, or the person is no longer an owner.
 
+## 7c. The owner's phone line (step 3.9)
+
+An owner rings the assistant's own number from a phone they registered, types a PIN, and gets the assistant as their
+own: the day, tasks, recent calls, what is waiting, and changes to appointments.
+
+- **Caller ID only decides whether to ask for the PIN**, because it can be faked. A call from that phone gets a keypad
+  prompt; just pound, or nothing typed, carries on as an ordinary customer call.
+- **The PIN never reaches Claude.** Twilio collects the digits before any live conversation exists and posts them to a
+  signed address. They are not logged, stored or put in a transcript; only an Argon2id hash is kept. Twilio handles the
+  digits too, and keeps its own request logs. Three tries a call.
+- **Five wrong in a row lock the line** until the owner sets a new PIN in the dashboard. The try is counted before the
+  PIN is compared, so calls at the same time get no extra tries. Someone faking the owner's number can therefore lock
+  the line, but not open it.
+- **The right PIN marks the call** with its owner (`calls.owner_id`). The live conversation trusts only that mark, opens the
+  business as that person, and so re-reads their membership at every step: removed mid-call, they lose the line.
+- **Its own tools and instructions** (`OWNER_TOOLS`, `OWNER_RULES`). They are never offered to callers or in chat, and the
+  customer tools are not offered here.
+- **A change to an appointment needs a key press.** The model can only propose moving, cancelling, approving or
+  declining one. The phone system then reads the change out from the stored records, and only a key press of 1 carries it
+  out, with the same code and rules as the dashboard. So words planted by a caller in a message or note can at most
+  cause a wrong proposal, which the owner hears. A change is dropped if the appointment has changed since.
+- Tasks are the owner's own list, so adding and finishing them is immediate. Quotes, requests from calls, new bookings and
+  contacting customers stay in the dashboard.
+- The owner's calls make no customer, summary or email, and are not counted as calls from customers. Their minutes
+  are, and their transcripts are kept and erased like any other.
+
 ## 8. Security baseline
 
 | Area | Control |
