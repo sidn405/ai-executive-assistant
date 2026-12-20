@@ -1724,6 +1724,73 @@ export interface components {
             /** Speaking Rate */
             speaking_rate?: number | null;
         };
+        /**
+         * Briefing
+         * @description The same as the owners' morning email, as it stands now.
+         */
+        Briefing: {
+            /**
+             * Day
+             * Format: date
+             * @description Today, in the business's time zone
+             */
+            day: string;
+            /** @description Confirmed, at any time today */
+            appointments: components["schemas"]["BriefingItems"];
+            overdue: components["schemas"]["BriefingItems"];
+            /** @description Tasks due later today */
+            due_today: components["schemas"]["BriefingItems"];
+            /**
+             * Calls
+             * @description In the last 24 hours, like the four figures after it
+             */
+            calls: number;
+            /** Messages */
+            messages: number;
+            /** New Customers */
+            new_customers: number;
+            /** Silent */
+            silent: number;
+            /** Spam */
+            spam: number;
+            /**
+             * Held
+             * @description Appointment times held for callers, to approve or decline
+             */
+            held: number;
+            /**
+             * Requests
+             * @description Requests from calls waiting for a decision
+             */
+            requests: number;
+            /**
+             * Quotes
+             * @description Drafted by the assistant, still drafts
+             */
+            quotes: number;
+        };
+        /** BriefingEntry */
+        BriefingEntry: {
+            /**
+             * When
+             * @description In the business's time zone, ready to show
+             */
+            when: string;
+            /** Title */
+            title: string;
+            /** Customer */
+            customer: string | null;
+        };
+        /** BriefingItems */
+        BriefingItems: {
+            /**
+             * Entries
+             * @description The first 20
+             */
+            entries: components["schemas"]["BriefingEntry"][];
+            /** Total */
+            total: number;
+        };
         /** BusinessSummary */
         BusinessSummary: {
             /**
@@ -2065,6 +2132,8 @@ export interface components {
             appointments: components["schemas"]["Appointments"] | null;
             /** @description Null for members */
             invoices: components["schemas"]["Invoices"] | null;
+            /** @description Null for members */
+            briefing: components["schemas"]["Briefing"] | null;
             /**
              * Not Available
              * @default [

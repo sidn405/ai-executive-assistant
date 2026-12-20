@@ -9,16 +9,6 @@ import { timezoneOptions } from "../../services/timezones";
 
 const heading = "mt-8 mb-4 font-medium";
 
-// Every half hour from 4:00 AM to noon, as the server accepts.
-const briefingTimes = [
-  { value: "", label: "Off" },
-  ...Array.from({ length: 17 }, (_, i) => {
-    const hour = 4 + Math.floor(i / 2);
-    const minute = i % 2 ? "30" : "00";
-    return { value: `${String(hour).padStart(2, "0")}:${minute}:00`, label: `${hour}:${minute} ${hour < 12 ? "AM" : "PM"}` };
-  }),
-];
-
 export function BusinessDetails() {
   const { canEdit } = useBusiness();
   const { profile, save } = useProfile();
@@ -54,7 +44,6 @@ export function BusinessDetails() {
       emergency_procedure: value("emergency_procedure"),
       call_transcript_days: Number(value("call_transcript_days")),
       email_silent_calls: form.has("email_silent_calls"),
-      briefing_at: value("briefing_at") || null,
     });
   }
 
@@ -66,15 +55,7 @@ export function BusinessDetails() {
     <form key={data.version} onSubmit={submit} onChange={() => { if (save.isSuccess) save.reset(); }}>
       {!canEdit && <ReadOnlyNote />}
       <fieldset disabled={!canEdit}>
-        <h2 className="mb-4 font-medium">Morning briefing</h2>
-        <Select label="Email the owners a briefing at" name="briefing_at" defaultValue={data.briefing_at ?? ""} options={briefingTimes} />
-        <p className="-mt-2 mb-4 text-sm text-muted">
-          Today’s appointments and tasks, the last day’s calls, and what’s waiting for your decision. Sent every day, in your
-          business’s time zone.
-        </p>
-
-        <h2 className={heading}>About the business</h2>
-        <p className="-mt-3 mb-4 text-muted">
+        <p className="mb-6 text-muted">
           Looking for prices? They’re in the Knowledge Base, under{" "}
           <Link to="/knowledge" className="font-medium text-accent underline">Services and prices</Link>.
         </p>

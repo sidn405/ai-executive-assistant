@@ -850,29 +850,82 @@ test("emails about silent calls are off unless the owner turns them on", async (
   await waitFor(() => expect(sent(fetch, "PATCH", "/business-profile")?.body).toMatchObject({ version: 1, email_silent_calls: true }));
 });
 
-test("the morning briefing is off until a time is chosen, and can be turned off again", async () => {
-  let details = {
-    version: 1, display_name: "Example Co", legal_name: null, industry_key: "general", description: null, phone: null,
-    email: null, website: null, address: {}, timezone: "America/Chicago", service_areas: [], policies: {}, emergency_procedure: null,
-    call_transcript_days: 90, email_silent_calls: false, briefing_at: null as string | null,
+const nothing = { entries: [], total: 0 };
+const quietDay = {
+  day: "2027-01-06", appointments: nothing, overdue: nothing, due_today: nothing,
+  calls: 0, messages: 0, new_customers: 0, silent: 0, spam: 0, held: 0, requests: 0, quotes: 0,
+};
+
+test("the dashboard opens with the morning briefing", async () => {
+  const briefing = {
+    ...quietDay, calls: 3, messages: 1, spam: 2, held: 1, requests: 2,
+    appointments: { entries: [{ when: "10:00 AM", title: "Deep clean", customer: "Dana Reyes" }], total: 1 },
+    overdue: { entries: [{ when: "was due Tue Jan 5, 7:00 AM", title: "Order supplies", customer: null }], total: 4 },
   };
+  serve({ "GET /dashboard/summary": () => Response.json({ ...summary, briefing }), "GET /business-profile": () => Response.json(profile) });
+  open("/");
+  const part = await screen.findByRole("region", { name: "Morning briefing" });
+  for (const said of ["Wednesday, January 6", "10:00 AM: Deep clean (Dana Reyes)", "Order supplies", "Overdue", "and 3 more", "1 caller left a message", "2 screened as spam"])
+    expect(part.textContent).toContain(said);
+  expect(part.textContent).not.toContain("Due today");
+  const link = (name: string) => screen.getByRole("link", { name }).getAttribute("href");
+  expect([link("1 appointment time held for a caller"), link("2 requests from calls"), link("3 calls")]).toEqual(["/calendar", "/messages", "/calls"]);
+  expect(part.compareDocumentPosition(screen.getByText("Opening hours")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy(); // at the top
+});
+
+test("a quiet day says so, and a member without a briefing sees none", async () => {
+  let briefing: typeof quietDay | null = quietDay;
+  serve({ "GET /dashboard/summary": () => Response.json({ ...summary, briefing }), "GET /business-profile": () => Response.json(profile) });
+  open("/");
+  for (const said of ["No confirmed appointments today.", "No tasks are due today or overdue.", "Nothing is waiting for your decision.", "No calls in the last 24 hours."])
+    expect(await screen.findByText(said)).toBeTruthy();
+  cleanup();
+  briefing = null;
+  open("/");
+  expect(await screen.findByText("Opening hours")).toBeTruthy();
+  expect(screen.queryByText("Morning briefing")).toBeNull();
+});
+
+test("the briefing email is off until a time is chosen on the dashboard, and can be turned off again", async () => {
+  let details = { ...profile, version: 1, briefing_at: null as string | null };
+  const bodies: unknown[] = [];
   const fetch = serve({
+    "GET /dashboard/summary": () => Response.json({ ...summary, briefing: quietDay }),
     "GET /business-profile": () => Response.json(details),
     "PATCH /business-profile": () => {
-      details = { ...details, briefing_at: "07:00:00", version: 2 };
+      const body = JSON.parse(String(fetch.mock.lastCall?.[1]?.body)) as { version: number; briefing_at: string | null };
+      bodies.push(body);
+      details = { ...details, briefing_at: body.briefing_at, version: body.version + 1 };
       return Response.json(details);
     },
-    "GET /industry-templates": () => Response.json([{ key: "general", name: "General business" }]),
   });
-  open("/settings/business");
-  const choice = async () => (await screen.findByLabelText("Email the owners a briefing at")) as HTMLSelectElement;
-  expect((await choice()).value).toBe("");
-  const labels = Array.from((await choice()).options, (o) => o.label);
-  expect([labels.length, labels[0], labels[1], labels[17]]).toEqual([18, "Off", "4:00 AM", "12:00 PM"]);
-  fireEvent.change(await choice(), { target: { value: "07:00:00" } });
-  fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
-  await waitFor(() => expect(sent(fetch, "PATCH", "/business-profile")?.body).toMatchObject({ version: 1, briefing_at: "07:00:00" }));
-  await waitFor(async () => expect((await choice()).value).toBe("07:00:00"));
+  open("/");
+  const choice = (await screen.findByLabelText("Email this to the owners every day at")) as HTMLSelectElement;
+  await waitFor(() => expect(choice.disabled).toBe(false));
+  const labels = Array.from(choice.options, (o) => o.label);
+  expect([choice.value, labels.length, labels[0], labels[1], labels[17]]).toEqual(["", 18, "Off", "4:00 AM", "12:00 PM"]);
+  fireEvent.change(choice, { target: { value: "07:00:00" } });
+  expect(await screen.findByText("Saved")).toBeTruthy();
+  expect(choice.value).toBe("07:00:00");
+  fireEvent.change(choice, { target: { value: "" } });
+  await waitFor(() => expect(bodies).toEqual([{ version: 1, briefing_at: "07:00:00" }, { version: 2, briefing_at: null }]));
+  await waitFor(() => expect(choice.disabled).toBe(false));
+  expect(choice.value).toBe("");
+});
+
+test("a briefing time that could not be saved goes back and says why", async () => {
+  serve({
+    "GET /dashboard/summary": () => Response.json({ ...summary, briefing: quietDay }),
+    "GET /business-profile": () => Response.json(profile),
+    "PATCH /business-profile": problem(409, "changed_elsewhere", "Someone else saved changes first."),
+  });
+  open("/");
+  const choice = (await screen.findByLabelText("Email this to the owners every day at")) as HTMLSelectElement;
+  await waitFor(() => expect(choice.disabled).toBe(false));
+  fireEvent.change(choice, { target: { value: "07:00:00" } });
+  expect(await screen.findByText("Someone else saved changes first.")).toBeTruthy();
+  await waitFor(() => expect([choice.disabled, choice.value]).toEqual([false, ""]));
+  expect(screen.queryByText("Saved")).toBeNull();
 });
 
 test("hours are saved against the version that was opened", async () => {

@@ -272,6 +272,9 @@ appointment synced to it, which a local run-through caught.
 
 ## 7b. Morning briefing (step 3.9)
 
+The dashboard opens with the briefing as it stands now, for owners and admins. The time of the daily email is chosen
+there too, and the email says the same things.
+
 Every minute the worker asks `queue_briefings` which businesses' chosen time has come, in their own time zone, and
 queues one job a day for each (the date is the key), never more than three hours late. That job queues one email per
 owner. The email is written from stored records without Claude: nothing in it is generated, and it costs no tokens. It

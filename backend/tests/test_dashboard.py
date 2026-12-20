@@ -1,13 +1,13 @@
 """The overview only counts what exists, and says what does not."""
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
 from sqlalchemy import text, update
 
 from app.auth.tenancy import Access
-from app.models import Conversation, TenantSpend
+from app.models import Appointment, Conversation, Task, TenantSpend
 from app.services import dashboard
 from app.services.spending import Limits
 from tests.browser import Auth
@@ -152,6 +152,43 @@ async def test_colleagues_and_other_businesses_stay_out(auth: Auth, shop: Shop) 
         )
     seen = (await colleague.get("dashboard/summary")).json()
     assert (seen["conversations_today"], seen["recent_conversations"]) == (0, [])
+    assert seen["briefing"] is None  # it names customers
+
+
+async def test_the_briefing_is_there_without_the_email_turned_on(auth: Auth, shop: Shop) -> None:
+    assert (await shop.get("business-profile"))["briefing_at"] is None
+    nothing = {"entries": [], "total": 0}
+    empty = (await summary(shop))["briefing"]
+    assert (empty["appointments"], empty["overdue"], empty["due_today"]) == (nothing,) * 3
+    assert {empty[n] for n in ("calls", "held", "requests", "quotes")} == {0}
+
+    evening = datetime(2027, 1, 7, 2, tzinfo=UTC)  # 8 PM on the 6th in Chicago
+    visits = [evening - timedelta(hours=10), evening + timedelta(hours=5)]  # today, tomorrow
+    async with auth.app.state.resources.database.tenant_session(UUID(shop.id)) as session:
+        session.add(
+            Task(tenant_id=UUID(shop.id), title="Pay rent", source="manual", due_at=evening)
+        )
+        for starts in visits:
+            ends = starts + timedelta(hours=1)
+            session.add(
+                Appointment(
+                    tenant_id=UUID(shop.id),
+                    title="Clean",
+                    starts_at=starts,
+                    ends_at=ends,
+                    held_until=ends,
+                    status="confirmed",
+                    source="manual",
+                )
+            )
+    found = (await at(auth, shop, evening)).briefing
+    assert found is not None
+    assert found.day == date(2027, 1, 6)
+    # The whole day, so this morning's visit is still listed in the evening.
+    assert [(e.when, e.title, e.customer) for e in found.appointments.entries] == [
+        ("10:00 AM", "Clean", None)
+    ]
+    assert [(e.when, e.title) for e in found.due_today.entries] == [("8:00 PM", "Pay rent")]
 
 
 async def test_signing_in_is_required(auth: Auth, shop: Shop) -> None:

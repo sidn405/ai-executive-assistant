@@ -1,3 +1,5 @@
+from datetime import date
+
 from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -74,6 +76,34 @@ class Calls(FromService):
     awaiting_decision: int = Field(description="Pending approval requests, from any day")
 
 
+class BriefingEntry(FromService):
+    when: str = Field(description="In the business's time zone, ready to show")
+    title: str
+    customer: str | None
+
+
+class BriefingItems(FromService):
+    entries: list[BriefingEntry] = Field(description="The first 20")
+    total: int
+
+
+class Briefing(FromService):
+    """The same as the owners' morning email, as it stands now."""
+
+    day: date = Field(description="Today, in the business's time zone")
+    appointments: BriefingItems = Field(description="Confirmed, at any time today")
+    overdue: BriefingItems
+    due_today: BriefingItems = Field(description="Tasks due later today")
+    calls: int = Field(description="In the last 24 hours, like the four figures after it")
+    messages: int
+    new_customers: int
+    silent: int
+    spam: int
+    held: int = Field(description="Appointment times held for callers, to approve or decline")
+    requests: int = Field(description="Requests from calls waiting for a decision")
+    quotes: int = Field(description="Drafted by the assistant, still drafts")
+
+
 class NotAvailable(BaseModel):
     metric: service.Metric
     phase: int
@@ -90,6 +120,7 @@ class DashboardSummary(FromService):
     tasks: Tasks | None = Field(description="Null for members")
     appointments: Appointments | None = Field(description="Null for members")
     invoices: Invoices | None = Field(description="Null for members")
+    briefing: Briefing | None = Field(description="Null for members")
     not_available: list[NotAvailable] = [
         NotAvailable(metric=metric, phase=phase) for metric, phase in service.NOT_AVAILABLE.items()
     ]

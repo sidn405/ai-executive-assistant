@@ -1,8 +1,10 @@
-"""The owners' morning email: today's appointments and tasks, recent calls, decisions waiting.
+"""The morning briefing: today's appointments and tasks, recent calls, decisions waiting.
+
+The dashboard shows it as it stands now (`gather`), and the owners can have it emailed each day.
 
 Written from stored records only, without Claude, so it can't say anything that isn't there.
 
-One job a day per business (queued by `queue_briefings`) makes one email job per owner. Each
+One email job a day per business (queued by `queue_briefings`) makes one email job per owner. Each
 sends one email under a key naming the day and the owner, so a repeat never sends a second one
 and one owner's failure doesn't hold up another's.
 """
@@ -41,8 +43,15 @@ DAY = timedelta(hours=24)
 
 
 @dataclass(frozen=True)
+class Entry:
+    when: str
+    title: str
+    customer: str | None
+
+
+@dataclass(frozen=True)
 class Items:
-    lines: Sequence[str]
+    entries: Sequence[Entry]
     total: int
 
 
@@ -204,11 +213,11 @@ def _day(at: datetime) -> str:
 
 def _items(rows: Sequence[tuple[str, str, str | None]]) -> Items:
     # Titles and names may hold a caller's words: one line each.
-    lines = [
-        f"- {when}: {' '.join(title.split())}" + (f" ({' '.join(who.split())})" if who else "")
+    entries = [
+        Entry(when, " ".join(title.split()), " ".join(who.split()) if who else None)
         for when, title, who in rows[:MOST]
     ]
-    return Items(lines, len(rows))
+    return Items(entries, len(rows))
 
 
 def _count(number: int, one: str, many: str) -> str:
@@ -220,9 +229,12 @@ def write(b: Briefing, origin: str) -> tuple[str, str]:
     lines = [f"{b.business}: {day}"]
 
     def section(title: str, items: Items, page: str) -> None:
-        lines.extend(["", f"{title} ({items.total}):", *items.lines])
-        if items.total > len(items.lines):
-            lines.append(f"- and {items.total - len(items.lines)} more: {origin}/{page}")
+        lines.extend(["", f"{title} ({items.total}):"])
+        for entry in items.entries:
+            who = f" ({entry.customer})" if entry.customer else ""
+            lines.append(f"- {entry.when}: {entry.title}{who}")
+        if items.total > len(items.entries):
+            lines.append(f"- and {items.total - len(items.entries)} more: {origin}/{page}")
 
     if b.appointments.total:
         section("Today's appointments", b.appointments, "calendar")
@@ -271,7 +283,6 @@ def write(b: Briefing, origin: str) -> tuple[str, str]:
         lines += ["", "No calls in the last 24 hours."]
     lines += [
         "",
-        f"Your dashboard: {origin}/",
-        f"Change the time or turn this off: {origin}/settings/business",
+        f"Change the time or turn this off on your dashboard: {origin}/",
     ]
     return f"Your briefing for {day}", "\n".join(lines)
