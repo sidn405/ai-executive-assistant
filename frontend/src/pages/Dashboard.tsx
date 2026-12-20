@@ -6,6 +6,7 @@ import { Loading } from "../components/Status";
 import { SystemStatus } from "../components/SystemStatus";
 import { useBusiness } from "../hooks/useBusiness";
 import type { DashboardSummary } from "../services/api";
+import { MorningBriefing } from "./MorningBriefing";
 import { formatCents as money, formatCost, formatMoney } from "../services/money";
 
 const openings = { open: "Open now", closed: "Closed now", not_set: "Not set" } as const;
@@ -46,6 +47,7 @@ function Overview({ data }: { data: DashboardSummary }) {
   const { knowledge, spending } = data;
   return (
     <>
+      {data.briefing && <MorningBriefing briefing={data.briefing} />}
       <dl className={`grid grid-cols-1 gap-4 sm:grid-cols-2 ${spending ? "xl:grid-cols-4" : "xl:grid-cols-3"}`}>
         <Figure label="Opening hours" value={openings[data.opening]} note="In your business’s time zone" />
         <Figure label="Prices it can give" value={knowledge.prices} note={`From ${count(knowledge.services, "service")} switched on`} />

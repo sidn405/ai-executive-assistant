@@ -96,7 +96,7 @@ Request bodies are limited to 4 MB, except an uploaded document (14 MB, a 10 MB 
 | `GET`, `POST /conversations` | Member | Your own text conversations: the latest 50 that have a reply. Colleagues do not see each other's |
 | `GET /conversations/{id}/messages` | Member | What was said, and the names of any lookups. Thinking and raw lookup results are not sent |
 | `POST /conversations/{id}/messages` | Member | Send; reply streams as server-sent events. One reply at a time (`409 reply_in_progress`) |
-| `GET /dashboard/summary` | Member | Opening status, what the assistant can answer from, the reader's own conversations, and today's cost (`null` for members). Figures that cannot be counted yet are listed in `not_available` with their phase, never as zero or sample data |
+| `GET /dashboard/summary` | Member | The morning briefing as it stands now (`briefing`, `null` for members), opening status, what the assistant can answer from, the reader's own conversations, and today's cost (`null` for members). Figures that cannot be counted yet are listed in `not_available` with their phase, never as zero or sample data |
 | `GET /audit-log` | Owner | Tenant audit trail |
 | `GET /dev/outbox` | Local only | Emails the mock mailer held back. Does not exist in deployed environments |
 | `GET /health/live`, `GET /health/ready` | Public | Process and dependency health. `ready` also lists `mocked_providers` and `faults`, the fault switches that are on (`claude_off`, `relay_off`); the dashboard shows both |

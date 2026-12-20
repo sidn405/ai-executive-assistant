@@ -25,7 +25,7 @@ from app.models import (
     Task,
     TenantSpend,
 )
-from app.services import conversations, leads
+from app.services import briefing, conversations, leads
 from app.services.lookups import is_open
 from app.services.spending import Limits
 
@@ -141,6 +141,7 @@ class Summary:
     tasks: Tasks | None  # the same: tasks from calls name callers
     appointments: Appointments | None  # the same
     invoices: Invoices | None  # the same
+    briefing: briefing.Briefing | None  # the same
 
 
 async def summary(access: Access, limits: Limits, *, now: datetime | None = None) -> Summary:
@@ -204,6 +205,7 @@ async def summary(access: Access, limits: Limits, *, now: datetime | None = None
         if access.role != "member"
         else None,
         invoices=await _invoices(access, local.date()) if access.role != "member" else None,
+        briefing=await briefing.gather(access, profile, local) if access.role != "member" else None,
     )
 
 
