@@ -22,6 +22,7 @@ from app.services import (
     briefing,
     calendar_sync,
     call_summaries,
+    customer_emails,
     document_emails,
     knowledge_documents,
     tasks,
@@ -30,11 +31,13 @@ from app.services.account_email import send_account_email
 from app.services.calls import erase_expired_transcripts
 from app.services.outbox import (
     ACCOUNT_EMAIL,
+    APPOINTMENT_REMINDER,
     BRIEFING,
     BRIEFING_EMAIL,
     CALENDAR_SYNC,
     CALL_EMAIL,
     CALL_SUMMARY,
+    CUSTOMER_EMAIL,
     DOCUMENT_EMAIL,
     EMBED_DOCUMENT,
     TASK_REMINDER,
@@ -201,6 +204,17 @@ class OutboxWorker:
         elif event.kind == DOCUMENT_EMAIL and event.tenant_id:
             await document_emails.send(
                 self._database, self._mailer, event.tenant_id, UUID(event.payload["send_id"])
+            )
+        elif event.kind == CUSTOMER_EMAIL and event.tenant_id:
+            await customer_emails.send(
+                self._database, self._mailer, event.tenant_id, UUID(event.payload["message_id"])
+            )
+        elif event.kind == APPOINTMENT_REMINDER and event.tenant_id:
+            await customer_emails.make_reminder(
+                self._database,
+                event.tenant_id,
+                UUID(event.payload["appointment_id"]),
+                datetime.fromisoformat(event.payload["starts_at"]),
             )
         elif event.kind == EMBED_DOCUMENT and event.tenant_id:
             if self._embedder is None:

@@ -21,6 +21,7 @@ from app.models.conversation import (
     UsageEvent,
 )
 from app.models.customers import Customer, CustomerContact, CustomerNote, Lead
+from app.models.email import EmailMessage, EmailRule
 from app.models.knowledge import KnowledgeChunk, KnowledgeDocument
 from app.models.outbox import OutboxEvent
 from app.models.tasks import Task
@@ -58,6 +59,8 @@ __all__ = [
     "DocumentLine",
     "DocumentSend",
     "DocumentSettings",
+    "EmailMessage",
+    "EmailRule",
     "EmailToken",
     "Faq",
     "IndustryTemplate",

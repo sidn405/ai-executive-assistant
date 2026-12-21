@@ -20,7 +20,8 @@ MODES: dict[Risk, tuple[Mode, ...]] = {
     "read": ("allow", "deny"),
     "call_control": ("allow", "deny"),
     "internal_write": ("ask", "allow", "deny"),
-    "external_message": ("ask", "allow", "deny"),
+    # What the assistant writes to someone always waits for a person to approve it.
+    "external_message": ("ask", "deny"),
     "commitment": ("ask", "deny"),
     "financial": ("ask", "deny"),
 }
@@ -71,6 +72,12 @@ TOOLS = catalog(
         "draft_quote",
         "Draft a quote from your stored prices, for you to check and send",
         "financial",
+    ),
+    # External message: under "ask" it only drafts the email, which the owner checks and sends.
+    Tool(
+        "draft_email",
+        "Draft an email a caller asks for, for you to check and send",
+        "external_message",
     ),
     # Phone calls only. Each also follows the answering rules.
     Tool(

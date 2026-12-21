@@ -61,6 +61,11 @@ Request bodies are limited to 4 MB, except an uploaded document (14 MB, a 10 MB 
 | `GET`, `PUT /appointments/settings` | Admin | `buffer_minutes` (0 to 240), `booking_days_ahead` (1 to 365). Audited |
 | `GET /documents` | Admin | Quotes and invoices, newest first, up to 500, without lines. `kind` (quote, invoice), `status`, `customer_id` to filter |
 | `POST /documents` | Admin | A draft: `kind`, `customer_id`, `lines` (1 to 50: `service_id` and/or `description`, `quantity`, `unit_price_cents`), `notes`, `tax_rate_bp` (825 is 8.25%). A line's price is the service's stored price unless given; a price not taken unchanged from a service is marked `price_exception`. `422 price_needed`, `description_needed`, `currency_mismatch` |
+| `GET /emails` | Admin | Emails to customers. `status` = waiting (drafts, oldest first; the default), sent (queued and sent, newest first) or all; `customer_id` to filter; up to 200. Each says who wrote it (`category`: owner, assistant, or an appointment rule's), `held_reason` when a rule's email waits instead, `address_from_caller`, and `sent_by_rule` |
+| `POST /emails` | Admin | `subject`, `body`, `to_email` and/or `customer_id` (the customer's first email address when `to_email` is left out), `send` (send now, else a draft). `422 email_needed`. Sent from the app's address under the business's name, with replies to the business's email |
+| `PATCH /emails/{id}` | Admin | Drafts only: `to_email`, `subject`, `body`. `409 not_a_draft` |
+| `POST /emails/{id}/send`, `/discard` | Admin | Sending is the approval: queued, then sent once by the outbox. `409 not_a_draft`; `429 too_many_emails` after 100 approved in an hour |
+| `GET /emails/rules`, `PUT /emails/rules` | Admin to read, owner to change | `appointment_confirmed`, `appointment_changed` (moved, cancelled or declined), `appointment_reminder` (the day before): each `off` (the default), `draft` or `send`. Only emails written from stored appointments have rules. Changes by people in the app or on the owner's phone line count; changes from a synced calendar don't. Over 20 automatic emails in an hour, the rest wait as drafts |
 | `GET /documents/{id}` | Admin | With its `lines` and `sends` (emails of it), its `call_id`, and `caller_said` when the call's caller gave another name than the customer's, until settled |
 | `PATCH /documents/{id}` | Admin | Drafts only: `customer_id`, `lines` (replaces them all), `notes`, `tax_rate_bp`. `409 not_draft` |
 | `DELETE /documents/{id}` | Admin | Drafts only. Issued documents are kept. `409 not_draft` |
@@ -125,5 +130,5 @@ Provider webhooks sit outside the browser routes: no cookie, no `Origin` check. 
 | Phase | Resources |
 |---|---|
 | 2 | `/webhooks/twilio/status`, `/notifications` |
-| 3 | `/emails`, `/integrations/{provider}/connect` and `/callback` |
+| 3 | `/integrations/{provider}/connect` and `/callback`, and reading an inbox (P7) |
 | 4 | `/automations`, `/outbound-calls`, `/billing/checkout`, `/billing/portal`, `/webhooks/stripe`, `/usage`, `/platform-admin/*` |

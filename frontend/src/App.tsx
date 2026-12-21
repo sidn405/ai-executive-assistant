@@ -19,6 +19,7 @@ import { Leads } from "./pages/customers/Leads";
 import { Tasks } from "./pages/customers/Tasks";
 import { Calendar } from "./pages/customers/Calendar";
 import { DocumentPage, Quotes } from "./pages/customers/Quotes";
+import { Email } from "./pages/calls/Email";
 import { AssistantSettings } from "./pages/assistant/AssistantSettings";
 import { Chat } from "./pages/assistant/Chat";
 import { Permissions } from "./pages/assistant/Permissions";
@@ -80,6 +81,7 @@ export function App() {
         <Route path="/calls" element={<CallHistory />} />
         <Route path="/calls/:id" element={<CallDetail />} />
         <Route path="/messages" element={<Messages />} />
+        <Route path="/email" element={<Email />} />
         <Route path="/customers" element={<Customers />} />
         <Route path="/customers/:id" element={<CustomerDetail />} />
         <Route path="/leads" element={<Leads />} />

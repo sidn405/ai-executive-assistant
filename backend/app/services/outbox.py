@@ -15,6 +15,8 @@ CALL_SUMMARY = "call_summary"
 CALL_EMAIL = "call_email"
 TASK_REMINDER = "task_reminder"
 DOCUMENT_EMAIL = "document_email"
+CUSTOMER_EMAIL = "customer_email"
+APPOINTMENT_REMINDER = "appointment_reminder"
 EMBED_DOCUMENT = "embed_document"
 CALENDAR_SYNC = "calendar_sync"
 BRIEFING = "briefing"  # one a day per business, which makes one of these per owner:
@@ -82,6 +84,40 @@ async def enqueue_document_email(session: AsyncSession, tenant_id: UUID, send_id
             kind=DOCUMENT_EMAIL,
             payload={"send_id": str(send_id)},
             dedupe_key=str(send_id),
+        )
+        .on_conflict_do_nothing(index_elements=["tenant_id", "kind", "dedupe_key"])
+    )
+
+
+async def enqueue_customer_email(session: AsyncSession, tenant_id: UUID, message_id: UUID) -> None:
+    await session.execute(
+        pg_insert(OutboxEvent)
+        .values(
+            tenant_id=tenant_id,
+            kind=CUSTOMER_EMAIL,
+            payload={"message_id": str(message_id)},
+            dedupe_key=str(message_id),
+        )
+        .on_conflict_do_nothing(index_elements=["tenant_id", "kind", "dedupe_key"])
+    )
+
+
+async def enqueue_appointment_reminder(
+    session: AsyncSession,
+    tenant_id: UUID,
+    appointment_id: UUID,
+    starts_at: datetime,
+    remind_at: datetime,
+) -> None:
+    """One job per appointment and start time. A job for a time since changed does nothing."""
+    await session.execute(
+        pg_insert(OutboxEvent)
+        .values(
+            tenant_id=tenant_id,
+            kind=APPOINTMENT_REMINDER,
+            payload={"appointment_id": str(appointment_id), "starts_at": starts_at.isoformat()},
+            dedupe_key=f"{appointment_id}:{starts_at.isoformat()}",
+            available_at=remind_at,
         )
         .on_conflict_do_nothing(index_elements=["tenant_id", "kind", "dedupe_key"])
     )

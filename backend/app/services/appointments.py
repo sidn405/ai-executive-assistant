@@ -29,7 +29,7 @@ from app.models import (
     Service,
 )
 from app.models.appointments import HOLDING
-from app.services import audit
+from app.services import audit, customer_emails
 from app.services.customers import changeable
 
 STEP = timedelta(minutes=30)  # free times start on the hour and half hour
@@ -168,6 +168,8 @@ async def book(
         changes={"status": status},
         actor_type="user" if access.user_id else "assistant",
     )
+    if status == "confirmed":
+        await customer_emails.appointment_event(access, appointment, "confirmed")
     await request_calendar_sync(access)
     return appointment
 
@@ -259,6 +261,9 @@ async def decide(access: Access, appointment_id: UUID, decision: Decision) -> No
     audit.record(
         access, "appointment.decide", target=appointment_id, changes={"decision": decision}
     )
+    await customer_emails.appointment_event(
+        access, appointment, "confirmed" if decision == "approved" else "declined"
+    )
     await request_calendar_sync(access)
 
 
@@ -266,8 +271,11 @@ async def cancel(access: Access, appointment_id: UUID) -> None:
     appointment = await _locked(access, appointment_id)
     if appointment.status not in HOLDING:
         raise AppError(409, "not_active", "This appointment was already declined or cancelled.")
+    was_confirmed = appointment.status == "confirmed"
     appointment.status = "cancelled"
     audit.record(access, "appointment.cancel", target=appointment_id)
+    if was_confirmed:
+        await customer_emails.appointment_event(access, appointment, "cancelled")
     await request_calendar_sync(access)
 
 
@@ -289,6 +297,8 @@ async def update(access: Access, appointment_id: UUID, changes: dict[str, Any]) 
             setattr(appointment, name, value)
     fields = sorted(changes.keys() - {"ends_at", "held_until"})
     audit.record(access, "appointment.update", target=appointment_id, changes={"fields": fields})
+    if "starts_at" in changes and appointment.status == "confirmed":
+        await customer_emails.appointment_event(access, appointment, "moved")
     await request_calendar_sync(access)
 
 

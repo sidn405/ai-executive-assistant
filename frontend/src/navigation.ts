@@ -22,7 +22,7 @@ export const navigation: { group: string; sections: Section[] }[] = [
     { path: "/receptionist", label: "Telephone Receptionist", phase: 2, icon: PhoneCall },
     { path: "/calls", label: "Call History", phase: 2, icon: Phone },
     { path: "/messages", label: "Messages", phase: 2, icon: MessageSquare },
-    { path: "/email", label: "Email Inbox", phase: 3, icon: Mail },
+    { path: "/email", label: "Email", phase: 3, icon: Mail, built: true },
   ] },
   { group: "Business", sections: [
     { path: "/calendar", label: "Calendar", phase: 3, icon: Calendar, built: true },

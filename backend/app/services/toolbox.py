@@ -18,7 +18,7 @@ from app.agents.instructions import Channel
 from app.agents.tools import CALL_CONTROLS, OWNER_TOOLS, TOOLS
 from app.auth.tenancy import Access
 from app.integrations.ports import Embedder, ToolDefinition
-from app.services import answering, bookings, lookups, owner_tools, quote_drafts
+from app.services import answering, bookings, customer_emails, lookups, owner_tools, quote_drafts
 from app.services.assistant import get_permissions_by_key, get_settings
 from app.services.lookups import Facts
 
@@ -61,6 +61,20 @@ class QuoteItem(ServiceName):
 class QuoteWanted(Nothing):
     items: Annotated[list[QuoteItem], Field(min_length=1, max_length=5)]
     notes: Phrase | None = None
+
+
+class EmailWanted(Nothing):
+    subject: Annotated[Phrase, Field(max_length=150)]
+    body: Annotated[
+        str,
+        StringConstraints(
+            strip_whitespace=True, min_length=1, max_length=3000, pattern=r"^[^\x00]*$"
+        ),
+    ]
+    email: (
+        Annotated[str, StringConstraints(strip_whitespace=True, max_length=254, pattern=r"^\S+$")]
+        | None
+    ) = None
 
 
 class FreeTimesWanted(ServiceName):
@@ -236,6 +250,22 @@ ABILITIES = {
             access,
             [(item.service, item.quantity, item.size) for item in given.items],
             given.notes,
+            phone=context.channel == "phone",
+            conversation_id=context.conversation_id,
+        ),
+        waits_for_owner=True,
+    ),
+    "draft_email": Ability(
+        "Drafts an email to the caller, for the owner to check and send, when the caller asks to "
+        "be emailed something. Write only what the tools gave you: no price, time or promise "
+        "they didn't. `email` is an address the caller spelled out; leave it out to use the one "
+        "on record. It is a draft: tell the caller the owner will check it and send it.",
+        EmailWanted,
+        lambda access, given, context: customer_emails.draft_from_call(
+            access,
+            given.subject,
+            given.body,
+            given.email,
             phone=context.channel == "phone",
             conversation_id=context.conversation_id,
         ),
