@@ -90,6 +90,9 @@ Question = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300), *_LINE
 ]
 LongText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000), _TEXT]
+EmailBody = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=10000), _TEXT
+]
 TimeZone = Annotated[str, AfterValidator(_timezone)]
 ClockTime = Annotated[time, AfterValidator(_clock_time)]
 

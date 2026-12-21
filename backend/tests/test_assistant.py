@@ -180,13 +180,14 @@ async def choose(shop: Shop, **permissions: str) -> Response:
 async def test_owners_choose_what_the_assistant_may_do(shop: Shop, database: Database) -> None:
     listed = await shop.get("assistant/permissions")
     assert [p["key"] for p in listed] == list(tools.TOOLS)
-    # Holding a time is a commitment and drafting a quote is financial: both wait for the owner,
-    # and neither can be allowed. Everything else only reads.
+    # Holding a time is a commitment, drafting a quote is financial and drafting an email is an
+    # external message: all wait for the owner, and none can be allowed. Everything else reads.
     assert {p["key"]: p["mode"] for p in listed if p["mode"] != "allow"} == {
         "hold_appointment": "ask",
         "draft_quote": "ask",
+        "draft_email": "ask",
     }
-    for key in ("hold_appointment", "draft_quote"):
+    for key in ("hold_appointment", "draft_quote", "draft_email"):
         assert next(p for p in listed if p["key"] == key)["modes"] == ["ask", "deny"]
     refused(await choose(shop, draft_quote="allow"), 422, "mode_not_allowed")
 
@@ -194,7 +195,7 @@ async def test_owners_choose_what_the_assistant_may_do(shop: Shop, database: Dat
     assert changed.status_code == 200
     modes = {p["key"]: p["mode"] for p in await shop.get("assistant/permissions")}
     assert (modes.pop("get_service_price"), modes.pop("hold_appointment")) == ("deny", "ask")
-    assert modes.pop("draft_quote") == "ask"
+    assert (modes.pop("draft_quote"), modes.pop("draft_email")) == ("ask", "ask")
     assert set(modes.values()) == {"allow"}
 
     assert (await choose(shop)).status_code == 200  # leaving a tool out restores its default
@@ -216,19 +217,19 @@ async def test_commitments_and_payments_can_never_run_unapproved(
 ) -> None:
     for tool in (BOOK, PAY, EMAIL):
         monkeypatch.setitem(tools.TOOLS, tool.key, tool)
-    for key in ("book", "pay"):
+    for key in ("book", "pay", "email"):
         refused(await choose(shop, **{key: "allow"}), 422, "mode_not_allowed")
-    refused(await choose(shop, email="allow", pay="allow"), 422, "mode_not_allowed")
     modes = {p["key"]: p["mode"] for p in await shop.get("assistant/permissions")}
     assert (modes["book"], modes["pay"], modes["email"]) == ("ask", "ask", "ask")
-    assert (await choose(shop, email="allow", pay="deny", book="ask")).status_code == 200
+    assert (await choose(shop, email="deny", pay="deny", book="ask")).status_code == 200
 
     # Even a row written straight to the database does not get through.
     async with database.tenant_session(UUID(shop.id)) as session:
         await session.execute(update(AssistantPermission).values(mode="allow"))
     listed = {p["key"]: p for p in await shop.get("assistant/permissions")}
     assert (listed["book"]["mode"], listed["pay"]["mode"]) == ("ask", "ask")
-    assert "allow" not in listed["pay"]["modes"]
+    assert listed["email"]["mode"] == "ask"
+    assert "allow" not in listed["pay"]["modes"] and "allow" not in listed["email"]["modes"]
 
 
 def test_unusable_stored_modes_fall_back_to_the_safe_side() -> None:

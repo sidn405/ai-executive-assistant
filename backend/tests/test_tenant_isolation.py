@@ -184,6 +184,16 @@ ROWS: dict[str, Callable[[Business], dict[str, Any]]] = {
         "price_exception": False,
     },
     "document_sends": lambda b: {"document_id": b.document_id, "to_email": "a@example.com"},
+    "email_messages": lambda b: {
+        "customer_id": b.customer_id,
+        "appointment_id": b.appointment_id,
+        "call_id": b.call_id,
+        "category": "owner",
+        "to_email": "a@example.com",
+        "subject": "Hello",
+        "body": "Hello.",
+    },
+    "email_rules": lambda b: {"category": "appointment_reminder", "mode": "send"},
     "knowledge_documents": lambda b: {
         "id": b.knowledge_id,
         "title": "Handbook",
@@ -568,6 +578,10 @@ async def test_application_role_has_only_the_expected_rights(database: Database)
     expected |= {"appointments": read_write}  # cancelled or declined, never deleted
     # Settings and emails are kept; only drafts are deleted, which the service checks.
     expected |= {"document_settings": read_write, "document_sends": read_write}
+    expected |= {
+        "email_messages": read_write,
+        "email_rules": read_write,
+    }  # discarded, never deleted
     expected |= {"webhook_events": {"SELECT", "INSERT"}}
     expected |= {"messages": {"SELECT", "INSERT"}, "usage_events": {"SELECT", "INSERT"}}
     async with database._engine.connect() as connection:

@@ -1246,6 +1246,109 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/emails": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Emails
+         * @description `waiting`: drafts, oldest first. `sent`: queued and sent, newest first. Up to 200.
+         */
+        get: operations["list_emails_api_v1_emails_get"];
+        put?: never;
+        /**
+         * Write Email
+         * @description `422 email_needed` with no address given and none on the customer's record.
+         */
+        post: operations["write_email_api_v1_emails_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/emails/rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Rules */
+        get: operations["get_rules_api_v1_emails_rules_get"];
+        /**
+         * Set Rule
+         * @description Owners only. `send` lets that category go without approval.
+         */
+        put: operations["set_rule_api_v1_emails_rules_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/emails/{email_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Email */
+        get: operations["get_email_api_v1_emails__email_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Edit Email
+         * @description Drafts only: `409 not_a_draft` otherwise.
+         */
+        patch: operations["edit_email_api_v1_emails__email_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/emails/{email_id}/send": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send Email
+         * @description The approval: it is queued and sent once. `429 too_many_emails` after 100 in an hour.
+         */
+        post: operations["send_email_api_v1_emails__email_id__send_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/emails/{email_id}/discard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Discard Email */
+        post: operations["discard_email_api_v1_emails__email_id__discard_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/knowledge/documents": {
         parameters: {
             query?: never;
@@ -2072,6 +2175,63 @@ export interface components {
             /** Address */
             address?: string | null;
         };
+        /** CustomerEmail */
+        CustomerEmail: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Category
+             * @description Who or what wrote it: a person, the assistant on a call, or a rule's appointment email
+             * @enum {string}
+             */
+            category: "owner" | "assistant" | "appointment_confirmed" | "appointment_changed" | "appointment_reminder";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "draft" | "queued" | "sent" | "discarded";
+            /** To Email */
+            to_email: string;
+            /**
+             * Address From Caller
+             * @description The address was heard on a call, not taken from the customer's record
+             */
+            address_from_caller: boolean;
+            /** Subject */
+            subject: string;
+            /** Body */
+            body: string;
+            /** Customer Id */
+            customer_id: string | null;
+            /** Customer Name */
+            customer_name: string | null;
+            /** Appointment Id */
+            appointment_id: string | null;
+            /** Call Id */
+            call_id: string | null;
+            /**
+             * Held Reason
+             * @description Why one a rule would send is waiting instead
+             */
+            held_reason: string | null;
+            /**
+             * Sent By Rule
+             * @description Queued by the business's rule, with no one approving
+             */
+            sent_by_rule: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Approved At */
+            approved_at: string | null;
+            /** Sent At */
+            sent_at: string | null;
+        };
         /** CustomerItem */
         CustomerItem: {
             /**
@@ -2333,10 +2493,39 @@ export interface components {
             /** Next Invoice Number */
             next_invoice_number: number;
         };
+        /** EmailChanges */
+        EmailChanges: {
+            /** Subject */
+            subject?: string | null;
+            /** Body */
+            body?: string | null;
+            /** To Email */
+            to_email?: string | null;
+        };
         /** EmailRequest */
         EmailRequest: {
             /** Email */
             email: string;
+        };
+        /** EmailRules */
+        EmailRules: {
+            /**
+             * Appointment Confirmed
+             * @enum {string}
+             */
+            appointment_confirmed: "off" | "draft" | "send";
+            /**
+             * Appointment Changed
+             * @description Moved, cancelled or declined
+             * @enum {string}
+             */
+            appointment_changed: "off" | "draft" | "send";
+            /**
+             * Appointment Reminder
+             * @description The day before
+             * @enum {string}
+             */
+            appointment_reminder: "off" | "draft" | "send";
         };
         /** Faq */
         Faq: {
@@ -2761,6 +2950,26 @@ export interface components {
              */
             tax_rate_bp?: number | null;
         };
+        /** NewEmail */
+        NewEmail: {
+            /** Subject */
+            subject: string;
+            /** Body */
+            body: string;
+            /**
+             * To Email
+             * @description Left out: the customer's own address
+             */
+            to_email?: string | null;
+            /** Customer Id */
+            customer_id?: string | null;
+            /**
+             * Send
+             * @description Send now. Otherwise it is kept as a draft
+             * @default false
+             */
+            send: boolean;
+        };
         /** NewFaq */
         NewFaq: {
             /** Question */
@@ -3124,6 +3333,19 @@ export interface components {
             password: string;
             /** Full Name */
             full_name: string;
+        };
+        /** RuleChange */
+        RuleChange: {
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "appointment_confirmed" | "appointment_changed" | "appointment_reminder";
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "off" | "draft" | "send";
         };
         /** Sending */
         Sending: {
@@ -6307,6 +6529,277 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_emails_api_v1_emails_get: {
+        parameters: {
+            query?: {
+                status?: "waiting" | "sent" | "all";
+                customer_id?: string | null;
+            };
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerEmail"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    write_email_api_v1_emails_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewEmail"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerEmail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_rules_api_v1_emails_rules_get: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailRules"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_rule_api_v1_emails_rules_put: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RuleChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailRules"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_email_api_v1_emails__email_id__get: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path: {
+                email_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerEmail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edit_email_api_v1_emails__email_id__patch: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path: {
+                email_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailChanges"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerEmail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    send_email_api_v1_emails__email_id__send_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path: {
+                email_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerEmail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    discard_email_api_v1_emails__email_id__discard_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path: {
+                email_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerEmail"];
+                };
             };
             /** @description Validation Error */
             422: {

@@ -19,6 +19,7 @@ from app.api import (
     dashboard,
     dev_outbox,
     documents,
+    emails,
     health,
     knowledge,
     leads,
@@ -97,6 +98,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     v1.include_router(appointments.router)
     v1.include_router(calendars.router)
     v1.include_router(documents.router)
+    v1.include_router(emails.router)
     v1.include_router(knowledge.router)
     v1.include_router(conversations.router)
     v1.include_router(dashboard.router)

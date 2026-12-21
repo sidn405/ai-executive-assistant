@@ -119,8 +119,8 @@ test("says so when the API does not answer", async () => {
 
 test("unbuilt sections say so and show no figures", async () => {
   serve({});
-  open("/email");
-  expect(await screen.findByRole("heading", { level: 1, name: "Email Inbox" })).toBeTruthy();
+  open("/integrations");
+  expect(await screen.findByRole("heading", { level: 1, name: "Integrations" })).toBeTruthy();
   expect(screen.getByText("Not built yet. Planned for phase 3.")).toBeTruthy();
 });
 
@@ -369,6 +369,81 @@ test("the dashboard counts tasks", async () => {
   open("/");
   expect(await screen.findByText("Past their due time")).toBeTruthy();
   expect(screen.getByText("Due later today")).toBeTruthy();
+});
+
+const anEmail = {
+  id: "e1", category: "assistant", status: "draft", to_email: "dana.w@example.org", address_from_caller: true,
+  subject: "Our cleaning checklist", body: "Here is what a standard clean covers.", customer_id: "p1", customer_name: "Dana Reyes",
+  appointment_id: null, call_id: "k1", held_reason: null, sent_by_rule: false, created_at: "2027-01-04T15:00:00Z", approved_at: null, sent_at: null,
+};
+const rulesOff = { appointment_confirmed: "off", appointment_changed: "off", appointment_reminder: "off" };
+
+test("an assistant's draft email is checked, corrected and sent", async () => {
+  const fetch = serve({
+    "GET /emails?status=waiting": () => Response.json([anEmail]),
+    "GET /emails/rules": () => Response.json(rulesOff),
+    "PATCH /emails/e1": () => Response.json({ ...anEmail, to_email: "dana@example.org", address_from_caller: false }),
+    "POST /emails/e1/send": () => Response.json({ ...anEmail, status: "queued" }),
+  });
+  open("/email");
+  expect(await screen.findByText("Our cleaning checklist")).toBeTruthy();
+  expect(screen.getByText("Your assistant wrote this. Check every detail before sending.")).toBeTruthy();
+  expect(screen.getByText(/heard on the call: check the spelling/)).toBeTruthy();
+  expect(screen.getByRole("link", { name: "The call" }).getAttribute("href")).toBe("/calls/k1");
+  fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+  await fill({ To: "dana@example.org" }, "Save");
+  await waitFor(() => expect(sent(fetch, "PATCH", "/emails/e1")?.body).toEqual({
+    to_email: "dana@example.org", subject: "Our cleaning checklist", body: "Here is what a standard clean covers.",
+  }));
+  fireEvent.click(await screen.findByRole("button", { name: "Send" }));
+  await waitFor(() => expect(sent(fetch, "POST", "/emails/e1/send")).toBeTruthy());
+});
+
+test("a new email is sent now or kept as a draft", async () => {
+  const fetch = serve({
+    "GET /emails?status=waiting": () => Response.json([]),
+    "GET /emails/rules": () => Response.json(rulesOff),
+    "POST /emails": () => Response.json(anEmail, { status: 201 }),
+  });
+  open("/email");
+  expect(await screen.findByText("No emails are waiting for you.")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Write an email" }));
+  await fill({ To: "sam@example.org", Subject: "Your keys", Message: "In the lockbox." }, "Save as draft");
+  await waitFor(() => expect(sent(fetch, "POST", "/emails")?.body).toEqual({
+    subject: "Your keys", body: "In the lockbox.", to_email: "sam@example.org", customer_id: null, send: false,
+  }));
+});
+
+test("sent emails say whether a rule sent them, and owners set the rules", async () => {
+  const fetch = serve({
+    "GET /emails?status=waiting": () => Response.json([]),
+    "GET /emails?status=sent": () => Response.json([{
+      ...anEmail, id: "e2", category: "appointment_confirmed", status: "sent", subject: "Your appointment is confirmed",
+      address_from_caller: false, call_id: null, sent_by_rule: true, sent_at: "2027-01-04T16:00:00Z",
+    }]),
+    "GET /emails/rules": () => Response.json(rulesOff),
+    "PUT /emails/rules": () => Response.json({ ...rulesOff, appointment_reminder: "send" }),
+  });
+  open("/email");
+  fireEvent.click(await screen.findByRole("button", { name: "Sent" }));
+  expect(await screen.findByText("Your appointment is confirmed")).toBeTruthy();
+  expect(screen.getByText(/Sent by your rule/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Send" })).toBeNull();
+  fireEvent.change(screen.getByLabelText("The day before an appointment"), { target: { value: "send" } });
+  await waitFor(() => expect(sent(fetch, "PUT", "/emails/rules")?.body).toEqual({ category: "appointment_reminder", mode: "send" }));
+  expect(await screen.findByText("Saved")).toBeTruthy();
+});
+
+test("an admin sees the rules but can't change them", async () => {
+  serve({
+    "GET /auth/me": () => Response.json({ ...account, businesses: [{ ...account.businesses[0], role: "admin" }] }),
+    "GET /emails?status=waiting": () => Response.json([]),
+    "GET /emails/rules": () => Response.json({ ...rulesOff, appointment_confirmed: "draft" }),
+  });
+  open("/email");
+  expect(await screen.findByText("Only an owner can change these.")).toBeTruthy();
+  expect(await screen.findByText("Make a draft for me to check")).toBeTruthy();
+  expect(screen.queryByLabelText("When an appointment is confirmed")).toBeNull();
 });
 
 const aLine = { position: 1, description: "Office cleaning", quantity: "1.00", unit_price_cents: 45000, line_total_cents: 45000, service_id: "s2", price_exception: true };

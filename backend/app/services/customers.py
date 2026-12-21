@@ -24,6 +24,7 @@ from app.models import (
     Customer,
     CustomerContact,
     CustomerNote,
+    EmailMessage,
     Lead,
     Task,
     User,
@@ -283,6 +284,7 @@ async def merge(access: Access, keep_id: UUID, other_id: UUID) -> dict[str, int]
         ("tasks", Task),
         ("appointments", Appointment),
         ("documents", BillingDocument),  # quotes and invoices, issued ones too
+        ("emails", EmailMessage),
     ):
         result = await access.session.execute(
             update(table)
