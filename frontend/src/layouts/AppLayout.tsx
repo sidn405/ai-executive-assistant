@@ -21,7 +21,7 @@ export function AppLayout() {
         Skip to content
       </a>
       <div onKeyDown={(event) => { if (event.key === "Escape" && open) { setOpen(false); menu.current?.focus(); } }}
-        className="border-line bg-surface lg:sticky lg:top-0 lg:h-dvh lg:overflow-y-auto lg:border-r">
+        className="menu-panel border-line bg-surface lg:sticky lg:top-0 lg:h-dvh lg:overflow-y-auto lg:border-r">
         <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-3">
           <span className="font-semibold">Executive Assistant</span>
           <div className="flex">

@@ -48,8 +48,9 @@ function Diary() {
     <div className="space-y-8">
       <p className="text-muted">
         Free times come from your opening hours, closures, service lengths and buffer, and from your own calendar if you connect it
-        below. On a call, the assistant can hold a free time for you to approve or decline here. Nothing is sent to the customer:
-        please let them know yourself.
+        below. On a call, the assistant can hold a free time for you to approve or decline here. Customers are
+        emailed about their appointments only if you turn that on under <Link to="/email" className="text-accent underline">Email</Link>.
+        Otherwise, please let them know yourself.
       </p>
       <section aria-labelledby="waiting">
         <h2 id="waiting" className="mb-2 font-medium">Waiting for your approval</h2>
@@ -161,7 +162,7 @@ function AppointmentRow({ appointment: a, showDay, showCustomer }: { appointment
             <button type="button" className={textButton} onClick={() => setEditing(false)}>Keep as it was</button>
             <span className="flex-1" />
             <button type="button" className={textButton} disabled={act.isPending}
-              onClick={() => { if (window.confirm("Cancel this appointment? Its time becomes free. The customer isn’t told.")) act.mutate({ path: "cancel" }); }}>
+              onClick={() => { if (window.confirm("Cancel this appointment? Its time becomes free. The customer is told only if your email rules say so.")) act.mutate({ path: "cancel" }); }}>
               Cancel appointment
             </button>
           </div>
