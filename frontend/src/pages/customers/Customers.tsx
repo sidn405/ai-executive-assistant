@@ -9,7 +9,7 @@ import { OwnersOnly } from "../calls/OwnersOnly";
 import { when } from "../calls/parts";
 
 export const button = "min-h-11 rounded-md bg-accent px-4 font-medium text-surface disabled:opacity-60";
-export const quiet = "min-h-11 rounded-md border border-line px-4 font-medium disabled:opacity-60";
+export const quiet = "min-h-11 rounded-md border border-line px-4 font-medium hover:border-accent hover:text-accent disabled:opacity-60";
 
 export const contacts = (c: CustomerItem, kind: "phone" | "email") => c.contacts.filter((x) => x.kind === kind).map((x) => x.value);
 export const name = (c: CustomerItem) => c.display_name ?? contacts(c, "phone")[0] ?? contacts(c, "email")[0] ?? "Name not given";
