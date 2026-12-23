@@ -25,6 +25,7 @@ from app.api import (
     leads,
     numbers,
     owner_line,
+    platform_admin,
     records,
     subscription,
     tasks,
@@ -104,6 +105,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     v1.include_router(conversations.router)
     v1.include_router(dashboard.router)
     v1.include_router(subscription.router)
+    v1.include_router(platform_admin.router)
     if settings.dev_outbox_enabled:
         v1.include_router(dev_outbox.router)
     app.include_router(v1)

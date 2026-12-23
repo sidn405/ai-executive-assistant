@@ -25,6 +25,7 @@ from app.models.email import EmailMessage, EmailRule
 from app.models.knowledge import KnowledgeChunk, KnowledgeDocument
 from app.models.outbox import OutboxEvent
 from app.models.plans import Plan, Subscription
+from app.models.platform import PlatformAccess
 from app.models.tasks import Task
 from app.models.telephony import (
     AnsweringRules,
@@ -74,6 +75,7 @@ __all__ = [
     "OwnerLine",
     "PhoneNumber",
     "Plan",
+    "PlatformAccess",
     "PlatformSpend",
     "Service",
     "Subscription",

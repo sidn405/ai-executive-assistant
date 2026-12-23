@@ -1313,3 +1313,80 @@ test("documents are uploaded as base64, switched off, and searched as the assist
   expect(await screen.findByText("Customer guide, page 2")).toBeTruthy();
   expect(fetch.mock.calls.some(([url]) => url === "/api/v1/knowledge/search?q=granite%20counters%3F")).toBe(true);
 });
+
+const operator = { ...account, site_operator: true };
+const adminPlans = [
+  { key: "essential", name: "Essential", price_cents: 2999, call_minutes: 0, chats: 150, extra_minute_cents: null, daily_ai_limit_micros: 1_000_000 },
+  { key: "professional", name: "Professional", price_cents: 5999, call_minutes: 100, chats: 200, extra_minute_cents: 35, daily_ai_limit_micros: 2_000_000 },
+];
+const listed = { id: "b7", name: "Harbor Co", status: "active", is_demo: false, created_at: "2027-01-02T00:00:00Z", plan_key: "professional", period_starts_at: "2027-01-02T00:00:00Z", call_minutes: 12, chats: 30, month_cost_micros: 1_500_000 };
+const board = { businesses: [listed, { ...listed, id: "b8", name: "Practice", is_demo: true, plan_key: null }], plans: adminPlans, spent_today_micros: 0, daily_limit_micros: 5_000_000 };
+const unlocked = {
+  "GET /auth/me": () => Response.json(operator),
+  "GET /platform-admin/lock": () => Response.json({ unlocked_until: "2027-01-05T00:00:00Z" }),
+  "GET /platform-admin/businesses": () => Response.json(board),
+};
+
+test("the admin page doesn’t exist for anyone but the operator", async () => {
+  const fetch = serve({});
+  open("/admin");
+  expect(await screen.findByRole("heading", { name: "Page not found" })).toBeTruthy();
+  expect(fetch.mock.calls.some(([url]) => url.includes("platform-admin"))).toBe(false);
+});
+
+test("the admin page opens with a password and code, and shows why it didn’t", async () => {
+  let right = false;
+  const fetch = serve({
+    ...unlocked,
+    "GET /platform-admin/lock": () => Response.json({ unlocked_until: null }),
+    "POST /platform-admin/unlock": () => right ? Response.json({ unlocked_until: "2027-01-05T00:00:00Z" }) : problem(403, "wrong_password_or_code", "The password or code is wrong, or the code was used.")(),
+  });
+  open("/admin");
+  await fill({ Password: "secret words", "6-digit code": "123 456" }, "Open the admin page");
+  expect(await screen.findByText(/The password or code is wrong/)).toBeTruthy();
+  right = true;
+  fireEvent.click(screen.getByRole("button", { name: "Open the admin page" }));
+  expect(await screen.findByRole("button", { name: "Harbor Co" })).toBeTruthy();
+  const sent = fetch.mock.calls.filter(([url]) => url.endsWith("/unlock")).at(-1)?.[1]?.body;
+  expect(sent).toBe(JSON.stringify({ password: "secret words", code: "123456" }));
+});
+
+test("the admin list counts demos apart, and a business opens only with a reason", async () => {
+  const fetch = serve({
+    ...unlocked,
+    "POST /platform-admin/businesses/b7/view": () => Response.json({
+      ...listed, plan: adminPlans[1], usage: { starts_at: "2027-01-02T00:00:00Z", ends_at: "2027-02-02T00:00:00Z", call_minutes: 12, chats: 30 },
+      owners: [{ full_name: "Pat Doe", email: "pat@example.com" }], numbers: ["0100"], costs: [], changes: [],
+    }),
+  });
+  open("/admin");
+  expect(await screen.findByText("1 demo not counted")).toBeTruthy();
+  expect(screen.getByText("12 of 100")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Harbor Co" }));
+  expect(screen.queryByText(/pat@example.com/)).toBeNull();
+  expect(fetch.mock.calls.some(([url]) => url.endsWith("/view"))).toBe(false);
+  await fill({ "Why are you opening this business?": "Asked about a bill" }, "Open");
+  expect(await screen.findByText(/pat@example.com/)).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("Plan"), { target: { value: "essential" } });
+  expect(screen.getByText(/Callers will be asked to leave a message/)).toBeTruthy();
+});
+
+test("editing a plan sends whole cents, and no extra-minute price without call minutes", async () => {
+  const fetch = serve({ ...unlocked, "PUT /platform-admin/plans/professional": done });
+  open("/admin");
+  fireEvent.click(await screen.findByRole("button", { name: "Plans" }));
+  fireEvent.click(screen.getByRole("button", { name: "Edit Professional" }));
+  await fill({ "Price a month, in US dollars": "59.9.9", "Reason for the change": "New prices" }, "Save plan");
+  expect(await screen.findByText("Enter amounts like 59.99.")).toBeTruthy();
+  await fill({ "Price a month, in US dollars": "64.50", "Call minutes a month": "0" }, "Save plan");
+  await waitFor(() => expect(fetch.mock.calls.some(([, init]) => init?.method === "PUT")).toBe(true));
+  const body = fetch.mock.calls.find(([, init]) => init?.method === "PUT")?.[1]?.body;
+  expect(JSON.parse(String(body))).toEqual({ price_cents: 6450, call_minutes: 0, extra_minute_cents: null, chats: 200, daily_ai_limit_micros: 2_000_000, reason: "New prices" });
+});
+
+test("a locked admin page asks for the code again", async () => {
+  serve({ ...unlocked, "GET /platform-admin/businesses": problem(403, "admin_locked", "Enter your password and code to open the admin page.") });
+  open("/admin");
+  fireEvent.click(await screen.findByRole("button", { name: "Enter your password and code" }));
+  expect(await screen.findByLabelText("6-digit code")).toBeTruthy();
+});

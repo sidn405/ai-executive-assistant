@@ -33,6 +33,8 @@ GLOBAL_TABLES = {
     "email_tokens",
     "industry_templates",
     "plans",  # the price levels, the same for everyone
+    # What the operator did on the admin page. It names a business but is no way to reach one.
+    "platform_access_log",
     "platform_spend",  # one total per day, with nothing about any business
     "alembic_version",
     "webhook_events",  # provider ids only, written before the business is known
@@ -56,6 +58,10 @@ EXTRA_POLICIES = {
     ("calendar_event_links", "calendar_sweep", "SELECT", "vea_owner"),
     # For queue_briefings only: finds businesses whose briefing time has come.
     ("business_profiles", "briefing_sweep", "SELECT", "vea_owner"),
+    # For platform_businesses only: the operator's list of businesses, with totals.
+    ("tenants", "platform_admin", "SELECT", "vea_owner"),
+    ("subscriptions", "platform_admin", "SELECT", "vea_owner"),
+    ("tenant_spend", "platform_admin", "SELECT", "vea_owner"),
 }
 # Functions that run with the owner's rights. Adding one here is a security decision.
 OWNER_FUNCTIONS = {
@@ -66,6 +72,8 @@ OWNER_FUNCTIONS = {
     "queue_calendar_syncs",
     "request_calendar_sync",
     "finish_outbox_event",
+    "platform_businesses",  # both refuse a session the operator hasn't unlocked, and log
+    "platform_change_plan",
     "tenant_for_number",
 }
 TENANT_TABLES = sorted(
@@ -588,6 +596,7 @@ async def test_application_role_has_only_the_expected_rights(database: Database)
         "email_rules": read_write,
     }  # discarded, never deleted
     expected |= {"webhook_events": {"SELECT", "INSERT"}}
+    expected |= {"platform_access_log": {"SELECT", "INSERT"}}
     expected |= {"messages": {"SELECT", "INSERT"}, "usage_events": {"SELECT", "INSERT"}}
     async with database._engine.connect() as connection:
         rows = await connection.execute(

@@ -1531,6 +1531,129 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/platform-admin/lock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Lock */
+        get: operations["get_lock_api_v1_platform_admin_lock_get"];
+        put?: never;
+        /** Lock */
+        post: operations["lock_api_v1_platform_admin_lock_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform-admin/unlock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Unlock */
+        post: operations["unlock_api_v1_platform_admin_unlock_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform-admin/businesses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Businesses */
+        get: operations["businesses_api_v1_platform_admin_businesses_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform-admin/businesses/{business_id}/view": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * View
+         * @description Not a GET: the reason is part of the request, and each look is recorded.
+         */
+        post: operations["view_api_v1_platform_admin_businesses__business_id__view_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform-admin/businesses/{business_id}/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set Plan */
+        put: operations["set_plan_api_v1_platform_admin_businesses__business_id__plan_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform-admin/plans/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Change Plan */
+        put: operations["change_plan_api_v1_platform_admin_plans__key__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform-admin/log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Access Log */
+        get: operations["access_log_api_v1_platform_admin_log_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/dev/outbox": {
         parameters: {
             query?: never;
@@ -1565,6 +1688,11 @@ export interface components {
             full_name: string;
             /** Businesses */
             businesses: components["schemas"]["BusinessSummary"][];
+            /**
+             * Site Operator
+             * @description Whether the admin page exists for this person
+             */
+            site_operator: boolean;
         };
         /** Address */
         Address: {
@@ -1580,6 +1708,38 @@ export interface components {
             postal_code?: string | null;
             /** Country */
             country?: string | null;
+        };
+        /** AdminPlan */
+        AdminPlan: {
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /**
+             * Price Cents
+             * @description A month, in US dollars
+             */
+            price_cents: number;
+            /**
+             * Call Minutes
+             * @description Included each month; 0 means no live calls
+             */
+            call_minutes: number;
+            /**
+             * Chats
+             * @description Questions to the assistant from the dashboard, each month
+             */
+            chats: number;
+            /**
+             * Extra Minute Cents
+             * @description For each call minute past the allowance
+             */
+            extra_minute_cents: number | null;
+            /**
+             * Daily Ai Limit Micros
+             * @description The most Claude may cost a business in a day
+             */
+            daily_ai_limit_micros: number;
         };
         /** Amount */
         Amount: {
@@ -1844,6 +2004,20 @@ export interface components {
             /** Speaking Rate */
             speaking_rate?: number | null;
         };
+        /** Board */
+        Board: {
+            /** Businesses */
+            businesses: components["schemas"]["ListedBusiness"][];
+            /** Plans */
+            plans: components["schemas"]["AdminPlan"][];
+            /** Spent Today Micros */
+            spent_today_micros: number;
+            /**
+             * Daily Limit Micros
+             * @description The site's limit for every business together
+             */
+            daily_limit_micros: number;
+        };
         /**
          * Briefing
          * @description The same as the owners' morning email, as it stands now.
@@ -1910,6 +2084,38 @@ export interface components {
             entries: components["schemas"]["BriefingEntry"][];
             /** Total */
             total: number;
+        };
+        /** BusinessDetails */
+        BusinessDetails: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Status */
+            status: string;
+            /** Is Demo */
+            is_demo: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            plan: components["schemas"]["AdminPlan"] | null;
+            usage: components["schemas"]["Usage"];
+            /** Owners */
+            owners: components["schemas"]["Owner"][];
+            /**
+             * Numbers
+             * @description Last four digits only
+             */
+            numbers: string[];
+            /** Costs */
+            costs: components["schemas"]["MonthCost"][];
+            /** Changes */
+            changes: components["schemas"]["Change"][];
         };
         /** BusinessSummary */
         BusinessSummary: {
@@ -2123,6 +2329,18 @@ export interface components {
              * @description Pending approval requests, from any day
              */
             awaiting_decision: number;
+        };
+        /** Change */
+        Change: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Action */
+            action: string;
+            /** Reason */
+            reason: string | null;
         };
         /** Closing */
         Closing: {
@@ -2846,6 +3064,41 @@ export interface components {
              */
             price_exception: boolean;
         };
+        /** ListedBusiness */
+        ListedBusiness: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Status */
+            status: string;
+            /** Is Demo */
+            is_demo: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Plan Key */
+            plan_key: string | null;
+            /**
+             * Period Starts At
+             * Format: date-time
+             */
+            period_starts_at: string;
+            /** Call Minutes */
+            call_minutes: number;
+            /** Chats */
+            chats: number;
+            /**
+             * Month Cost Micros
+             * @description Claude's cost this calendar month (UTC)
+             */
+            month_cost_micros: number;
+        };
         /** Live */
         Live: {
             /**
@@ -2854,6 +3107,34 @@ export interface components {
              * @constant
              */
             status: "ok";
+        };
+        /** Lock */
+        Lock: {
+            /** Unlocked Until */
+            unlocked_until: string | null;
+        };
+        /** LogEntry */
+        LogEntry: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Action */
+            action: string;
+            /** Business Id */
+            business_id: string | null;
+            /** Reason */
+            reason: string | null;
+            /** Changes */
+            changes: {
+                [key: string]: unknown;
+            } | null;
         };
         /** Login */
         Login: {
@@ -2878,6 +3159,16 @@ export interface components {
              * @description The duplicate. Everything of it moves to this customer
              */
             other_id: string;
+        };
+        /** MonthCost */
+        MonthCost: {
+            /**
+             * Month
+             * Format: date
+             */
+            month: string;
+            /** Cost Micros */
+            cost_micros: number;
         };
         /** NameSettled */
         NameSettled: {
@@ -3125,6 +3416,13 @@ export interface components {
             /** Written By */
             written_by: string | null;
         };
+        /** Owner */
+        Owner: {
+            /** Full Name */
+            full_name: string;
+            /** Email */
+            email: string;
+        };
         /** OwnerCalendar */
         OwnerCalendar: {
             /** Id */
@@ -3219,6 +3517,28 @@ export interface components {
              * @description For each call minute past the allowance
              */
             extra_minute_cents: number | null;
+        };
+        /** PlanChoice */
+        PlanChoice: {
+            /** Plan */
+            plan: string | null;
+            /** Reason */
+            reason: string;
+        };
+        /** PlanValues */
+        PlanValues: {
+            /** Price Cents */
+            price_cents: number;
+            /** Call Minutes */
+            call_minutes: number;
+            /** Chats */
+            chats: number;
+            /** Extra Minute Cents */
+            extra_minute_cents: number | null;
+            /** Daily Ai Limit Micros */
+            daily_ai_limit_micros: number;
+            /** Reason */
+            reason: string;
         };
         /**
          * Policies
@@ -3662,6 +3982,13 @@ export interface components {
             /** Text */
             text: string;
         };
+        /** Unlock */
+        Unlock: {
+            /** Password */
+            password: string;
+            /** Code */
+            code: string;
+        };
         /** Usage */
         Usage: {
             /**
@@ -3694,6 +4021,11 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /** WhyView */
+        WhyView: {
+            /** Reason */
+            reason: string;
         };
         /** Decision */
         app__api__appointments__Decision: {
@@ -7312,6 +7644,218 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_lock_api_v1_platform_admin_lock_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Lock"];
+                };
+            };
+        };
+    };
+    lock_api_v1_platform_admin_lock_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    unlock_api_v1_platform_admin_unlock_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Unlock"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Lock"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    businesses_api_v1_platform_admin_businesses_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Board"];
+                };
+            };
+        };
+    };
+    view_api_v1_platform_admin_businesses__business_id__view_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                business_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WhyView"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BusinessDetails"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_plan_api_v1_platform_admin_businesses__business_id__plan_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                business_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanChoice"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_plan_api_v1_platform_admin_plans__key__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanValues"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    access_log_api_v1_platform_admin_log_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogEntry"][];
                 };
             };
         };

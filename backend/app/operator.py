@@ -6,6 +6,9 @@
 
     python -m app.operator set-plan --business ID --plan professional --reason "..."
 
+    python -m app.operator admin-key
+
+The last makes the key for the admin page's codes. It changes and stores nothing.
 `--plan none` takes the plan away. The business ID is on the dashboard, under Settings > Calls.
 """
 
@@ -14,6 +17,7 @@ import asyncio
 import sys
 from uuid import UUID
 
+from app.auth import totp
 from app.config import get_settings
 from app.database import Database
 from app.dependencies import build_calls
@@ -36,7 +40,14 @@ async def main(arguments: list[str]) -> int:
     command.add_argument("--business", type=UUID, required=True)
     command.add_argument("--plan", required=True)
     command.add_argument("--reason", required=True)
+    commands.add_parser("admin-key")
     given = parser.parse_args(arguments)
+    if given.command == "admin-key":
+        code_key = totp.new_key()
+        print(f"PLATFORM_ADMIN_CODE_KEY: {code_key}")
+        print(f"For the authenticator app: {totp.setup_link(code_key, 'operator')}")
+        print("Keep it secret. Anyone with it can make the admin page's codes.")
+        return 0
     settings = get_settings()
     if settings.database_url is None:
         print("DATABASE_URL is not set.", file=sys.stderr)

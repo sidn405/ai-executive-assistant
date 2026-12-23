@@ -1,10 +1,12 @@
 import { Link, Route, Routes } from "react-router";
+import { AdminLayout } from "./layouts/AdminLayout";
 import { AppLayout } from "./layouts/AppLayout";
 import { AuthLayout } from "./layouts/AuthLayout";
 import { RequireAccount } from "./layouts/RequireAccount";
 import { RequireBusiness } from "./layouts/RequireBusiness";
 import { Tabs } from "./layouts/Tabs";
 import { allSections, isBuilt } from "./navigation";
+import { Admin } from "./pages/admin/Admin";
 import { CreateBusiness } from "./pages/CreateBusiness";
 import { Dashboard } from "./pages/Dashboard";
 import { DevOutbox } from "./pages/DevOutbox";
@@ -65,6 +67,7 @@ export function App() {
       {import.meta.env.DEV && <Route path="/dev/outbox" element={<DevOutbox />} />}
       <Route element={<RequireAccount />}>
         <Route element={<AuthLayout />}><Route path="/new-business" element={<CreateBusiness />} /></Route>
+      <Route element={<AdminLayout />}><Route path="/admin" element={<Admin />} /></Route>
       <Route element={<RequireBusiness />}><Route element={<AppLayout />}>
         <Route index element={<Dashboard />} />
         <Route path="/assistant" element={<Tabs title="My AI Assistant" tabs={assistantTabs} />}>

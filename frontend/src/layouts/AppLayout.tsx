@@ -1,6 +1,6 @@
-import { LogOut, Menu, Moon, Sun, X } from "lucide-react";
+import { LogOut, Menu, Moon, ShieldCheck, Sun, X } from "lucide-react";
 import { useRef, useState } from "react";
-import { NavLink, Outlet } from "react-router";
+import { Link, NavLink, Outlet } from "react-router";
 import { useAccount } from "../hooks/useAccount";
 import { useSelectBusiness } from "../hooks/useBusiness";
 import { useSignOut } from "../hooks/useSignOut";
@@ -66,6 +66,9 @@ export function AppLayout() {
           ))}
           <div className="border-t border-line px-3 pt-4">
             <p className="truncate text-sm text-muted" title={account?.email}>{account?.email}</p>
+            {account?.site_operator && (
+              <Link to="/admin" className="flex min-h-11 items-center gap-2 text-sm font-medium hover:text-accent"><ShieldCheck size={16} aria-hidden /> Site administration</Link>
+            )}
             <button type="button" onClick={() => logout.mutate()} disabled={logout.isPending}
               className="flex min-h-11 items-center gap-2 text-sm font-medium hover:text-accent">
               <LogOut size={16} aria-hidden /> Sign out

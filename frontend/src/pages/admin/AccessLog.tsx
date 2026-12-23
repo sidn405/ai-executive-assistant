@@ -1,0 +1,34 @@
+import { useQuery } from "@tanstack/react-query";
+import { Loading } from "../../components/Status";
+import { api, type AdminBoard, type AdminLogEntry } from "../../services/api";
+import { adminKey } from "./Admin";
+
+const when = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short" });
+
+export function AccessLog({ board }: { board: AdminBoard }) {
+  const log = useQuery({ queryKey: [...adminKey, "log"], queryFn: () => api.get<AdminLogEntry[]>("/platform-admin/log") });
+  if (!log.data) return <Loading error={log.error} retry={log.refetch} />;
+  return (
+    <>
+      <p className="mb-4 text-muted">Every time this page was opened, and everything done on it. The latest 200, newest first.</p>
+      <ul className="divide-y divide-line rounded-lg border border-line bg-surface px-5">
+        {log.data.map((entry) => (
+          <li key={entry.id} className="py-3">
+            <span className="block">{describe(entry, board)}</span>
+            <span className="text-sm text-muted">{when.format(new Date(entry.created_at))}{entry.reason && `. ${entry.reason}`}</span>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+function describe({ action, business_id, changes }: AdminLogEntry, board: AdminBoard) {
+  const business = board.businesses.find((b) => b.id === business_id)?.name ?? "a business";
+  const plan = (key: unknown) => board.plans.find((p) => p.key === key)?.name ?? "no plan";
+  if (action === "unlock") return "Opened the admin page";
+  if (action === "list") return "Saw the list of businesses";
+  if (action === "view") return `Opened ${business}`;
+  if (action === "set_plan") return `Moved ${business} from ${plan(changes?.from)} to ${plan(changes?.to)}`;
+  return `Changed the ${plan(changes?.plan)} plan`;
+}

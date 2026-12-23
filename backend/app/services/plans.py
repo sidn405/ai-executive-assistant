@@ -18,7 +18,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth.tenancy import Access
 from app.database import Database
 from app.errors import AppError
-from app.models import AuditEntry, Call, Conversation, Message, Plan, Subscription, Tenant
+from app.models import (
+    AuditEntry,
+    Call,
+    Conversation,
+    Message,
+    Plan,
+    PlatformAccess,
+    Subscription,
+    Tenant,
+)
 
 
 @dataclass(frozen=True)
@@ -96,8 +105,8 @@ async def _call_minutes(session: AsyncSession, since: datetime) -> int:
     return -(-int(seconds or 0) // 60)
 
 
-async def overview(access: Access) -> Overview:
-    session, now = access.session, datetime.now(UTC)
+async def overview(session: AsyncSession) -> Overview:
+    now = datetime.now(UTC)
     found = await current(session)
     # Without a plan there is no period, so usage is shown for the calendar month.
     anchor = found[1].started_at if found else datetime(now.year, now.month, 1, tzinfo=UTC)
@@ -137,13 +146,25 @@ async def takes_calls(session: AsyncSession) -> bool:
     return found is None or found[0].call_minutes > 0
 
 
-async def set_plan(
-    database: Database, *, tenant_id: UUID, plan_key: str | None, reason: str
-) -> None:
-    """For the site's operator. A change of plan keeps the period; None takes the plan away."""
+def clean_reason(reason: str) -> str:
     reason = " ".join(reason.split())
     if not 5 <= len(reason) <= 200:
         raise AppError(422, "reason_needed", "Say why, in 5 to 200 characters.")
+    return reason
+
+
+async def set_plan(
+    database: Database,
+    *,
+    tenant_id: UUID,
+    plan_key: str | None,
+    reason: str,
+    operator_id: UUID | None = None,
+    request_id: str | None = None,
+) -> None:
+    """For the site's operator, from the admin page (`operator_id`) or the command line. A change
+    of plan keeps the period; None takes the plan away."""
+    reason = clean_reason(reason)
     async with database.tenant_session(tenant_id) as session:
         if await session.scalar(select(Tenant.id).with_for_update()) is None:
             raise AppError(404, "no_such_business", "There is no business with that id.")
@@ -166,10 +187,21 @@ async def set_plan(
             AuditEntry(
                 tenant_id=tenant_id,
                 actor_type="platform_admin",
-                actor_id=None,
+                actor_id=operator_id,
                 action="subscription.set_plan",
                 target_type="subscription",
                 target_id=None,
                 changes={"reason": reason, "from": before, "to": plan_key},
+                request_id=request_id,
             )
         )
+        if operator_id is not None:
+            session.add(
+                PlatformAccess(
+                    user_id=operator_id,
+                    action="set_plan",
+                    business_id=tenant_id,
+                    reason=reason,
+                    changes={"from": before, "to": plan_key},
+                )
+            )

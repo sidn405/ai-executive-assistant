@@ -57,6 +57,7 @@ class UserSession(Base):
     expires_at: Mapped[datetime]
     last_seen_at: Mapped[datetime] = mapped_column(server_default=func.now())
     revoked_at: Mapped[datetime | None]
+    admin_until: Mapped[datetime | None]  # the operator's admin page is open until then
     ip_prefix: Mapped[str | None]
     user_agent: Mapped[str | None]
 

@@ -9,6 +9,8 @@ from typing import Literal, Self
 from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app.auth import totp
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -57,6 +59,11 @@ class Settings(BaseSettings):
     # Optional, for managing numbers: a restricted API key, preferred over the auth token.
     twilio_api_key_sid: str | None = None
     twilio_api_key_secret: SecretStr | None = None
+
+    # The site's operator: the one account that may open the admin page, and the key its
+    # authenticator app makes codes from. Without both there is no admin page.
+    platform_admin_email: str | None = None
+    platform_admin_code_key: SecretStr | None = None
 
     # Fault switches, for proving a caller can still leave a message. Refused in production.
     fault_claude_off: bool = False  # every request to the model fails at once
@@ -116,6 +123,13 @@ class Settings(BaseSettings):
             self.calendar_credentials_key.get_secret_value()
         ):
             problems.append("CALENDAR_CREDENTIALS_KEY must be 32 random bytes in base64")
+        if bool(self.platform_admin_email) != bool(self.platform_admin_code_key):
+            problems.append("PLATFORM_ADMIN_EMAIL and PLATFORM_ADMIN_CODE_KEY go together")
+        if self.platform_admin_code_key:
+            try:
+                totp.decode_key(self.platform_admin_code_key.get_secret_value())
+            except ValueError:
+                problems.append("PLATFORM_ADMIN_CODE_KEY must be a base32 key")
         if bool(self.google_client_id) != bool(self.google_client_secret):
             problems.append("GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET go together")
         if bool(self.microsoft_client_id) != bool(self.microsoft_client_secret):

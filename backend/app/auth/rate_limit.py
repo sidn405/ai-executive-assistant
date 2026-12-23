@@ -29,6 +29,8 @@ EMAIL_IP = Limit("email-ip", 20, 60 * 60)
 EMAIL_ADDRESS = Limit("email-address", 5, 60 * 60)
 TOKEN_IP = Limit("token-ip", 30, 15 * 60)
 CREATE_BUSINESS = Limit("create-business", 10, 24 * 60 * 60)
+ADMIN_UNLOCK = Limit("admin-unlock", 5, 15 * 60)
+ADMIN_CODE = Limit("admin-code", 1, 5 * 60)  # longer than a code is accepted for
 CHAT = Limit("chat", 40, 5 * 60)
 # Password tries and sign-ins to a calendar, per business.
 CALENDAR_CONNECT = Limit("calendar-connect", 10, 60 * 60)
@@ -72,6 +74,17 @@ class RateLimiter:
                 f"Too many attempts. Try again in {max(1, round(ttl / 60))} min.",
                 headers={"Retry-After": str(max(1, ttl))},
             )
+
+    async def first(self, limit: Limit, subject: str) -> bool:
+        """Whether this is the first time within the limit's period."""
+        if self._redis is None:
+            raise unavailable()
+        try:
+            key = self._key(limit, subject)
+            return bool(await self._redis.set(key, 1, ex=limit.seconds, nx=True))
+        except RedisError as error:
+            log.error("rate_limit_unavailable", error_type=type(error).__name__)
+            raise unavailable() from error
 
     async def clear(self, limit: Limit, subject: str) -> None:
         if self._redis is None:
