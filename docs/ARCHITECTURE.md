@@ -325,7 +325,7 @@ own: the day, tasks, recent calls, what is waiting, and changes to appointments.
 | PDFs | Every value is escaped into the page, and the renderer may fetch only `data:` URIs, so a document can never make the server read a file or request an address. Logos are decoded and saved again as PNG, keeping only pixels |
 | Emails sent for a business | From the app's own address. The business's name is reduced to one plain line before it is shown as the sender, so it can't add a header or change the address |
 | Logs | Structured JSON with redaction. No message bodies, transcripts, tokens or full phone numbers |
-| Platform admin | Separate role and login, MFA required, reason recorded for each subscriber access |
+| Platform admin | One account, named in the settings. Its password and an authenticator code open the admin page for 30 minutes in one browser; a code works once, and five tries are allowed in 15 minutes. A reason is recorded for each business opened. The list of businesses and changes to plans go through two owner functions that refuse a locked session and write the access log themselves. They run on the app's own connection: a separate database role was planned, but the same process would have held both |
 | Spending | Per-tenant and platform-wide daily caps, checked before each provider call. A business on a plan has that plan's cap in place of the site's setting. The most a call can cost is held first and replaced by the real cost, so simultaneous calls cannot pass a limit together. If the real cost is unknown, the held amount stays counted |
 
 ## 9. Environments and deployment

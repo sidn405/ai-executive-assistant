@@ -23,6 +23,7 @@ trials of Google and Outlook with real accounts, and the owner's real-call check
 | B7 | Daily safety limit | Each plan has its own limit on Claude costs per day ($1, $2, $5, $10). A business with no plan keeps the site's setting. The site-wide limit (`LLM_DAILY_SPEND_LIMIT_USD`) still covers everyone together and **must be raised as businesses join** |
 | B8 | Businesses with no plan | Everything works as before, within the safety limits. Step 4.3 decides trials and what an unpaid business can do |
 | B9 | What a plan may promise | Only what is built. Text messages and inbox reading are in the cost estimates but must not be advertised until they exist |
+| B10 | Who the operator is | One account, named in the settings, with its password and a 6-digit code from an authenticator app each time. The admin page opens for 30 minutes, in that browser only. Without both settings the page doesn't exist |
 
 ## Steps
 
@@ -42,6 +43,16 @@ trials of Google and Outlook with real accounts, and the owner's real-call check
 | Step | State |
 |---|---|
 | 4.1 | Built (23 December 2026). The four plans are records, so an allowance changes without a deployment. The **Subscription and Billing** page shows the plan, the period's call minutes and chats, and all four plans, and says that choosing and paying aren't built. The operator sets a plan with `python -m app.operator set-plan`, audited with a reason; the app's own database role can't edit plans. Chats stop at the allowance; calls never do. With no call minutes, callers leave a message by speech recognition. Twenty-two deliberate faults were each caught, one only after a test was added for a business with no plan keeping its live calls. **Also fixed, an older fault:** a caller who spoke over the assistant in the moment before its reply began left the conversation marked busy, so their next words got the message-taking script for the rest of the call. Not tried on a real call |
+| 4.2 | Built (23 December 2026). **Site administration**, at `/admin`, for the operator only; everyone else gets "Page not found". It lists every business with its plan, usage and Claude's cost, opens one after a reason is typed, sets a business's plan, and changes what a plan costs and includes. It never shows a business's customers, calls, messages or emails, and shows only the last four digits of its numbers. Opening the page, each look at the list, each business opened and each change go in an access log that the app can't edit or delete. Costs are Claude's only: phone, email and hosting aren't recorded. Changing a plan tells nobody and charges nobody. Twenty-one deliberate faults were each caught, two only after a test was tightened. Not yet tried on the live site, which needs the setup below |
+
+## Turning on the admin page
+
+1. In a terminal, in `backend/`: `uv run python -m app.operator admin-key`. It prints a key and stores nothing. Keep it out of chat and email.
+2. Add the key to an authenticator app as a time-based code. On a Mac, the Passwords app does this under an entry's "Set Up Code".
+3. In the hosting settings of the **app** service, set `PLATFORM_ADMIN_EMAIL` to the operator's sign-in email and `PLATFORM_ADMIN_CODE_KEY` to the key. Both, or the app refuses to start.
+4. Sign in and choose **Site administration** at the bottom of the menu.
+
+If the key is lost or seen by someone else, make a new one and replace it in both places.
 
 ## What the owner does
 

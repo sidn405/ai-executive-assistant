@@ -2,7 +2,7 @@
  * The acceptance script in docs/PHASE_1.md, in a real browser. The assistant is the labelled mock, so this proves
  * that the parts work together. What Claude itself says is checked by backend/evals.
  */
-import { randomInt, randomUUID } from "node:crypto";
+import { createHmac, randomInt, randomUUID } from "node:crypto";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 
 // The server believes this header only in tests. Without it, repeated runs would hit the sign-up limit.
@@ -21,8 +21,8 @@ async function openEmailedLink(page: Page, email: string, subject: RegExp) {
   await page.goto(link ?? "");
 }
 
-async function signUp(page: Page) {
-  const person = { email: `${randomUUID()}@example.com`, password: randomUUID() };
+async function signUp(page: Page, email = `${randomUUID()}@example.com`) {
+  const person = { email, password: randomUUID() };
   await page.goto("/register");
   await page.getByLabel("Your name").fill("Test Owner");
   await page.getByLabel("Email").fill(person.email);
@@ -157,4 +157,52 @@ test("every page fits a phone, a tablet and a desktop in both themes", async ({ 
     }
   }
   expect(problems).toEqual([]);
+});
+
+/** The authenticator app's code for the current half minute. */
+function operatorCode() {
+  const bits = [...(process.env.E2E_OPERATOR_KEY ?? "")].map((c) => "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(c).toString(2).padStart(5, "0")).join("");
+  const key = Buffer.from((bits.match(/.{8}/g) ?? []).map((byte) => parseInt(byte, 2)));
+  const step = Buffer.alloc(8);
+  step.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000)));
+  const digest = createHmac("sha1", key).update(step).digest();
+  return String((digest.readUInt32BE((digest.at(-1) ?? 0) & 15) & 0x7fffffff) % 1_000_000).padStart(6, "0");
+}
+
+test("only the operator opens the admin page, and what they do is logged", async ({ page, browser }) => {
+  const owner = await newPage(browser);
+  await signUp(owner);
+  const name = `Harbor ${randomUUID().slice(0, 8)}`;
+  await createBusiness(owner, name);
+  await expect(owner.getByRole("link", { name: "Site administration" })).toHaveCount(0);
+  await owner.goto("/admin");
+  await expect(owner.getByRole("heading", { name: "Page not found" })).toBeVisible();
+
+  const { password } = await signUp(page, process.env.E2E_OPERATOR_EMAIL);
+  await addDemo(page);
+  await page.getByRole("link", { name: "Site administration" }).click();
+  await page.getByLabel("Password").fill(password);
+  await page.getByLabel("6-digit code").fill(operatorCode());
+  await page.getByRole("button", { name: "Open the admin page" }).click();
+
+  await page.getByLabel("Find a business").fill(name);
+  await page.getByRole("button", { name }).click();
+  await page.getByLabel("Why are you opening this business?").fill("Trying the admin page");
+  await page.getByRole("button", { name: "Open", exact: true }).click();
+  await page.getByLabel("Plan", { exact: true }).selectOption({ label: "Executive, $129.99 a month" });
+  await page.getByRole("button", { name: "Change plan" }).click();
+  await expect(page.getByText("0 of 300")).toBeVisible();
+  await owner.goto("/billing");
+  await expect(owner.getByRole("heading", { name: "Executive plan" })).toBeVisible();
+
+  for (const [section, words] of [["Plans", "Premier"], ["Access log", `Moved ${name} from no plan to Executive`]] as const) {
+    await page.getByRole("button", { name: section }).click();
+    await expect(page.getByText(words).first()).toBeVisible();
+    for (const width of [375, 768, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth), `${section} at ${width} px`).toBe(width);
+    }
+  }
+  await page.getByRole("button", { name: "Lock now" }).click();
+  await expect(page.getByRole("heading", { name: "Confirm it’s you" })).toBeVisible();
 });

@@ -1,6 +1,10 @@
 import type { components } from "../types/api";
 
 export type Account = components["schemas"]["Account"];
+export type AdminBoard = components["schemas"]["Board"];
+export type AdminBusiness = components["schemas"]["BusinessDetails"];
+export type AdminLock = components["schemas"]["Lock"];
+export type AdminLogEntry = components["schemas"]["LogEntry"];
 export type SessionInfo = components["schemas"]["SessionInfo"];
 export type DevMessage = components["schemas"]["DevMessage"];
 export type BusinessSummary = components["schemas"]["BusinessSummary"];
@@ -131,6 +135,7 @@ async function* stream(path: string, body: unknown, businessId: string, signal: 
 export const api = {
   get: <T>(path: string) => request<T>("GET", path),
   post: <T = undefined>(path: string, body?: unknown) => request<T>("POST", path, body),
+  put: (path: string, body: unknown) => request<undefined>("PUT", path, body),
   delete: (path: string) => request<undefined>("DELETE", path),
 };
 

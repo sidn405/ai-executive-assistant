@@ -38,4 +38,4 @@ class Subscription(FromService):
 @router.get("")
 async def get_subscription(current: CurrentBusiness) -> Subscription:
     async with current.open("admin") as access:
-        return Subscription.model_validate(await service.overview(access))
+        return Subscription.model_validate(await service.overview(access.session))

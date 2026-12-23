@@ -3,7 +3,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Request, Response
-from pydantic import BaseModel, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints
 
 from app.api.fields import Email, Name
 from app.auth import rate_limit, service
@@ -16,6 +16,7 @@ from app.auth.dependencies import (
     Limiter,
 )
 from app.config import Settings
+from app.services.platform import is_operator
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -57,6 +58,7 @@ class Account(BaseModel):
     email: str
     full_name: str
     businesses: list[BusinessSummary]
+    site_operator: bool = Field(description="Whether the admin page exists for this person")
 
 
 class SessionInfo(BaseModel):
@@ -184,13 +186,14 @@ async def reset_password(
 
 
 @router.get("/me")
-async def me(user: CurrentUser, database: AppDatabase) -> Account:
+async def me(user: CurrentUser, database: AppDatabase, settings: AppSettings) -> Account:
     found, businesses = await service.account(database, user.user_id)
     return Account(
         id=found.id,
         email=found.email,
         full_name=found.full_name,
         businesses=[BusinessSummary.model_validate(b, from_attributes=True) for b in businesses],
+        site_operator=is_operator(settings, found.email),
     )
 
 

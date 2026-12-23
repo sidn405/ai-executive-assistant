@@ -54,7 +54,7 @@ Steps in [PHASE_4.md](PHASE_4.md).
 - [ ] No outbound call is possible without consent, within-hours and purpose checks
 - [ ] Upgrade, downgrade, cancellation, failed payment and overage work in Stripe test mode
 - [ ] Plans and allowances can be changed without a deployment
-- [ ] Every administrator view of subscriber data is logged with a reason
+- [x] Every administrator view of subscriber data is logged with a reason (step 4.2; the list of businesses, which has totals only, is logged without one)
 
 ## Phase 5: Production deployment
 
