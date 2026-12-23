@@ -1514,6 +1514,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/subscription": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Subscription */
+        get: operations["get_subscription_api_v1_subscription_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/dev/outbox": {
         parameters: {
             query?: never;
@@ -3176,6 +3193,33 @@ export interface components {
              */
             connected_at: string;
         };
+        /** Plan */
+        Plan: {
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /**
+             * Price Cents
+             * @description A month, in US dollars
+             */
+            price_cents: number;
+            /**
+             * Call Minutes
+             * @description Included each month; 0 means no live calls
+             */
+            call_minutes: number;
+            /**
+             * Chats
+             * @description Questions to the assistant from the dashboard, each month
+             */
+            chats: number;
+            /**
+             * Extra Minute Cents
+             * @description For each call minute past the allowance
+             */
+            extra_minute_cents: number | null;
+        };
         /**
          * Policies
          * @description What the assistant may tell customers about how the business works.
@@ -3477,6 +3521,18 @@ export interface components {
             /** Limit Micros */
             limit_micros: number;
         };
+        /** Subscription */
+        Subscription: {
+            /** @description None: only the site's safety limits apply */
+            plan: components["schemas"]["Plan"] | null;
+            /** @description This period, or the calendar month (UTC) without a plan */
+            usage: components["schemas"]["Usage"];
+            /**
+             * Plans
+             * @description Every plan, cheapest first
+             */
+            plans: components["schemas"]["Plan"][];
+        };
         /** SuggestedService */
         SuggestedService: {
             /** Name */
@@ -3605,6 +3661,26 @@ export interface components {
             speaker: "caller" | "assistant" | "phone_system";
             /** Text */
             text: string;
+        };
+        /** Usage */
+        Usage: {
+            /**
+             * Starts At
+             * Format: date-time
+             */
+            starts_at: string;
+            /**
+             * Ends At
+             * Format: date-time
+             */
+            ends_at: string;
+            /**
+             * Call Minutes
+             * @description Total length of the period's calls, rounded up once
+             */
+            call_minutes: number;
+            /** Chats */
+            chats: number;
         };
         /** ValidationError */
         ValidationError: {
@@ -7196,6 +7272,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DashboardSummary"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_subscription_api_v1_subscription_get: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Subscription"];
                 };
             };
             /** @description Validation Error */

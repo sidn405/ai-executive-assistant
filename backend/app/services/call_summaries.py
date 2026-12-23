@@ -330,7 +330,7 @@ def _email(
     lines = [f"{business} had a call from {who}."]
     if call.from_number:
         lines.append(f"Number: {call.from_number}")
-    if call.duration_seconds is not None:
+    if call.duration_seconds:  # 0 when the message was taken without the assistant
         lines.append(f"Length: {call.duration_seconds // 60} min {call.duration_seconds % 60} s")
     if call.fallback == "message_mode":
         lines.append(
@@ -338,9 +338,14 @@ def _email(
             "and answered no questions."
         )
     elif call.fallback == "speech":
+        why = (
+            "The live connection failed"
+            if call.status == "failed"
+            else "Your plan has no call minutes"
+        )
         lines.append(
-            "The live connection failed, so the phone system took a message by speech "
-            "recognition. It may contain mistakes."
+            f"{why}, so the phone system took a message by speech recognition. It may contain "
+            "mistakes."
         )
     elif call.status == "failed":
         lines.append("The call ended early because of a technical problem.")

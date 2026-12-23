@@ -1,0 +1,175 @@
+"""What a business's plan includes, and how much of it has been used this period.
+
+Usage is counted from the stored calls and messages, so it can't drift from them. A business
+can't choose its own plan: the site's operator sets it, with a reason, and that is audited.
+Past the call allowance, calls are still answered: a caller is never turned away over a plan.
+"""
+
+from calendar import monthrange
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from uuid import UUID
+
+from sqlalchemy import delete, func, select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.auth.tenancy import Access
+from app.database import Database
+from app.errors import AppError
+from app.models import AuditEntry, Call, Conversation, Message, Plan, Subscription, Tenant
+
+
+@dataclass(frozen=True)
+class Usage:
+    starts_at: datetime
+    ends_at: datetime
+    call_minutes: int
+    chats: int
+
+
+@dataclass(frozen=True)
+class Overview:
+    plan: Plan | None
+    usage: Usage
+    plans: Sequence[Plan]
+
+
+def _months_after(start: datetime, months: int) -> datetime:
+    """The same day and time, or the last day of a month too short to have that day."""
+    month = start.month - 1 + months
+    year, month = start.year + month // 12, month % 12 + 1
+    return start.replace(year=year, month=month, day=min(start.day, monthrange(year, month)[1]))
+
+
+def period(started_at: datetime, now: datetime) -> tuple[datetime, datetime]:
+    """The monthly period that `now` falls in. Counted from the first day each time, so a plan
+    started on the 31st goes back to the 31st after a short month."""
+    start, now = started_at.astimezone(UTC), now.astimezone(UTC)
+    months = (now.year - start.year) * 12 + now.month - start.month
+    if _months_after(start, months) > now:
+        months -= 1
+    return _months_after(start, months), _months_after(start, months + 1)
+
+
+async def current(session: AsyncSession) -> tuple[Plan, Subscription] | None:
+    """The plan of the business this session is open for."""
+    found = (
+        await session.execute(
+            select(Plan, Subscription).join(Subscription, Subscription.plan_key == Plan.key)
+        )
+    ).first()
+    return (found[0], found[1]) if found else None
+
+
+async def daily_ai_limit(session: AsyncSession, otherwise: int) -> int:
+    limit: int | None = await session.scalar(
+        select(Plan.daily_ai_limit_micros).join(Subscription, Subscription.plan_key == Plan.key)
+    )
+    return otherwise if limit is None else limit
+
+
+async def _chats(session: AsyncSession, since: datetime) -> int:
+    """Questions from the dashboard that got a reply; a failed one stores nothing. Results of
+    the assistant's lookups are stored as the user's too, but aren't text."""
+    return (
+        await session.scalar(
+            select(func.count())
+            .select_from(Message)
+            .join(Conversation, Conversation.id == Message.conversation_id)
+            .where(
+                Conversation.channel == "dashboard",
+                Message.role == "user",
+                Message.content[0]["type"].astext == "text",
+                Message.created_at >= since,
+            )
+        )
+        or 0
+    )
+
+
+async def _call_minutes(session: AsyncSession, since: datetime) -> int:
+    seconds = await session.scalar(
+        select(func.coalesce(func.sum(Call.duration_seconds), 0)).where(Call.created_at >= since)
+    )
+    return -(-int(seconds or 0) // 60)
+
+
+async def overview(access: Access) -> Overview:
+    session, now = access.session, datetime.now(UTC)
+    found = await current(session)
+    # Without a plan there is no period, so usage is shown for the calendar month.
+    anchor = found[1].started_at if found else datetime(now.year, now.month, 1, tzinfo=UTC)
+    starts_at, ends_at = period(anchor, now)
+    return Overview(
+        found[0] if found else None,
+        Usage(
+            starts_at,
+            ends_at,
+            await _call_minutes(session, starts_at),
+            await _chats(session, starts_at),
+        ),
+        (await session.scalars(select(Plan).order_by(Plan.position))).all(),
+    )
+
+
+async def check_chat(access: Access) -> None:
+    """Refuses a question once the period's chats are used. Two asked at the same moment can both
+    take the last one; the daily limit on cost still holds."""
+    found = await current(access.session)
+    if found is None:
+        return
+    plan, subscription = found
+    starts_at, ends_at = period(subscription.started_at, datetime.now(UTC))
+    if await _chats(access.session, starts_at) >= plan.chats:
+        raise AppError(
+            429,
+            "plan_chats_used",
+            f"You've used the {plan.chats} chats in your {plan.name} plan for this period. "
+            f"More become available on {ends_at:%B} {ends_at.day} (UTC). "
+            "Calls are not affected.",
+        )
+
+
+async def takes_calls(session: AsyncSession) -> bool:
+    found = await current(session)
+    return found is None or found[0].call_minutes > 0
+
+
+async def set_plan(
+    database: Database, *, tenant_id: UUID, plan_key: str | None, reason: str
+) -> None:
+    """For the site's operator. A change of plan keeps the period; None takes the plan away."""
+    reason = " ".join(reason.split())
+    if not 5 <= len(reason) <= 200:
+        raise AppError(422, "reason_needed", "Say why, in 5 to 200 characters.")
+    async with database.tenant_session(tenant_id) as session:
+        if await session.scalar(select(Tenant.id).with_for_update()) is None:
+            raise AppError(404, "no_such_business", "There is no business with that id.")
+        keys = (await session.scalars(select(Plan.key).order_by(Plan.position))).all()
+        if plan_key is not None and plan_key not in keys:
+            raise AppError(422, "no_such_plan", f"The plans are: {', '.join(keys)}.")
+        before = await session.scalar(select(Subscription.plan_key))
+        if plan_key is None:
+            await session.execute(delete(Subscription))
+        else:
+            await session.execute(
+                insert(Subscription)
+                .values(tenant_id=tenant_id, plan_key=plan_key, started_at=func.now())
+                .on_conflict_do_update(
+                    index_elements=["tenant_id"],
+                    set_={"plan_key": plan_key, "updated_at": func.now()},
+                )
+            )
+        session.add(
+            AuditEntry(
+                tenant_id=tenant_id,
+                actor_type="platform_admin",
+                actor_id=None,
+                action="subscription.set_plan",
+                target_type="subscription",
+                target_id=None,
+                changes={"reason": reason, "from": before, "to": plan_key},
+            )
+        )

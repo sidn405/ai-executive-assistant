@@ -32,6 +32,7 @@ GLOBAL_TABLES = {
     "user_sessions",
     "email_tokens",
     "industry_templates",
+    "plans",  # the price levels, the same for everyone
     "platform_spend",  # one total per day, with nothing about any business
     "alembic_version",
     "webhook_events",  # provider ids only, written before the business is known
@@ -118,6 +119,10 @@ ROWS: dict[str, Callable[[Business], dict[str, Any]]] = {
         "unit_cost_micros": 4,
         "cost_micros": 40,
         "source_type": "conversation",
+    },
+    "subscriptions": lambda b: {
+        "plan_key": "executive",
+        "started_at": datetime(2027, 1, 1, tzinfo=UTC),
     },
     "tenant_spend": lambda b: {"day": date(2027, 1, 1), "cost_micros": 40},
     "outbox_events": lambda b: {"kind": "example", "payload": {}, "dedupe_key": "1"},
@@ -569,7 +574,7 @@ async def test_application_role_has_only_the_expected_rights(database: Database)
     expected |= {"tenants": read_write, "users": read_write}
     expected |= {"audit_log": {"SELECT", "INSERT"}, "outbox_events": {"SELECT", "INSERT"}}
     expected |= {"user_sessions": expected["services"], "email_tokens": expected["services"]}
-    expected |= {"industry_templates": {"SELECT"}}
+    expected |= {"industry_templates": {"SELECT"}, "plans": {"SELECT"}}
     expected |= {"conversations": read_write, "tenant_spend": read_write}
     expected |= {"platform_spend": read_write, "phone_numbers": read_write, "calls": read_write}
     expected |= {"call_summaries": {"SELECT", "INSERT"}, "approval_requests": read_write}

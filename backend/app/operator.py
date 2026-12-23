@@ -4,7 +4,9 @@
         --reason "Bought for this business" [--fallback-url https://handler.twilio.com/...]
     python -m app.operator release-number --business ID --number +13125550100 --reason "..."
 
-The business ID is on the dashboard, under Settings > Calls.
+    python -m app.operator set-plan --business ID --plan professional --reason "..."
+
+`--plan none` takes the plan away. The business ID is on the dashboard, under Settings > Calls.
 """
 
 import argparse
@@ -16,7 +18,7 @@ from app.config import get_settings
 from app.database import Database
 from app.dependencies import build_calls
 from app.errors import AppError
-from app.services import numbers
+from app.services import numbers, plans
 
 
 async def main(arguments: list[str]) -> int:
@@ -30,6 +32,10 @@ async def main(arguments: list[str]) -> int:
         if name == "connect-number":
             command.add_argument("--fallback-url")
             command.add_argument("--label")
+    command = commands.add_parser("set-plan")
+    command.add_argument("--business", type=UUID, required=True)
+    command.add_argument("--plan", required=True)
+    command.add_argument("--reason", required=True)
     given = parser.parse_args(arguments)
     settings = get_settings()
     if settings.database_url is None:
@@ -37,7 +43,13 @@ async def main(arguments: list[str]) -> int:
         return 2
     database = Database(settings.database_url.get_secret_value())
     try:
-        if given.command == "connect-number":
+        if given.command == "set-plan":
+            key = None if given.plan == "none" else given.plan
+            await plans.set_plan(
+                database, tenant_id=given.business, plan_key=key, reason=given.reason
+            )
+            print(f"Done. The business's plan is now: {given.plan}.")
+        elif given.command == "connect-number":
             sid = await numbers.connect(
                 database,
                 build_calls(settings),

@@ -115,7 +115,9 @@ async def test_a_reply_cut_off_while_being_written_is_not_kept(
     model = use_model(auth, says("It is $120."), says("We clean homes."), pause=pause)
     call = await line.call(number)
     await call.send(type="prompt", voicePrompt=PRICE, lang="en-US", last=True)
-    await asyncio.sleep(0.05)  # the reply is being written
+    async with asyncio.timeout(5):
+        while not model.requests:  # noqa: ASYNC110 - until the reply is being written
+            await asyncio.sleep(0.01)
     await call.send(type="interrupt", utteranceUntilInterrupt="", durationUntilInterruptMs=10)
     pause.set()
     await call.send(type="prompt", voicePrompt="What do you clean?", lang="en-US", last=True)
@@ -126,6 +128,19 @@ async def test_a_reply_cut_off_while_being_written_is_not_kept(
     # The unfinished reply was never stored, so the model does not see it as said.
     history = [m["content"][0].get("text") for m in model.requests[1].messages[:-1]]
     assert "It is $120." not in history
+    await call.hang_up()
+
+
+async def test_an_interruption_before_the_reply_begins_does_not_stop_the_next_one(
+    auth: Auth, line: Line, demo: Shop, number: str
+) -> None:
+    use_model(auth, says("We clean homes."), says("We clean homes."))
+    call = await line.call(number)
+    # With no pause between them, the interruption is read before the reply has started.
+    await call.send(type="prompt", voicePrompt=PRICE, lang="en-US", last=True)
+    await call.send(type="interrupt", utteranceUntilInterrupt="", durationUntilInterruptMs=10)
+    await call.send(type="prompt", voicePrompt="What do you clean?", lang="en-US", last=True)
+    assert await call.reply() == "We clean homes."
     await call.hang_up()
 
 

@@ -26,7 +26,7 @@ from app.integrations.ports import (
     TextDelta,
     ToolDefinition,
 )
-from app.services import assistant, conversations, spending, toolbox
+from app.services import assistant, conversations, plans, spending, toolbox
 
 log = structlog.get_logger()
 
@@ -77,6 +77,8 @@ async def prepare(
 ) -> Turn:
     """Everything that can be refused before a reply starts."""
     async with business.open("member") as access:
+        if channel == "dashboard":
+            await plans.check_chat(access)
         history = await conversations.claim(access, conversation_id, seconds=TURN_SECONDS + 30)
         return Turn(
             business,
@@ -129,7 +131,7 @@ async def run(turn: Turn, emit: Emit) -> None:
         log.warning("turn_failed", code="timeout")
         problem = AppError(504, "assistant_timeout", FAILURES["timeout"])
     except asyncio.CancelledError:  # the server is stopping
-        await _release(turn)
+        await release(turn)
         raise
     except Exception as error:
         log.error("turn_failed", code="internal", error_type=type(error).__name__)
@@ -137,7 +139,7 @@ async def run(turn: Turn, emit: Emit) -> None:
     else:
         emit(Event("message.end", {"cut_short": stop == "cut_short"}))
         return
-    await _release(turn)
+    await release(turn)
     emit(Event("error", {"code": problem.code, "detail": problem.detail}))
 
 
@@ -230,7 +232,8 @@ async def _use(turn: Turn, use: Block, emit: Emit) -> Block:
     }
 
 
-async def _release(turn: Turn) -> None:
+async def release(turn: Turn) -> None:
+    """Frees the conversation for another reply. Doing it twice is harmless."""
     try:
         async with turn.business.open("member") as access:
             await conversations.release(access, turn.conversation_id)

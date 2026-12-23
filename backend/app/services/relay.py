@@ -95,6 +95,7 @@ class LiveCall:
         self._key = ""
         self._state = State("")
         self._reply: asyncio.Task[None] | None = None
+        self._turn: turns.Turn | None = None  # the one being answered
         self._asked: str | None = None  # the question being answered, until its reply is stored
 
     @property
@@ -180,7 +181,7 @@ class LiveCall:
             return
         self._state.note, self._state.outcomes = None, []
         await self._save()
-        self._asked = text
+        self._asked, self._turn = text, turn
         self._reply = asyncio.create_task(self._answer(turn, received))
         self._reply.add_done_callback(_report)
 
@@ -370,7 +371,10 @@ class LiveCall:
         if self._reply and not self._reply.done():
             self._reply.cancel()
             await asyncio.wait([self._reply])
-        self._reply = None
+            # A reply cancelled before it began never ran the code that frees the conversation.
+            if self._turn:
+                await turns.release(self._turn)
+        self._reply = self._turn = None
         return unanswered
 
     async def _save(self) -> None:

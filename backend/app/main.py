@@ -26,6 +26,7 @@ from app.api import (
     numbers,
     owner_line,
     records,
+    subscription,
     tasks,
     twilio,
 )
@@ -102,6 +103,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     v1.include_router(knowledge.router)
     v1.include_router(conversations.router)
     v1.include_router(dashboard.router)
+    v1.include_router(subscription.router)
     if settings.dev_outbox_enabled:
         v1.include_router(dev_outbox.router)
     app.include_router(v1)

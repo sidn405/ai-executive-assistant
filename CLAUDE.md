@@ -8,7 +8,7 @@ Multi-tenant SaaS: an AI receptionist and executive assistant for small business
 - `docs/ARCHITECTURE.md`: decisions D1 to D8, layering, assistant tool model
 - `docs/DATABASE.md`: schema and row-level security
 - `docs/API.md`: endpoint conventions
-- `docs/PHASE_2.md`: current steps and acceptance script (Phase 1 is complete: `docs/PHASE_1.md`)
+- `docs/PHASE_4.md`: current steps and decisions (earlier phases: `docs/PHASE_1.md` to `docs/PHASE_3.md`, with what is still open)
 
 ## Stack
 

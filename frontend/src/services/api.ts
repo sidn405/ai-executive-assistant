@@ -31,6 +31,7 @@ export type OwnerLine = components["schemas"]["OwnerLine"];
 export type NewOwnerLine = components["schemas"]["NewOwnerLine"];
 export type Faq = components["schemas"]["Faq"];
 export type Conversation = components["schemas"]["Conversation"];
+export type Subscription = components["schemas"]["Subscription"];
 export type DashboardSummary = components["schemas"]["DashboardSummary"];
 export type Line = components["schemas"]["Line"];
 export type BillingDocument = components["schemas"]["Document"];

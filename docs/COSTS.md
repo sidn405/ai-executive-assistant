@@ -40,21 +40,23 @@ Assumptions: 3-minute calls with 4 exchanges per minute and cached prompts, 5,00
 assistant instructions, and the monthly volumes shown in the table.
 Claude costs about $0.019 per text exchange, $0.009 per email sorted, and $0.037 per call minute.
 
-| | Essential | Professional | Executive |
-|---|---|---|---|
-| Price | $29.99 | $59.99 | $129.99 |
-| Call minutes | 0 | 100 | 300 |
-| Assistant exchanges / emails / SMS segments | 150 / 600 / 0 | 200 / 600 / 100 | 400 / 1,200 / 300 |
-| Stripe | $1.38 | $2.46 | $4.98 |
-| Twilio voice and relay | $0 | $7.85 | $23.55 |
-| Claude | $8.28 | $12.91 | $29.48 |
-| Number, 10DLC, SMS | $0 | $4.43 | $6.99 |
-| **Estimated cost** | **$9.66** | **$27.65** | **$65.00** |
-| **Estimated margin** | **$20.33 (68%)** | **$32.34 (54%)** | **$64.99 (50%)** |
+| | Essential | Professional | Executive | Premier |
+|---|---|---|---|---|
+| Price | $29.99 | $59.99 | $129.99 | $249.99 |
+| Call minutes | 0 | 100 | 300 | 600 |
+| Assistant exchanges / emails / SMS segments | 150 / 600 / 0 | 200 / 600 / 100 | 400 / 1,200 / 300 | 800 / 2,400 / 600 |
+| Stripe | $1.38 | $2.46 | $4.98 | $9.30 |
+| Twilio voice and relay | $0 | $7.85 | $23.55 | $47.10 |
+| Claude | $8.28 | $12.91 | $29.48 | $59.00 |
+| Number, 10DLC, SMS | $0 | $4.43 | $6.99 | $10.83 |
+| **Estimated cost** | **$9.66** | **$27.65** | **$65.00** | **$126.23** |
+| **Estimated margin** | **$20.33 (68%)** | **$32.34 (54%)** | **$64.99 (50%)** | **$123.76 (50%)** |
+
+Premier was added on 23 December 2026. Text messages and email sorting are costed here but not built, so no plan may promise them yet.
 
 Excludes hosting, support, taxes, refunds, one-time registration and transfer minutes.
 
-- A call minute costs about **$0.115**. Overage should be priced well above that.
+- A call minute costs about **$0.115**. Extra minutes are priced at $0.35.
 - Email volume is the main risk on Essential, so the plan needs an email allowance.
 - Claude is the largest cost on every plan. Testing a smaller model for email sorting is the most promising saving; that is a quality decision for you to make with test results.
 

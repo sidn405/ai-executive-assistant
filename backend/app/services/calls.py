@@ -34,7 +34,7 @@ from app.models import (
     WebhookEvent,
 )
 from app.models.telephony import E164
-from app.services import answering, outbox
+from app.services import answering, outbox, plans
 
 log = structlog.get_logger()
 
@@ -53,6 +53,13 @@ class Business:
     phone_number_id: UUID
     transcript_days: int
     voice: Voice
+    live: bool = True  # False when its plan has no call minutes: callers leave a message
+
+    @property
+    def speech_prompt(self) -> str:
+        """What a caller hears when the message is taken without the assistant."""
+        prompts = SPEECH_PROMPT if self.live else LEAVE_MESSAGE
+        return prompts[self.language.split("-")[0]]
 
 
 @dataclass(frozen=True)
@@ -83,6 +90,13 @@ SPEECH_PROMPT = {
     "en": "Sorry, this line is having trouble. Please say your name, your phone number, and "
     "your message for the owner now.",
     "es": "Lo sentimos, esta línea tiene problemas. Diga ahora su nombre, su número de teléfono "
+    "y su mensaje para el dueño.",
+}
+# When the business's plan has no call minutes.
+LEAVE_MESSAGE = {
+    "en": "Hello. No one can take your call right now. Please say your name, your phone number, "
+    "and your message for the owner now.",
+    "es": "Hola. Ahora nadie puede atender su llamada. Diga ahora su nombre, su número de teléfono "
     "y su mensaje para el dueño.",
 }
 SPEECH_THANKS = {
@@ -127,6 +141,7 @@ async def find(database: Database, dialled: str) -> Business | None:
         tenant = await session.get(Tenant, tenant_id)
         profile = await session.scalar(select(BusinessProfile))
         assistant = await session.scalar(select(Assistant))
+        live = await plans.takes_calls(session)
         number_id = await session.scalar(
             select(PhoneNumber.id).where(
                 PhoneNumber.e164 == dialled, PhoneNumber.status == "active"
@@ -148,6 +163,7 @@ async def find(database: Database, dialled: str) -> Business | None:
         number_id,
         profile.call_transcript_days,
         Voice(assistant.voice_gender, assistant.voice_accent),
+        live,
     )
 
 

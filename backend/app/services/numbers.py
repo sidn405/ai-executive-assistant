@@ -20,6 +20,7 @@ from app.errors import AppError
 from app.integrations.ports import CallProvider
 from app.models import AuditEntry, PhoneNumber, Tenant
 from app.models.telephony import E164
+from app.services import plans
 
 VOICE_PATH = "/api/v1/webhooks/twilio/voice"
 
@@ -81,6 +82,8 @@ async def connect(
     async with database.tenant_session(tenant_id) as session:
         if await session.get(Tenant, tenant_id) is None:
             raise AppError(404, "no_such_business", "There is no business with that id.")
+        if not await plans.takes_calls(session):
+            raise AppError(409, "plan_has_no_calls", "That business's plan has no call minutes.")
     try:
         sid = await provider.point_number(
             e164, voice_url=origin + VOICE_PATH, fallback_url=fallback_url

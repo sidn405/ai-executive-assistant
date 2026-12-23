@@ -36,7 +36,7 @@ export const navigation: { group: string; sections: Section[] }[] = [
     { path: "/knowledge", label: "Knowledge Base", phase: 1, icon: BookOpen },
     { path: "/automations", label: "Automations", phase: 4, icon: Workflow },
     { path: "/integrations", label: "Integrations", phase: 3, icon: Plug },
-    { path: "/billing", label: "Subscription and Billing", phase: 4, icon: CreditCard },
+    { path: "/billing", label: "Subscription and Billing", phase: 4, icon: CreditCard, built: true },
     { path: "/settings", label: "Settings", phase: 1, icon: Settings },
   ] },
 ];
