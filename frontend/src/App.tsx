@@ -31,6 +31,7 @@ import { BusinessDetails } from "./pages/settings/BusinessDetails";
 import { Calls } from "./pages/settings/Calls";
 import { Hours } from "./pages/settings/Hours";
 import { ResetPassword, VerifyEmail } from "./pages/auth/EmailLink";
+import { Subscription } from "./pages/settings/Subscription";
 import { ForgotPassword } from "./pages/auth/ForgotPassword";
 import { Login } from "./pages/auth/Login";
 import { Register } from "./pages/auth/Register";
@@ -82,6 +83,7 @@ export function App() {
         <Route path="/calls/:id" element={<CallDetail />} />
         <Route path="/messages" element={<Messages />} />
         <Route path="/email" element={<Email />} />
+        <Route path="/billing" element={<Subscription />} />
         <Route path="/customers" element={<Customers />} />
         <Route path="/customers/:id" element={<CustomerDetail />} />
         <Route path="/leads" element={<Leads />} />

@@ -14,6 +14,7 @@ answering calls, scheduling, email, customer records, documents and follow-up.
 | [API](docs/API.md) | Conventions and endpoints |
 | [Costs](docs/COSTS.md) | Providers, credentials, estimated margins, external constraints |
 | [Phase 1 plan](docs/PHASE_1.md) | Steps, installs, acceptance script |
+| [Phase 4 plan](docs/PHASE_4.md) | Current steps, price levels and decisions |
 | [Roadmap](docs/ROADMAP.md) | Five phases with completion criteria |
 | [CLAUDE.md](CLAUDE.md) | Working rules for Claude Code |
 

@@ -326,7 +326,7 @@ own: the day, tasks, recent calls, what is waiting, and changes to appointments.
 | Emails sent for a business | From the app's own address. The business's name is reduced to one plain line before it is shown as the sender, so it can't add a header or change the address |
 | Logs | Structured JSON with redaction. No message bodies, transcripts, tokens or full phone numbers |
 | Platform admin | Separate role and login, MFA required, reason recorded for each subscriber access |
-| Spending | Per-tenant and platform-wide daily caps, checked before each provider call. The most a call can cost is held first and replaced by the real cost, so simultaneous calls cannot pass a limit together. If the real cost is unknown, the held amount stays counted |
+| Spending | Per-tenant and platform-wide daily caps, checked before each provider call. A business on a plan has that plan's cap in place of the site's setting. The most a call can cost is held first and replaced by the real cost, so simultaneous calls cannot pass a limit together. If the real cost is unknown, the held amount stays counted |
 
 ## 9. Environments and deployment
 

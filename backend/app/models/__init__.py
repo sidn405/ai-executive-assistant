@@ -24,6 +24,7 @@ from app.models.customers import Customer, CustomerContact, CustomerNote, Lead
 from app.models.email import EmailMessage, EmailRule
 from app.models.knowledge import KnowledgeChunk, KnowledgeDocument
 from app.models.outbox import OutboxEvent
+from app.models.plans import Plan, Subscription
 from app.models.tasks import Task
 from app.models.telephony import (
     AnsweringRules,
@@ -72,8 +73,10 @@ __all__ = [
     "OutboxEvent",
     "OwnerLine",
     "PhoneNumber",
+    "Plan",
     "PlatformSpend",
     "Service",
+    "Subscription",
     "Task",
     "Tenant",
     "TenantSpend",

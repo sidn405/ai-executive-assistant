@@ -124,6 +124,42 @@ test("unbuilt sections say so and show no figures", async () => {
   expect(screen.getByText("Not built yet. Planned for phase 3.")).toBeTruthy();
 });
 
+// The plan and its usage
+
+const essential = { key: "essential", name: "Essential", price_cents: 2999, call_minutes: 0, chats: 150, extra_minute_cents: null };
+const professional = { key: "professional", name: "Professional", price_cents: 5999, call_minutes: 100, chats: 200, extra_minute_cents: 35 };
+const period = { starts_at: "2027-01-31T02:00:00Z", ends_at: "2027-02-28T02:00:00Z" };
+
+test("the plan page shows what is used, and that extra minutes aren't charged yet", async () => {
+  serve({ "GET /subscription": () => Response.json({
+    plan: professional, usage: { ...period, call_minutes: 112, chats: 40 }, plans: [essential, professional],
+  }) });
+  open("/billing");
+  expect(await screen.findByRole("heading", { name: "Professional plan" })).toBeTruthy();
+  expect(screen.getByText(/from January 31, 2027 to February 28, 2027/)).toBeTruthy();
+  expect(screen.getByText("12 over your allowance. Calls are still answered, and extra minutes aren’t charged yet.")).toBeTruthy();
+  expect(screen.getByText("$29.99")).toBeTruthy();
+  expect(screen.getByText("No phone answering")).toBeTruthy();
+  expect(screen.getAllByText("Your plan")).toHaveLength(1);
+  expect(screen.getByText(/isn’t built yet, and nothing is charged/)).toBeTruthy();
+});
+
+test("a business with no plan sees its usage without an allowance", async () => {
+  serve({ "GET /subscription": () => Response.json({
+    plan: null, usage: { ...period, call_minutes: 7, chats: 0 }, plans: [essential, professional],
+  }) });
+  open("/billing");
+  expect(await screen.findByRole("heading", { name: "No plan yet" })).toBeTruthy();
+  expect(screen.queryByText("Your plan")).toBeNull();
+  expect(screen.queryByText(/^ of \d/)).toBeNull();
+});
+
+test("a member can't see the plan", async () => {
+  serve({ "GET /auth/me": () => Response.json({ ...account, businesses: [{ ...account.businesses[0], role: "member" }] }) });
+  open("/billing");
+  expect(await screen.findByText("Only an owner or admin can see the plan and its usage.")).toBeTruthy();
+});
+
 // Calls, customers and decisions
 
 const aCall = {

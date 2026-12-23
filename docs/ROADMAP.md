@@ -6,7 +6,7 @@
 | 1. Foundation | Complete, 14 December 2026. The checks on the real Claude passed 11 of 11 |
 | 2. AI telephone receptionist | Built and live on one real number. Four checks wait for real calls by the owner. See [PHASE_2.md](PHASE_2.md) |
 | 3. Business management | In progress. Plan approved 15 December 2026; the calendar, email and storage choices are decided at their steps. See [PHASE_3.md](PHASE_3.md) |
-| 4. Automation and monetization | Not started |
+| 4. Automation and monetization | In progress. Plan approved 23 December 2026, with four price levels. See [PHASE_4.md](PHASE_4.md) |
 | 5. Production deployment | Not started |
 
 A phase is complete when every criterion is demonstrated, its tests pass, and the documents match what was built.
@@ -47,7 +47,8 @@ owner voice commands.
 
 ## Phase 4: Automation and monetization
 
-Automation engine, outbound calls, Stripe, plan limits, usage, platform administration, remaining industry templates.
+Plan limits, usage, platform administration, Stripe, a public home page, automation engine, outbound calls, remaining industry templates.
+Steps in [PHASE_4.md](PHASE_4.md).
 
 - [ ] Replayed triggers run once; a self-triggering automation stops at its depth limit
 - [ ] No outbound call is possible without consent, within-hours and purpose checks

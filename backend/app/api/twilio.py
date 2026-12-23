@@ -102,10 +102,41 @@ async def incoming_call(
             log.info("call_blocked", tenant_id=business.tenant_id)
         short = business.language.split("-")[0]
         return xml(provider.say_and_hang_up(calls.BLOCKED[short], language=business.language))
+    if not business.live:
+        return await message_only(database, provider, settings, business, params)
     line = await owner_line.state(database, business, caller)
     if line is not None:  # the owner's own phone, or someone faking its number
         return xml(ask_pin(provider, settings, business, line, attempt=1))
     return await caller_connected(database, provider, settings, business, call_sid, caller)
+
+
+async def message_only(
+    database: Database,
+    provider: CallProvider,
+    settings: Settings,
+    business: calls.Business,
+    params: dict[str, str],
+) -> Response:
+    """The business's plan has no call minutes: take a message without the live assistant."""
+    call_sid = params["CallSid"]
+    await calls.record_call(database, business, call_id=call_sid, caller=params.get("From", ""))
+    await calls.call_ended(
+        database,
+        params["To"],
+        call_id=call_sid,
+        failed=False,
+        seconds=0,
+        summary_after=SPEECH_SUMMARY_AFTER,
+    )
+    return xml(ask_message(provider, settings, business))
+
+
+def ask_message(provider: CallProvider, settings: Settings, business: calls.Business) -> str:
+    return provider.take_message(
+        prompt=business.speech_prompt,
+        language=business.language,
+        action_url=settings.origin + MESSAGE_PATH,
+    )
 
 
 async def caller_connected(
@@ -223,14 +254,7 @@ async def conversation_ended(
             sorry = owner_line.TROUBLE[business.language.split("-")[0]]
             return xml(provider.say_and_hang_up(sorry, language=business.language))
         log.warning("call_fell_back", reason="connection")
-        prompt = calls.SPEECH_PROMPT[business.language.split("-")[0]]
-        return xml(
-            provider.take_message(
-                prompt=prompt,
-                language=business.language,
-                action_url=settings.origin + MESSAGE_PATH,
-            )
-        )
+        return xml(ask_message(provider, settings, business))
     return xml(provider.hang_up())
 
 
@@ -245,7 +269,7 @@ async def message_by_speech(
     language = business.language if business else "en-US"
     short = language.split("-")[0]
     if words and await calls.first_time(database, provider.name, f"message:{call_sid}"):
-        prompt = calls.SPEECH_PROMPT[short]
+        prompt = business.speech_prompt if business else calls.SPEECH_PROMPT[short]
         await calls.left_by_speech(database, dialled, call_sid, prompt, words)
     log.info("call_message_by_speech", heard=bool(words))
     reply = calls.SPEECH_THANKS if words else calls.SPEECH_NOTHING

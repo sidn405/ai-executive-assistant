@@ -2,7 +2,8 @@
 
 The most a call can cost is held before it starts and replaced by the real cost afterwards.
 Two calls at once therefore cannot both pass a limit with room for one, and a crash in between
-leaves the held amount counted. Days are UTC.
+leaves the held amount counted. Days are UTC. A business
+on a plan has that plan's limit in place of the site's setting.
 """
 
 from collections.abc import Sequence
@@ -21,6 +22,7 @@ from app.config import Settings
 from app.errors import AppError
 from app.integrations.ports import Charge
 from app.models import PlatformSpend, TenantSpend, UsageEvent
+from app.services import plans
 
 log = structlog.get_logger()
 
@@ -49,7 +51,8 @@ async def reserve(access: Access, most: int, limits: Limits) -> Hold:
     if most == 0:
         return hold
     business = {"tenant_id": access.tenant_id}
-    if not await _add(access, TenantSpend, business, hold, limits.business_micros):
+    limit = await plans.daily_ai_limit(access.session, limits.business_micros)
+    if not await _add(access, TenantSpend, business, hold, limit):
         log.warning("spending_limit", scope="business")
         raise AppError(
             429,

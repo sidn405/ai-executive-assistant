@@ -25,7 +25,7 @@ from app.models import (
     Task,
     TenantSpend,
 )
-from app.services import briefing, conversations, leads
+from app.services import briefing, conversations, leads, plans
 from app.services.lookups import is_open
 from app.services.spending import Limits
 
@@ -355,4 +355,4 @@ async def _spending(access: Access, limits: Limits, now: datetime) -> Spending:
     """The limits count UTC days, so this does too."""
     today = TenantSpend.day == now.astimezone(UTC).date()
     used = await access.session.scalar(select(TenantSpend.cost_micros).where(today))
-    return Spending(used or 0, limits.business_micros)
+    return Spending(used or 0, await plans.daily_ai_limit(access.session, limits.business_micros))
