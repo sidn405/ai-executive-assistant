@@ -1531,6 +1531,157 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/subscription/checkout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Checkout
+         * @description The provider's payment page. The plan starts once it is paid there.
+         */
+        post: operations["start_checkout_api_v1_subscription_checkout_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/subscription/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Refresh
+         * @description Asks the provider now, for someone just back from its payment page.
+         */
+        post: operations["refresh_api_v1_subscription_refresh_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/subscription/upgrade-cost": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Upgrade Cost */
+        post: operations["upgrade_cost_api_v1_subscription_upgrade_cost_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/subscription/change": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change Plan
+         * @description A bigger plan starts and is paid now; a smaller one starts next period.
+         */
+        post: operations["change_plan_api_v1_subscription_change_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/subscription/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel
+         * @description At the end of the period already paid for.
+         */
+        post: operations["cancel_api_v1_subscription_cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/subscription/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resume */
+        post: operations["resume_api_v1_subscription_resume_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/subscription/portal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Portal
+         * @description The provider's page for the card and invoices.
+         */
+        post: operations["portal_api_v1_subscription_portal_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/subscription/extra-minutes-cap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set Extra Minutes Cap */
+        put: operations["set_extra_minutes_cap_api_v1_subscription_extra_minutes_cap_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/platform-admin/lock": {
         parameters: {
             query?: never;
@@ -1717,7 +1868,7 @@ export interface components {
             name: string;
             /**
              * Price Cents
-             * @description A month, in US dollars
+             * @description A month, in US dollars, for a new subscription
              */
             price_cents: number;
             /**
@@ -2017,6 +2168,12 @@ export interface components {
              * @description The site's limit for every business together
              */
             daily_limit_micros: number;
+            /**
+             * Payments
+             * @description Only `live` takes real money
+             * @enum {string}
+             */
+            payments: "off" | "mock" | "test" | "live";
         };
         /**
          * Briefing
@@ -2104,6 +2261,13 @@ export interface components {
              */
             created_at: string;
             plan: components["schemas"]["AdminPlan"] | null;
+            /**
+             * Standing
+             * @enum {string}
+             */
+            standing: "ok" | "past_due" | "unpaid" | "ended" | "plan_needed";
+            /** Pays */
+            pays: boolean;
             usage: components["schemas"]["Usage"];
             /** Owners */
             owners: components["schemas"]["Owner"][];
@@ -2330,6 +2494,11 @@ export interface components {
              */
             awaiting_decision: number;
         };
+        /** Cap */
+        Cap: {
+            /** Minutes */
+            minutes: number | null;
+        };
         /** Change */
         Change: {
             /**
@@ -2341,6 +2510,11 @@ export interface components {
             action: string;
             /** Reason */
             reason: string | null;
+        };
+        /** Choice */
+        Choice: {
+            /** Plan */
+            plan: string;
         };
         /** Closing */
         Closing: {
@@ -2394,6 +2568,11 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /** Cost */
+        Cost: {
+            /** Due Now Cents */
+            due_now_cents: number;
         };
         /** CreatedBusiness */
         CreatedBusiness: {
@@ -3064,6 +3243,11 @@ export interface components {
              */
             price_exception: boolean;
         };
+        /** Link */
+        Link: {
+            /** Url */
+            url: string;
+        };
         /** ListedBusiness */
         ListedBusiness: {
             /**
@@ -3084,6 +3268,13 @@ export interface components {
             created_at: string;
             /** Plan Key */
             plan_key: string | null;
+            /** Plan Status */
+            plan_status: ("active" | "past_due" | "ended") | null;
+            /**
+             * Pays
+             * @description Through the payment provider; false for a plan you gave
+             */
+            pays: boolean;
             /**
              * Period Starts At
              * Format: date-time
@@ -3499,7 +3690,7 @@ export interface components {
             name: string;
             /**
              * Price Cents
-             * @description A month, in US dollars
+             * @description A month, in US dollars, for a new subscription
              */
             price_cents: number;
             /**
@@ -3852,6 +4043,48 @@ export interface components {
              * @description Every plan, cheapest first
              */
             plans: components["schemas"]["Plan"][];
+            /**
+             * Payments
+             * @description Whether plans can be paid for here; only `live` takes real money
+             * @enum {string}
+             */
+            payments: "off" | "mock" | "test" | "live";
+            /**
+             * Standing
+             * @description ok and past_due work as usual; the others have no live calls or chats
+             * @enum {string}
+             */
+            standing: "ok" | "past_due" | "unpaid" | "ended" | "plan_needed";
+            /**
+             * Pays
+             * @description False for a plan the site's operator gave
+             */
+            pays: boolean;
+            /**
+             * Price Cents
+             * @description What it pays a month; the plan may cost more now
+             */
+            price_cents: number | null;
+            /**
+             * Works Until
+             * @description After a declined payment: when live calls and chats stop, or stopped
+             */
+            works_until: string | null;
+            /**
+             * Ends At
+             * @description When a cancelled subscription stops, or stopped
+             */
+            ends_at: string | null;
+            /**
+             * Next Plan
+             * @description Key of the smaller plan that starts next period
+             */
+            next_plan: string | null;
+            /**
+             * Extra Minutes Cap
+             * @description Extra minutes a period, after which callers leave a message; null for no limit
+             */
+            extra_minutes_cap: number | null;
         };
         /** SuggestedService */
         SuggestedService: {
@@ -7627,6 +7860,270 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Subscription"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_checkout_api_v1_subscription_checkout_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Choice"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Link"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    refresh_api_v1_subscription_refresh_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Subscription"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upgrade_cost_api_v1_subscription_upgrade_cost_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Choice"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Cost"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_plan_api_v1_subscription_change_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Choice"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Subscription"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_api_v1_subscription_cancel_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Subscription"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resume_api_v1_subscription_resume_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Subscription"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    portal_api_v1_subscription_portal_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Link"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_extra_minutes_cap_api_v1_subscription_extra_minutes_cap_put: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Cap"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

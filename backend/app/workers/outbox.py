@@ -16,7 +16,7 @@ from app.config import Settings
 from app.database import Database
 from app.integrations.calendars import CalendarProviders
 from app.integrations.mock.mailer import DevOutboxMailer
-from app.integrations.ports import Embedder, LanguageModel, TransactionalMailer
+from app.integrations.ports import BillingProvider, Embedder, LanguageModel, TransactionalMailer
 from app.integrations.resend.mailer import ResendMailer
 from app.services import (
     briefing,
@@ -25,6 +25,7 @@ from app.services import (
     customer_emails,
     document_emails,
     knowledge_documents,
+    payments,
     tasks,
 )
 from app.services.account_email import send_account_email
@@ -32,6 +33,9 @@ from app.services.calls import erase_expired_transcripts
 from app.services.outbox import (
     ACCOUNT_EMAIL,
     APPOINTMENT_REMINDER,
+    BILLING_CHECK,
+    BILLING_EMAIL,
+    BILLING_SYNC,
     BRIEFING,
     BRIEFING_EMAIL,
     CALENDAR_SYNC,
@@ -40,7 +44,9 @@ from app.services.outbox import (
     CUSTOMER_EMAIL,
     DOCUMENT_EMAIL,
     EMBED_DOCUMENT,
+    EXTRA_MINUTES,
     TASK_REMINDER,
+    queue_billing_checks,
     queue_briefings,
     queue_calendar_syncs,
     queue_missing_embeddings,
@@ -89,11 +95,13 @@ class OutboxWorker:
         embedder: Embedder | None = None,
         *,
         calendars: CalendarProviders | None = None,
+        billing: BillingProvider | None = None,
     ) -> None:
         self._database, self._mailer, self._origin = database, mailer, origin
         self._model, self._limits = model, limits  # the model is looked up for each job
         self._embedder = embedder
         self._calendars = calendars
+        self._billing = billing
 
     async def run(self) -> None:
         """Run until cancelled."""
@@ -117,9 +125,12 @@ class OutboxWorker:
                 await asyncio.sleep(POLL_SECONDS)
 
     async def clean_up(self) -> None:
-        """Hourly: expired sign-in data, and what callers said once its time is up."""
+        """Hourly: expired sign-in data, what callers said once its time is up, and a check of
+        each plan's usage and payment."""
         await delete_expired(self._database)
         await erase_expired_transcripts(self._database)
+        async with self._database.system_session() as session:
+            await queue_billing_checks(session)
         if self._embedder:  # documents uploaded while embeddings were off, or by another model
             async with self._database.system_session() as session:
                 queued = await queue_missing_embeddings(session, self._embedder.model)
@@ -233,6 +244,29 @@ class OutboxWorker:
                 event.tenant_id,
                 UUID(event.payload["connection_id"]),
             )
+        elif event.kind == BILLING_CHECK and event.tenant_id:
+            await payments.check(self._database, self._billing, event.tenant_id)
+        elif event.kind == BILLING_EMAIL and event.tenant_id:
+            await payments.send_email(
+                self._database,
+                self._mailer,
+                self._origin,
+                event.tenant_id,
+                event.id,
+                event.payload,
+            )
+        elif event.kind in (BILLING_SYNC, EXTRA_MINUTES) and event.tenant_id:
+            if self._billing is None:
+                raise LookupError("payments are not set up in this worker")
+            if event.kind == BILLING_SYNC:
+                await payments.sync(self._database, self._billing, event.tenant_id)
+            else:
+                await payments.charge_extra_minutes(
+                    self._database,
+                    self._billing,
+                    event.tenant_id,
+                    UUID(event.payload["charge_id"]),
+                )
         else:
             raise LookupError("no handler")
 

@@ -11,6 +11,10 @@ const utcMonth = new Intl.DateTimeFormat("en-US", { month: "long", year: "numeri
 export const number = (n: number) => n.toLocaleString("en-US");
 const of = (used: number, included: number | undefined) => included === undefined ? number(used) : `${number(used)} of ${number(included)}`;
 
+const paying = (b: Listed) => b.pays && b.plan_status !== "ended";
+const paymentNotes = { off: "Payments are off", mock: "Practice payments", test: "Test mode: no real money", live: "Real payments" };
+const problems = { active: undefined, past_due: "Payment declined", ended: "Ended" };
+
 export function Businesses({ board }: { board: AdminBoard }) {
   const [chosen, setChosen] = useState<Listed>();
   const [search, setSearch] = useState("");
@@ -23,7 +27,7 @@ export function Businesses({ board }: { board: AdminBoard }) {
     <>
       <dl className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Figure label="Businesses" value={number(real.length)} note={`${number(board.businesses.length - real.length)} demo not counted`} />
-        <Figure label="On a plan" value={number(real.filter((b) => b.plan_key).length)} note="Nobody is charged yet" />
+        <Figure label="Paying" value={number(real.filter(paying).length)} note={`${number(real.filter((b) => b.plan_key && !b.pays).length)} on a plan you gave. ${paymentNotes[board.payments]}`} />
         <Figure label="Claude cost this month" value={formatCost(month)} note="All businesses, demos included" />
         <Figure label="Claude cost today" value={formatCost(board.spent_today_micros)} note={`The site stops at ${formatCost(board.daily_limit_micros)} a day`} />
       </dl>
@@ -43,7 +47,7 @@ export function Businesses({ board }: { board: AdminBoard }) {
                       <button type="button" className={`${textButton} text-left`} onClick={() => setChosen(b)}>{b.name}</button>
                       {b.is_demo && <span className="ml-2 text-xs text-warn">Demo</span>}
                     </th>
-                    <td className="px-4">{plan?.name ?? <span className="text-muted">No plan</span>}</td>
+                    <td className="px-4">{plan?.name ?? <span className="text-muted">No plan</span>}{b.plan_status && problems[b.plan_status] && <span className="block text-xs text-warn">{problems[b.plan_status]}</span>}</td>
                     <td className="px-4 tabular-nums">{of(b.call_minutes, plan?.call_minutes)}</td>
                     <td className="px-4 tabular-nums">{of(b.chats, plan?.chats)}</td>
                     <td className="px-4 tabular-nums">{formatCost(b.month_cost_micros)}</td>
@@ -131,7 +135,7 @@ function Opened({ found, board, reason, reload, error }: { found: AdminBusiness;
       </section>
       <section aria-labelledby="change-plan" className="rounded-lg border border-line bg-surface p-5">
         <h3 id="change-plan" className="mb-4 font-medium">Change the plan</h3>
-        <form onSubmit={(event) => { event.preventDefault(); save.mutate(); }}>
+        {found.pays ? <p className="text-muted">This business pays for its {found.plan?.name} plan, so only its owner can change or cancel it.</p> : <form onSubmit={(event) => { event.preventDefault(); save.mutate(); }}>
           <FormError error={save.error} />
           <Select label="Plan" name="plan" value={plan} onChange={(e) => setPlan(e.target.value)}
             options={[{ value: "", label: "No plan" }, ...board.plans.map((p) => ({ value: p.key, label: `${p.name}, ${formatCents(p.price_cents)} a month` }))]} />
@@ -139,9 +143,9 @@ function Opened({ found, board, reason, reload, error }: { found: AdminBusiness;
             <p className="mb-4 text-sm text-warn">{picked.name} has no phone answering. Callers will be asked to leave a message.</p>
           )}
           <Field label="Reason for the change" name="reason" minLength={5} maxLength={200} value={why} onChange={(e) => setWhy(e.target.value)} />
-          <p className="text-sm text-muted">Takes effect at once. Nobody is charged, and the owner isn’t told.</p>
+          <p className="text-sm text-muted">Takes effect at once and is free for the business. The owner isn’t told.</p>
           <SaveBar pending={save.isPending} saved={save.isSuccess}>Change plan</SaveBar>
-        </form>
+        </form>}
       </section>
       <section aria-labelledby="costs" className="rounded-lg border border-line bg-surface p-5">
         <h3 id="costs" className="mb-3 font-medium">Claude’s cost by month</h3>

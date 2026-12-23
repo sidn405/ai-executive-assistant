@@ -10,7 +10,7 @@ const statusText = {
 
 const faultNames: Record<string, string> = { claude_off: "Claude switched off", relay_off: "live calls switched off" };
 const providerNames: Record<string, string> = {
-  llm: "Claude", mail: "Email sending", telephony: "Phone calls", embeddings: "Document search by meaning", calendar: "Practice calendar",
+  llm: "Claude", mail: "Email sending", telephony: "Phone calls", embeddings: "Document search by meaning", calendar: "Practice calendar", billing: "Payments",
 };
 
 function Row({ name, status }: { name: string; status: keyof typeof statusText }) {

@@ -65,7 +65,7 @@ api/ (HTTP, WS)  ->  services/ (business rules)  ->  models/ (persistence)
 | `CalendarProvider` | Google, Microsoft | In-memory calendar | 3 |
 | `MailboxProvider` | Gmail, Microsoft Graph | Fixture inbox | 3 |
 | `EmbeddingProvider` | To be decided | Disabled (full-text only) | 3 |
-| `BillingProvider` | Stripe | Stripe test mode | 4 |
+| `BillingProvider` | Stripe | Practice payments that ask for no card; Stripe's own test mode beside it | 4 |
 
 Mock rules: mocks are selected explicitly by configuration, the UI shows a "Development mock" badge, and the
 application **refuses to start** in production if any mock is selected.

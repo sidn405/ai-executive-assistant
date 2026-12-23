@@ -21,6 +21,10 @@ EMBED_DOCUMENT = "embed_document"
 CALENDAR_SYNC = "calendar_sync"
 BRIEFING = "briefing"  # one a day per business, which makes one of these per owner:
 BRIEFING_EMAIL = "briefing_email"
+BILLING_CHECK = "billing_check"  # hourly, for each business with a plan
+BILLING_SYNC = "billing_sync"  # after the payment provider says something changed
+BILLING_EMAIL = "billing_email"
+EXTRA_MINUTES = "extra_minutes"
 # The caller's last words can still be being stored when Twilio reports the end of the call.
 SUMMARY_DELAY = timedelta(seconds=15)
 AccountEmailPurpose = Literal["verify", "reset", "password_changed"]
@@ -152,6 +156,33 @@ async def enqueue_briefing_email(
         )
         .on_conflict_do_nothing(index_elements=["tenant_id", "kind", "dedupe_key"])
     )
+
+
+async def enqueue_billing(
+    session: AsyncSession,
+    tenant_id: UUID,
+    kind: str,
+    *,
+    key: str,
+    payload: dict[str, Any] | None = None,
+    delay: timedelta = timedelta(0),
+) -> None:
+    await session.execute(
+        pg_insert(OutboxEvent)
+        .values(
+            tenant_id=tenant_id,
+            kind=kind,
+            payload=payload or {},
+            dedupe_key=key,
+            available_at=func.now() + delay,
+        )
+        .on_conflict_do_nothing(index_elements=["tenant_id", "kind", "dedupe_key"])
+    )
+
+
+async def queue_billing_checks(session: AsyncSession) -> int:
+    """Across businesses: a check for each one with a plan, unless one is already queued."""
+    return int(await session.scalar(select(func.queue_billing_checks())) or 0)
 
 
 async def queue_briefings(session: AsyncSession, now: datetime) -> int:

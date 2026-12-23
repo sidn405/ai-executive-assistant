@@ -76,6 +76,8 @@ def test_routes_reach_business_data_only_through_the_membership_check() -> None:
     # services/calendar_sync.py syncs a calendar in a background job, for the business the job
     # row belongs to; the connection was made under the owner's membership check.
     # services/plans.py sets a business's plan for the site's operator, audited, likewise.
+    # services/payments.py checks a paid plan after a signed notice, and in background jobs for the
+    # business the job row belongs to.
     # services/platform.py opens one business for the operator, unlocked, with a reason, logged.
     assert users == {
         "auth/tenancy.py",
@@ -84,6 +86,7 @@ def test_routes_reach_business_data_only_through_the_membership_check() -> None:
         "services/calls.py",
         "services/knowledge_documents.py",
         "services/numbers.py",
+        "services/payments.py",
         "services/plans.py",
         "services/platform.py",
     }

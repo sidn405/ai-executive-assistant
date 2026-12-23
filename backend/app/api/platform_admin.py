@@ -1,7 +1,7 @@
 """For the site's operator only. Anyone else gets the answer for a page that doesn't exist."""
 
 from datetime import date, datetime
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request
@@ -12,6 +12,7 @@ from app.api.subscription import FromService, Usage
 from app.api.subscription import Plan as PublicPlan
 from app.auth.dependencies import AppDatabase, AppSettings, CurrentUser, Limiter
 from app.errors import AppError
+from app.integrations.ports import BillingProvider
 from app.services import plans as plan_service
 from app.services import platform as service
 from app.services.spending import Limits
@@ -65,6 +66,8 @@ class ListedBusiness(FromService):
     is_demo: bool
     created_at: datetime
     plan_key: str | None
+    plan_status: Literal["active", "past_due", "ended"] | None
+    pays: bool = Field(description="Through the payment provider; false for a plan you gave")
     period_starts_at: datetime
     call_minutes: int
     chats: int
@@ -76,6 +79,9 @@ class Board(BaseModel):
     plans: list[AdminPlan]
     spent_today_micros: int
     daily_limit_micros: int = Field(description="The site's limit for every business together")
+    payments: Literal["off", "mock", "test", "live"] = Field(
+        description="Only `live` takes real money"
+    )
 
 
 class Owner(FromService):
@@ -101,6 +107,8 @@ class BusinessDetails(FromService):
     is_demo: bool
     created_at: datetime
     plan: AdminPlan | None
+    standing: plan_service.Standing
+    pays: bool
     usage: Usage
     owners: list[Owner]
     numbers: list[str] = Field(description="Last four digits only")
@@ -160,13 +168,17 @@ async def lock(operator: Operator, database: AppDatabase) -> None:
 
 
 @router.get("/businesses")
-async def businesses(operator: Unlocked, database: AppDatabase, settings: AppSettings) -> Board:
+async def businesses(
+    operator: Unlocked, database: AppDatabase, settings: AppSettings, request: Request
+) -> Board:
+    billing: BillingProvider | None = request.app.state.resources.billing
     found = await service.board(database, operator)
     return Board(
         businesses=[ListedBusiness.model_validate(b) for b in found.businesses],
         plans=[AdminPlan.model_validate(p) for p in found.plans],
         spent_today_micros=found.spent_today_micros,
         daily_limit_micros=Limits.from_settings(settings).platform_micros,
+        payments=billing.mode if billing else "off",
     )
 
 

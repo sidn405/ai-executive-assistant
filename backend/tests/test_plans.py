@@ -290,7 +290,9 @@ async def test_a_plan_without_calls_still_lets_callers_leave_a_message(
     assert prompt.content[0]["text"] == calls.LEAVE_MESSAGE["en"]
     assert words.content[0]["text"] == "This is Dana. Call me back."
     [email] = await call_emails(auth, line, demo)
-    assert "Your plan has no call minutes, so the phone system took a message" in email["text"]
+    assert (
+        "Live answering was off for your plan, so the phone system took a message" in email["text"]
+    )
     assert "Length:" not in email["text"]
     usage = (await demo.get("subscription"))["usage"]
     assert (usage["call_minutes"], usage["chats"]) == (0, 0)

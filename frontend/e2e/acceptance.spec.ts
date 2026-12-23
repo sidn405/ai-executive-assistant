@@ -43,6 +43,15 @@ async function createBusiness(page: Page, name: string) {
   await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
 }
 
+/** With the pretend payments, which ask for no card. */
+async function subscribe(page: Page, plan: string) {
+  await page.goto("/billing");
+  await page.getByRole("button", { name: `Choose ${plan}` }).click();
+  await page.getByRole("button", { name: "Go to payment" }).click();
+  await expect(page.getByText("Thank you. Your plan has started.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: `${plan} plan` })).toBeVisible();
+}
+
 const addDemo = async (page: Page) => {
   await page.getByRole("button", { name: "Add the demo business" }).click();
   await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
@@ -60,6 +69,11 @@ async function ask(page: Page, question: string) {
 test("an owner signs up, sets a price and hears it back, and nothing is made up", async ({ page }) => {
   await signUp(page);
   await createBusiness(page, "Harbor Test Cleaning");
+  await page.goto("/assistant/chat");
+  await page.getByLabel("Your message").fill("Hello");
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(page.getByText(/Choose a plan under Subscription and Billing/)).toBeVisible();
+  await subscribe(page, "Professional");
 
   await page.getByRole("link", { name: "My AI Assistant" }).click();
   await page.getByLabel("Assistant’s name").fill("Robin");
@@ -109,6 +123,49 @@ test("one business cannot reach another’s records", async ({ page, browser }) 
     headers: { "X-Tenant-Id": second, "X-Requested-With": "vea", Origin: new URL(other.url()).origin }, data: { name: "Taken over" },
   });
   expect(change.status()).toBe(404);
+});
+
+test("an owner changes plan, limits extra minutes, cancels and keeps the subscription", async ({ page }) => {
+  await signUp(page);
+  await createBusiness(page, "Harbor Billing");
+  await page.goto("/billing");
+  await expect(page.getByText(/Practice payments/)).toBeVisible();
+  await expect(page.getByText(/Choose a plan to start/)).toBeVisible();
+  await subscribe(page, "Professional");
+  await expect(page).toHaveURL(/\/billing$/);
+
+  await page.getByRole("button", { name: "Upgrade to Executive" }).click();
+  await expect(page.getByText(/You pay \$(69|70)\.\d\d now for the rest of this period, then \$129\.99 a month/)).toBeVisible();
+  await page.getByRole("button", { name: "Pay and upgrade" }).click();
+  await expect(page.getByRole("heading", { name: "Executive plan" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Move down to Essential" }).click();
+  await page.getByRole("button", { name: "Confirm" }).click();
+  await expect(page.getByText(/You move to Essential on/)).toBeVisible();
+  await page.getByRole("button", { name: "Keep Executive" }).click();
+  await page.getByRole("button", { name: "Confirm" }).click();
+  await expect(page.getByText(/It renews on/)).toBeVisible();
+
+  await page.getByLabel("Extra minutes allowed each period").fill("50");
+  await expect(page.getByText(/at most \$17\.50 a period/)).toBeVisible();
+  await page.getByRole("button", { name: "Save limit" }).click();
+  await page.reload();
+  await expect(page.getByLabel("Extra minutes allowed each period")).toHaveValue("50");
+
+  await page.getByRole("button", { name: "Cancel subscription" }).click();
+  await page.getByRole("button", { name: "Cancel at the end of the period" }).click();
+  await expect(page.getByText(/and won’t renew/)).toBeVisible();
+  for (const theme of ["light", "dark"]) {
+    await page.evaluate((value) => localStorage.setItem("vea-theme", value), theme);
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Keep my subscription" })).toBeVisible();
+    for (const width of [375, 768, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth), `${width} px, ${theme}`).toBe(width);
+    }
+  }
+  await page.getByRole("button", { name: "Keep my subscription" }).click();
+  await expect(page.getByText(/It renews on/)).toBeVisible();
 });
 
 test("resetting the password signs out other devices", async ({ page, browser }) => {

@@ -341,7 +341,7 @@ def _email(
         why = (
             "The live connection failed"
             if call.status == "failed"
-            else "Your plan has no call minutes"
+            else "Live answering was off for your plan"
         )
         lines.append(
             f"{why}, so the phone system took a message by speech recognition. It may contain "

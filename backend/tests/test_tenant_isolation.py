@@ -60,7 +60,7 @@ EXTRA_POLICIES = {
     ("business_profiles", "briefing_sweep", "SELECT", "vea_owner"),
     # For platform_businesses only: the operator's list of businesses, with totals.
     ("tenants", "platform_admin", "SELECT", "vea_owner"),
-    ("subscriptions", "platform_admin", "SELECT", "vea_owner"),
+    ("subscriptions", "platform_admin", "SELECT", "vea_owner"),  # and queue_billing_checks
     ("tenant_spend", "platform_admin", "SELECT", "vea_owner"),
 }
 # Functions that run with the owner's rights. Adding one here is a security decision.
@@ -69,6 +69,7 @@ OWNER_FUNCTIONS = {
     "erase_expired_call_transcripts",
     "queue_missing_embeddings",
     "queue_briefings",
+    "queue_billing_checks",
     "queue_calendar_syncs",
     "request_calendar_sync",
     "finish_outbox_event",
@@ -131,6 +132,14 @@ ROWS: dict[str, Callable[[Business], dict[str, Any]]] = {
     "subscriptions": lambda b: {
         "plan_key": "executive",
         "started_at": datetime(2027, 1, 1, tzinfo=UTC),
+    },
+    "billing_accounts": lambda b: {"customer_id": f"cus_{b.tenant_id.hex}"},
+    "extra_minute_charges": lambda b: {
+        "provider_subscription_id": "sub_example",
+        "period_starts_at": datetime(2027, 1, 1, tzinfo=UTC),
+        "period_ends_at": datetime(2027, 2, 1, tzinfo=UTC),
+        "included_minutes": 100,
+        "minute_cents": 35,
     },
     "tenant_spend": lambda b: {"day": date(2027, 1, 1), "cost_micros": 40},
     "outbox_events": lambda b: {"kind": "example", "payload": {}, "dedupe_key": "1"},
@@ -595,7 +604,8 @@ async def test_application_role_has_only_the_expected_rights(database: Database)
         "email_messages": read_write,
         "email_rules": read_write,
     }  # discarded, never deleted
-    expected |= {"webhook_events": {"SELECT", "INSERT"}}
+    expected |= {"webhook_events": {"SELECT", "INSERT"}, "billing_accounts": {"SELECT", "INSERT"}}
+    expected |= {"extra_minute_charges": read_write}
     expected |= {"platform_access_log": {"SELECT", "INSERT"}}
     expected |= {"messages": {"SELECT", "INSERT"}, "usage_events": {"SELECT", "INSERT"}}
     async with database._engine.connect() as connection:

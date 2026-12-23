@@ -130,28 +130,143 @@ const essential = { key: "essential", name: "Essential", price_cents: 2999, call
 const professional = { key: "professional", name: "Professional", price_cents: 5999, call_minutes: 100, chats: 200, extra_minute_cents: 35 };
 const period = { starts_at: "2027-01-31T02:00:00Z", ends_at: "2027-02-28T02:00:00Z" };
 
-test("the plan page shows what is used, and that extra minutes aren't charged yet", async () => {
-  serve({ "GET /subscription": () => Response.json({
-    plan: professional, usage: { ...period, call_minutes: 112, chats: 40 }, plans: [essential, professional],
-  }) });
+const billing = { payments: "off", standing: "ok", pays: false, price_cents: null, works_until: null, ends_at: null, next_plan: null, extra_minutes_cap: null };
+const onPlan = (changes: object = {}) => ({ ...billing, plan: professional, usage: { ...period, call_minutes: 112, chats: 40 }, plans: [essential, professional, executive], ...changes });
+const executive = { ...professional, key: "executive", name: "Executive", price_cents: 12999, call_minutes: 300, chats: 400 };
+const paying = { payments: "live", pays: true, price_cents: 5999 };
+const leaves = () => {
+  const assign = vi.fn();
+  vi.stubGlobal("location", { ...window.location, assign });
+  return assign;
+};
+
+test("a plan the operator gave shows what is used and charges nothing", async () => {
+  serve({ "GET /subscription": () => Response.json(onPlan()) });
   open("/billing");
   expect(await screen.findByRole("heading", { name: "Professional plan" })).toBeTruthy();
-  expect(screen.getByText(/from January 31, 2027 to February 28, 2027/)).toBeTruthy();
-  expect(screen.getByText("12 over your allowance. Calls are still answered, and extra minutes aren’t charged yet.")).toBeTruthy();
+  expect(screen.getByText(/You aren’t charged for this plan. This period runs from January 31, 2027 to February 28, 2027/)).toBeTruthy();
+  expect(screen.getByText("12 over your allowance. Calls are still answered, and you aren’t charged for extra minutes.")).toBeTruthy();
   expect(screen.getByText("$29.99")).toBeTruthy();
   expect(screen.getByText("No phone answering")).toBeTruthy();
   expect(screen.getAllByText("Your plan")).toHaveLength(1);
-  expect(screen.getByText(/isn’t built yet, and nothing is charged/)).toBeTruthy();
+  expect(screen.getByText(/isn’t available yet, and nothing is charged/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /Choose|Upgrade|Cancel/ })).toBeNull();
 });
 
 test("a business with no plan sees its usage without an allowance", async () => {
-  serve({ "GET /subscription": () => Response.json({
-    plan: null, usage: { ...period, call_minutes: 7, chats: 0 }, plans: [essential, professional],
-  }) });
+  serve({ "GET /subscription": () => Response.json(onPlan({ plan: null, usage: { ...period, call_minutes: 7, chats: 0 } })) });
   open("/billing");
   expect(await screen.findByRole("heading", { name: "No plan yet" })).toBeTruthy();
   expect(screen.queryByText("Your plan")).toBeNull();
   expect(screen.queryByText(/^ of \d/)).toBeNull();
+});
+
+test("choosing a first plan says the price, then goes to the payment page", async () => {
+  const assign = leaves();
+  const fetch = serve({
+    "GET /subscription": () => Response.json(onPlan({ plan: null, payments: "test", standing: "plan_needed" })),
+    "POST /subscription/checkout": () => Response.json({ url: "https://pay.example/1" }),
+  });
+  open("/billing");
+  expect(await screen.findByText(/Choose a plan to start/)).toBeTruthy();
+  expect(screen.getByText(/No real money is taken/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Choose Professional" }));
+  expect(screen.getByText(/\$59.99 a month, renewing each month until you cancel. Extra call minutes are \$0.35 each/)).toBeTruthy();
+  expect(assign).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Go to payment" }));
+  await waitFor(() => expect(assign).toHaveBeenCalledWith("https://pay.example/1"));
+  expect(sent(fetch, "POST", "/subscription/checkout")?.body).toEqual({ plan: "professional" });
+});
+
+test("back from paying, the plan is confirmed with the server", async () => {
+  serve({
+    "GET /subscription": () => Response.json(onPlan({ plan: null, payments: "live", standing: "plan_needed" })),
+    "POST /subscription/refresh": () => Response.json(onPlan(paying)),
+  });
+  open("/billing?paid=1");
+  expect(await screen.findByText("Thank you. Your plan has started.")).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Professional plan" })).toBeTruthy();
+  expect(screen.getByText(/\$59.99 a month.*It renews on February 28, 2027/)).toBeTruthy();
+  expect(screen.getByText(/So far that adds \$4.20 to your next bill/)).toBeTruthy();
+});
+
+test("an upgrade shows what is due now before it is paid", async () => {
+  const fetch = serve({
+    "GET /subscription": () => Response.json(onPlan(paying)),
+    "POST /subscription/upgrade-cost": () => Response.json({ due_now_cents: 3456 }),
+    "POST /subscription/change": () => problem(402, "card_declined", "Your card was declined, so nothing was changed or charged.")(),
+  });
+  open("/billing");
+  fireEvent.click(await screen.findByRole("button", { name: "Upgrade to Executive" }));
+  expect(await screen.findByText("You pay $34.56 now for the rest of this period, then $129.99 a month.")).toBeTruthy();
+  expect(sent(fetch, "POST", "/subscription/change")).toBeUndefined();
+  fireEvent.click(screen.getByRole("button", { name: "Pay and upgrade" }));
+  expect(await screen.findByText(/Your card was declined/)).toBeTruthy();
+});
+
+test("a smaller plan waits for the next period and can be undone", async () => {
+  const fetch = serve({
+    "GET /subscription": () => Response.json(onPlan(paying)),
+    "POST /subscription/change": () => Response.json(onPlan({ ...paying, next_plan: "essential" })),
+  });
+  open("/billing");
+  fireEvent.click(await screen.findByRole("button", { name: "Move down to Essential" }));
+  expect(screen.getByText(/Essential starts on February 28, 2027.*callers can only leave a message/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+  expect(await screen.findByText(/You move to Essential on February 28, 2027/)).toBeTruthy();
+  expect(sent(fetch, "POST", "/subscription/change")?.body).toEqual({ plan: "essential" });
+  expect(screen.queryByRole("button", { name: /Upgrade/ })).toBeNull();
+  expect(screen.getByRole("button", { name: "Keep Professional" })).toBeTruthy();
+});
+
+test("cancelling asks first, and can be undone", async () => {
+  const fetch = serve({
+    "GET /subscription": () => Response.json(onPlan(paying)),
+    "POST /subscription/cancel": () => Response.json(onPlan({ ...paying, ends_at: period.ends_at })),
+    "POST /subscription/resume": () => Response.json(onPlan(paying)),
+  });
+  open("/billing");
+  fireEvent.click(await screen.findByRole("button", { name: "Cancel subscription" }));
+  expect(sent(fetch, "POST", "/subscription/cancel")).toBeUndefined();
+  fireEvent.click(screen.getByRole("button", { name: "Cancel at the end of the period" }));
+  expect(await screen.findByText(/ends on February 28, 2027 and won’t renew/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Keep my subscription" }));
+  expect(await screen.findByText(/It renews on/)).toBeTruthy();
+});
+
+test("a declined card says until when things work and leads to the card page", async () => {
+  const assign = leaves();
+  serve({
+    "GET /subscription": () => Response.json(onPlan({ ...paying, standing: "past_due", works_until: "2027-02-05T02:00:00Z" })),
+    "POST /subscription/portal": () => Response.json({ url: "https://pay.example/card" }),
+  });
+  open("/billing");
+  expect(await screen.findByText(/works until February 5, 2027/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /Upgrade|Move down/ })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Update your card" }));
+  await waitFor(() => expect(assign).toHaveBeenCalledWith("https://pay.example/card"));
+});
+
+test("the limit on extra minutes can be set and removed", async () => {
+  const fetch = serve({
+    "GET /subscription": () => Response.json(onPlan({ ...paying, extra_minutes_cap: 5 })),
+    "PUT /subscription/extra-minutes-cap": () => Response.json(onPlan(paying)),
+  });
+  open("/billing");
+  expect(await screen.findByText(/You’ve reached your limit, so callers are asked to leave a message/)).toBeTruthy();
+  expect(screen.getByText(/at most \$1.75 a period/)).toBeTruthy();
+  await fill({ "Extra minutes allowed each period": "" }, "Save limit");
+  await waitFor(() => expect(sent(fetch, "PUT", "/subscription/extra-minutes-cap")?.body).toEqual({ minutes: null }));
+});
+
+test("an admin sees the plan but can't pay or change it", async () => {
+  serve({
+    "GET /auth/me": () => Response.json({ ...account, businesses: [{ ...account.businesses[0], role: "admin" }] }),
+    "GET /subscription": () => Response.json(onPlan(paying)),
+  });
+  open("/billing");
+  expect(await screen.findByText("Only an owner can choose or change the plan.")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /Upgrade|Cancel|Card|Save limit/ })).toBeNull();
 });
 
 test("a member can't see the plan", async () => {
@@ -1319,8 +1434,8 @@ const adminPlans = [
   { key: "essential", name: "Essential", price_cents: 2999, call_minutes: 0, chats: 150, extra_minute_cents: null, daily_ai_limit_micros: 1_000_000 },
   { key: "professional", name: "Professional", price_cents: 5999, call_minutes: 100, chats: 200, extra_minute_cents: 35, daily_ai_limit_micros: 2_000_000 },
 ];
-const listed = { id: "b7", name: "Harbor Co", status: "active", is_demo: false, created_at: "2027-01-02T00:00:00Z", plan_key: "professional", period_starts_at: "2027-01-02T00:00:00Z", call_minutes: 12, chats: 30, month_cost_micros: 1_500_000 };
-const board = { businesses: [listed, { ...listed, id: "b8", name: "Practice", is_demo: true, plan_key: null }], plans: adminPlans, spent_today_micros: 0, daily_limit_micros: 5_000_000 };
+const listed = { id: "b7", name: "Harbor Co", status: "active", is_demo: false, created_at: "2027-01-02T00:00:00Z", plan_key: "professional", plan_status: "active", pays: false, period_starts_at: "2027-01-02T00:00:00Z", call_minutes: 12, chats: 30, month_cost_micros: 1_500_000 };
+const board = { businesses: [listed, { ...listed, id: "b8", name: "Practice", is_demo: true, plan_key: null, plan_status: null }], payments: "off", plans: adminPlans, spent_today_micros: 0, daily_limit_micros: 5_000_000 };
 const unlocked = {
   "GET /auth/me": () => Response.json(operator),
   "GET /platform-admin/lock": () => Response.json({ unlocked_until: "2027-01-05T00:00:00Z" }),
@@ -1369,6 +1484,25 @@ test("the admin list counts demos apart, and a business opens only with a reason
   expect(await screen.findByText(/pat@example.com/)).toBeTruthy();
   fireEvent.change(screen.getByLabelText("Plan"), { target: { value: "essential" } });
   expect(screen.getByText(/Callers will be asked to leave a message/)).toBeTruthy();
+});
+
+test("the operator can't change a plan that is paid for", async () => {
+  const pays = { ...listed, pays: true };
+  serve({
+    ...unlocked,
+    "GET /platform-admin/businesses": () => Response.json({ ...board, businesses: [pays, { ...pays, id: "b9", name: "Gone Co", plan_status: "ended" }], payments: "test" }),
+    "POST /platform-admin/businesses/b7/view": () => Response.json({
+      ...pays, plan: adminPlans[1], usage: { starts_at: "2027-01-02T00:00:00Z", ends_at: "2027-02-02T00:00:00Z", call_minutes: 12, chats: 30 },
+      owners: [], numbers: [], costs: [], changes: [],
+    }),
+  });
+  open("/admin");
+  expect((await screen.findByText("Paying")).parentElement?.textContent).toMatch(/^Paying1.*Test mode: no real money/);
+  expect(screen.getByText("Ended")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Harbor Co" }));
+  await fill({ "Why are you opening this business?": "Asked about a bill" }, "Open");
+  expect(await screen.findByText(/pays for its Professional plan, so only its owner can change/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Change plan" })).toBeNull();
 });
 
 test("editing a plan sends whole cents, and no extra-minute price without call minutes", async () => {
