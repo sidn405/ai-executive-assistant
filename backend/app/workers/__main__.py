@@ -24,6 +24,7 @@ async def main() -> None:
             Limits.from_settings(settings),
             resources.embedder,
             calendars=resources.calendars,
+            billing=resources.billing,
         ).run()
     finally:
         await resources.close()

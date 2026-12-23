@@ -17,6 +17,7 @@ dependencies = [
     "redis>=8.2.0",
     "resend>=2.57.1",
     "sqlalchemy[asyncio]>=2.1.10",
+    "stripe>=17.2.0",
     "structlog>=26.1.0",
     "twilio>=9",
     "uvicorn>=0.56.0",

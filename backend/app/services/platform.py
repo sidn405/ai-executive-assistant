@@ -55,6 +55,8 @@ class Listed:
     is_demo: bool
     created_at: datetime
     plan_key: str | None
+    plan_status: str | None
+    pays: bool
     period_starts_at: datetime
     call_minutes: int
     chats: int
@@ -95,6 +97,8 @@ class Details:
     is_demo: bool
     created_at: datetime
     plan: Plan | None
+    standing: plans.Standing
+    pays: bool
     usage: plans.Usage
     owners: list[Owner]
     numbers: list[str]
@@ -240,6 +244,8 @@ async def details(
             business.is_demo,
             business.created_at,
             found.plan,
+            found.standing,
+            found.pays,
             found.usage,
             [Owner(*row) for row in owners],
             [number[-4:] for number in numbers],

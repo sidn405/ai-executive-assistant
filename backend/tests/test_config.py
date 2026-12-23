@@ -21,9 +21,18 @@ PRODUCTION: dict[str, Any] = {
     "twilio_auth_token": "test-token",
 }
 
+STRIPE: dict[str, Any] = {
+    "billing_provider": "stripe",
+    "stripe_secret_key": "sk_" + "test_x",
+    "stripe_webhook_secret": "whsec_" + "x",
+}
+
 
 def test_complete_production_settings_are_accepted() -> None:
     assert Settings(**PRODUCTION).mocked_providers == []
+    assert Settings(**(PRODUCTION | STRIPE)).mocked_providers == []
+    live = STRIPE | {"stripe_secret_key": "rk_" + "live_x", "stripe_live": True}
+    assert Settings(**(PRODUCTION | live)).stripe_live
 
 
 @pytest.mark.parametrize(
@@ -40,6 +49,13 @@ def test_complete_production_settings_are_accepted() -> None:
         ({"telephony_provider": "mock"}, "mocks are refused"),
         ({"twilio_auth_token": None}, "TWILIO_AUTH_TOKEN"),
         ({"twilio_account_sid": None}, "TWILIO_ACCOUNT_SID"),
+        ({"billing_provider": "mock"}, "mocks are refused"),
+        ({"billing_provider": "stripe"}, "STRIPE_SECRET_KEY"),
+        (STRIPE | {"stripe_webhook_secret": None}, "STRIPE_WEBHOOK_SECRET"),
+        (STRIPE | {"stripe_webhook_secret": "other"}, "must start with whsec_"),
+        # Real money needs both the live key and the switch.
+        (STRIPE | {"stripe_secret_key": "sk_" + "live_x"}, "must be a test key"),
+        (STRIPE | {"stripe_live": True}, "must be a live key"),
     ],
 )
 def test_unsafe_production_settings_are_refused(change: dict[str, Any], message: str) -> None:

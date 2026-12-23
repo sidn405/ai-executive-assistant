@@ -13,7 +13,7 @@ export function Plans({ board }: { board: AdminBoard }) {
   return (
     <ul className="grid grid-cols-1 items-start gap-4 md:grid-cols-2">
       {board.plans.map((plan) => {
-        const on = board.businesses.filter((b) => b.plan_key === plan.key).length;
+        const on = board.businesses.filter((b) => b.plan_key === plan.key && b.plan_status !== "ended").length;
         return (
           <li key={plan.key} className="rounded-lg border border-line bg-surface p-5">
             <div className="flex items-start justify-between gap-3">
@@ -68,7 +68,7 @@ function Edit({ plan, on, close }: { plan: Plan; on: number; close: () => void }
       <Field label="Most Claude may cost a day, in US dollars" name="limit" inputMode="decimal" defaultValue={dollars(plan.daily_ai_limit_micros / 10_000)}
         hint="A safety limit for each business. The assistant stops when it is reached." />
       <Field label="Reason for the change" name="reason" minLength={5} maxLength={200} />
-      <p className="text-sm text-muted">Takes effect at once{on > 0 ? `, for the ${number(on)} ${on === 1 ? "business" : "businesses"} on this plan too` : ""}.</p>
+      <p className="text-sm text-muted">Takes effect at once{on > 0 ? `, for the ${number(on)} ${on === 1 ? "business" : "businesses"} on this plan too` : ""}. A new price is only for new subscriptions and changes of plan: a business that already pays keeps its price.</p>
       <SaveBar pending={save.isPending} saved={false}>Save plan</SaveBar>
       <button type="button" className="mt-2 min-h-11 font-medium text-accent underline" onClick={close}>Cancel</button>
     </form>

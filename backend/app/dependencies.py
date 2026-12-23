@@ -9,10 +9,12 @@ from app.config import Settings
 from app.database import Database
 from app.integrations.anthropic.model import ClaudeModel
 from app.integrations.calendars import CalendarProviders
+from app.integrations.mock.billing import MockBilling
 from app.integrations.mock.broken import SwitchedOffModel
 from app.integrations.mock.embedder import MockEmbedder
 from app.integrations.mock.model import MockModel
-from app.integrations.ports import CallProvider, Embedder, LanguageModel
+from app.integrations.ports import BillingProvider, CallProvider, Embedder, LanguageModel
+from app.integrations.stripe.billing import StripeBilling
 from app.integrations.twilio.calls import TwilioCalls
 from app.integrations.voyage import VoyageEmbedder
 
@@ -64,6 +66,20 @@ def build_embedder(settings: Settings) -> Embedder | None:
     return None
 
 
+def build_billing(settings: Settings) -> BillingProvider | None:
+    """None when payments are off: nobody can subscribe, and no new business has to."""
+    if settings.billing_provider == "mock":
+        return MockBilling()
+    if settings.billing_provider == "stripe":
+        if not (settings.stripe_secret_key and settings.stripe_webhook_secret):
+            raise ValueError("STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET are required")
+        return StripeBilling(
+            settings.stripe_secret_key.get_secret_value(),
+            settings.stripe_webhook_secret.get_secret_value(),
+        )
+    return None
+
+
 @dataclass
 class Resources:
     database: Database | None
@@ -72,6 +88,7 @@ class Resources:
     calls: CallProvider
     embedder: Embedder | None = None
     calendars: CalendarProviders = field(default_factory=lambda: CalendarProviders(None))
+    billing: BillingProvider | None = None
     running: set[asyncio.Task[None]] = field(default_factory=set)  # replies being written
 
     @classmethod
@@ -93,6 +110,7 @@ class Resources:
             calls=build_calls(settings),
             embedder=build_embedder(settings),
             calendars=CalendarProviders.from_settings(settings),
+            billing=build_billing(settings),
         )
 
     async def close(self) -> None:
@@ -104,6 +122,8 @@ class Resources:
         await self.model.close()
         if self.embedder:
             await self.embedder.close()
+        if self.billing:
+            await self.billing.close()
         if self.redis:
             await self.redis.aclose()
         if self.database:

@@ -302,3 +302,120 @@ class CalendarClient(Protocol):
         ...
 
     async def close(self) -> None: ...
+
+
+@dataclass(frozen=True)
+class PaidSubscription:
+    """A subscription as the payment provider has it now."""
+
+    id: str
+    tenant_id: str | None  # as we labelled it when it was made
+    plan_key: str | None
+    price_cents: int
+    status: Literal["active", "past_due", "ended"]
+    started_at: datetime  # its monthly periods are counted from here
+    period_starts_at: datetime
+    period_ends_at: datetime
+    ends_at: datetime | None  # when a cancelled one stops, or stopped
+
+
+@dataclass(frozen=True)
+class BillingNotice:
+    """The provider says something changed. What it changed to is always asked for, never taken
+    from here, so late, repeated and out-of-order notices are harmless."""
+
+    id: str
+    tenant_id: str
+
+
+class BillingError(Exception):
+    def __init__(self, failure: Literal["declined", "unavailable"]) -> None:
+        super().__init__(failure)
+        self.failure = failure
+
+
+class InvalidSignature(Exception):
+    pass
+
+
+class BillingProvider(Protocol):
+    """Takes payment for subscriptions. Card details never reach this application. Every method
+    that contacts the provider raises `BillingError`."""
+
+    @property
+    def name(self) -> str: ...
+
+    @property
+    def mode(self) -> Literal["mock", "test", "live"]:
+        """Only `live` takes real money."""
+        ...
+
+    def read_notice(self, payload: bytes, signature: str) -> BillingNotice | None:
+        """None for a notice that doesn't concern a subscription of ours. Raises
+        `InvalidSignature` before looking at anything unsigned."""
+        ...
+
+    async def create_customer(self, *, tenant_id: UUID, name: str, email: str) -> str: ...
+
+    async def checkout(
+        self,
+        *,
+        customer_id: str,
+        tenant_id: UUID,
+        plan_key: str,
+        plan_name: str,
+        price_cents: int,
+        paid_url: str,
+        back_url: str,
+    ) -> str:
+        """The provider's payment page for a new subscription. Any earlier page for this customer
+        stops working, so two can't both be paid."""
+        ...
+
+    async def subscription(self, customer_id: str) -> PaidSubscription | None:
+        """The one in force, else the latest that ended. Never one whose first payment is
+        unfinished."""
+        ...
+
+    async def upgrade_cost(
+        self, subscription_id: str, *, plan_key: str, plan_name: str, price_cents: int
+    ) -> int:
+        """Cents due now for changing plan in the middle of the period."""
+        ...
+
+    async def change_plan(
+        self,
+        subscription_id: str,
+        *,
+        plan_key: str,
+        plan_name: str,
+        price_cents: int,
+        charge_now: bool,
+    ) -> None:
+        """With `charge_now` the difference is paid at once, and nothing changes if that fails.
+        Without it, the new price starts with the next period."""
+        ...
+
+    async def set_cancelled(self, subscription_id: str, cancelled: bool) -> None:
+        """Whether it stops at the end of the period already paid for."""
+        ...
+
+    async def portal(self, customer_id: str, back_url: str) -> str:
+        """The provider's page for changing the card and seeing invoices."""
+        ...
+
+    async def charge_extra_minutes(
+        self,
+        *,
+        charge_id: UUID,
+        customer_id: str,
+        subscription_id: str,
+        minutes: int,
+        minute_cents: int,
+        description: str,
+    ) -> str:
+        """Adds them to the renewal's invoice, or bills them alone if the subscription ended.
+        Repeating it with the same `charge_id` charges once. Returns the provider's id."""
+        ...
+
+    async def close(self) -> None: ...

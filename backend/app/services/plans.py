@@ -2,13 +2,17 @@
 
 Usage is counted from the stored calls and messages, so it can't drift from them. A business
 can't choose its own plan: the site's operator sets it, with a reason, and that is audited.
-Past the call allowance, calls are still answered: a caller is never turned away over a plan.
+Past the call allowance, calls are still answered, unless the owner set a limit on extra minutes.
+Whatever happens to a plan, a caller can always leave a message.
+
+`app/services/payments.py` keeps the subscription in step with the payment provider.
 """
 
 from calendar import monthrange
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from typing import Literal
 from uuid import UUID
 
 from sqlalchemy import delete, func, select
@@ -29,6 +33,19 @@ from app.models import (
     Tenant,
 )
 
+# How long everything keeps working after a card is declined.
+GRACE = timedelta(days=5)
+# ok: works as usual. past_due: works, but only for GRACE. The rest have no live answering or chats.
+Standing = Literal["ok", "past_due", "unpaid", "ended", "plan_needed"]
+WORKING: tuple[Standing, ...] = ("ok", "past_due")
+WHY_STOPPED: dict[Standing, str] = {
+    "unpaid": "Your last payment didn't go through, so chats and live call answering are paused. "
+    "Update your card under Subscription and Billing.",
+    "ended": "Your subscription has ended. Choose a plan under Subscription and Billing to use "
+    "your assistant again.",
+    "plan_needed": "Choose a plan under Subscription and Billing to start using your assistant.",
+}
+
 
 @dataclass(frozen=True)
 class Usage:
@@ -43,6 +60,25 @@ class Overview:
     plan: Plan | None
     usage: Usage
     plans: Sequence[Plan]
+    standing: Standing
+    subscription: Subscription | None
+
+    @property
+    def pays(self) -> bool:
+        return paying(self.subscription)
+
+    @property
+    def works_until(self) -> datetime | None:
+        """After a declined payment: when live answering and chats stop, or stopped."""
+        since = self.subscription.past_due_since if self.subscription else None
+        return since + GRACE if since else None
+
+
+def paying(subscription: Subscription | None) -> bool:
+    """Through the payment provider; not a plan the operator gave."""
+    return bool(
+        subscription and subscription.provider_subscription_id and subscription.status != "ended"
+    )
 
 
 def _months_after(start: datetime, months: int) -> datetime:
@@ -72,6 +108,17 @@ async def current(session: AsyncSession) -> tuple[Plan, Subscription] | None:
     return (found[0], found[1]) if found else None
 
 
+async def standing_of(session: AsyncSession, subscription: Subscription | None) -> Standing:
+    if subscription is None:
+        needed = await session.scalar(select(Tenant.plan_required))
+        return "plan_needed" if needed else "ok"
+    if subscription.status == "ended":
+        return "ended"
+    if subscription.past_due_since is None:
+        return "ok"
+    return "unpaid" if subscription.past_due_since + GRACE <= datetime.now(UTC) else "past_due"
+
+
 async def daily_ai_limit(session: AsyncSession, otherwise: int) -> int:
     limit: int | None = await session.scalar(
         select(Plan.daily_ai_limit_micros).join(Subscription, Subscription.plan_key == Plan.key)
@@ -98,10 +145,13 @@ async def _chats(session: AsyncSession, since: datetime) -> int:
     )
 
 
-async def _call_minutes(session: AsyncSession, since: datetime) -> int:
-    seconds = await session.scalar(
-        select(func.coalesce(func.sum(Call.duration_seconds), 0)).where(Call.created_at >= since)
+async def call_minutes(
+    session: AsyncSession, since: datetime, until: datetime | None = None
+) -> int:
+    query = select(func.coalesce(func.sum(Call.duration_seconds), 0)).where(
+        Call.created_at >= since
     )
+    seconds = await session.scalar(query if until is None else query.where(Call.created_at < until))
     return -(-int(seconds or 0) // 60)
 
 
@@ -116,10 +166,12 @@ async def overview(session: AsyncSession) -> Overview:
         Usage(
             starts_at,
             ends_at,
-            await _call_minutes(session, starts_at),
+            await call_minutes(session, starts_at),
             await _chats(session, starts_at),
         ),
         (await session.scalars(select(Plan).order_by(Plan.position))).all(),
+        await standing_of(session, found[1] if found else None),
+        found[1] if found else None,
     )
 
 
@@ -127,6 +179,9 @@ async def check_chat(access: Access) -> None:
     """Refuses a question once the period's chats are used. Two asked at the same moment can both
     take the last one; the daily limit on cost still holds."""
     found = await current(access.session)
+    standing = await standing_of(access.session, found[1] if found else None)
+    if standing not in WORKING:
+        raise AppError(402, f"plan_{standing.removeprefix('plan_')}", WHY_STOPPED[standing])
     if found is None:
         return
     plan, subscription = found
@@ -142,8 +197,18 @@ async def check_chat(access: Access) -> None:
 
 
 async def takes_calls(session: AsyncSession) -> bool:
+    """Whether the live assistant answers. If not, callers are asked to leave a message."""
     found = await current(session)
-    return found is None or found[0].call_minutes > 0
+    if await standing_of(session, found[1] if found else None) not in WORKING:
+        return False
+    if found is None:
+        return True
+    plan, subscription = found
+    if plan.call_minutes == 0 or subscription.extra_minutes_cap is None:
+        return plan.call_minutes > 0
+    starts_at, _ = period(subscription.started_at, datetime.now(UTC))
+    used = await call_minutes(session, starts_at)
+    return used < plan.call_minutes + subscription.extra_minutes_cap
 
 
 def clean_reason(reason: str) -> str:
@@ -171,7 +236,14 @@ async def set_plan(
         keys = (await session.scalars(select(Plan.key).order_by(Plan.position))).all()
         if plan_key is not None and plan_key not in keys:
             raise AppError(422, "no_such_plan", f"The plans are: {', '.join(keys)}.")
-        before = await session.scalar(select(Subscription.plan_key))
+        found = await session.scalar(select(Subscription).with_for_update())
+        if paying(found):
+            raise AppError(
+                409,
+                "pays_for_its_plan",
+                "That business pays for its plan. Its owner changes or cancels it.",
+            )
+        before = found.plan_key if found else None
         if plan_key is None:
             await session.execute(delete(Subscription))
         else:
@@ -180,7 +252,18 @@ async def set_plan(
                 .values(tenant_id=tenant_id, plan_key=plan_key, started_at=func.now())
                 .on_conflict_do_update(
                     index_elements=["tenant_id"],
-                    set_={"plan_key": plan_key, "updated_at": func.now()},
+                    set_={
+                        "plan_key": plan_key,
+                        "status": "active",
+                        "updated_at": func.now(),
+                        # Nothing is left of one that was paid for and has ended.
+                        "provider_subscription_id": None,
+                        "price_cents": None,
+                        "period_starts_at": None,
+                        "period_ends_at": None,
+                        "ends_at": None,
+                        "next_plan_key": None,
+                    },
                 )
             )
         session.add(

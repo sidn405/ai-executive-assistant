@@ -27,6 +27,7 @@ from app.api import (
     owner_line,
     platform_admin,
     records,
+    stripe,
     subscription,
     tasks,
     twilio,
@@ -59,6 +60,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 Limits.from_settings(settings),
                 resources.embedder,
                 calendars=resources.calendars,
+                billing=resources.billing,
             )
             worker = asyncio.create_task(outbox.run())
         try:
@@ -111,6 +113,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(v1)
     webhooks = APIRouter(prefix="/api/v1")
     webhooks.include_router(twilio.router)
+    webhooks.include_router(stripe.router)
     app.include_router(webhooks)
     if settings.web_dir:
         serve_frontend(app, settings.web_dir)

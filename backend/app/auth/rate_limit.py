@@ -35,6 +35,9 @@ CHAT = Limit("chat", 40, 5 * 60)
 # Password tries and sign-ins to a calendar, per business.
 CALENDAR_CONNECT = Limit("calendar-connect", 10, 60 * 60)
 
+# Requests that reach the payment provider, per person.
+BILLING = Limit("billing", 30, 10 * 60)
+
 
 def network(ip: str | None) -> str:
     """The /24 or /64 an address belongs to. One IPv6 customer usually controls a whole /64."""

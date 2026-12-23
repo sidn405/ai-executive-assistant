@@ -15,15 +15,21 @@ trials of Google and Outlook with real accounts, and the owner's real-call check
 | # | Decision | Choice |
 |---|---|---|
 | B1 | Price levels | **Decided 23 December 2026.** Essential $29.99, Professional $59.99, Executive $129.99, Premier $249.99 a month. "Premier" is a working name. Call minutes 0, 100, 300, 600; chats with the assistant 150, 200, 400, 800. Costs and margins are estimates: [COSTS.md](COSTS.md) §3 |
-| B2 | Past the call allowance | Calls are still answered, and each extra minute costs $0.35. A caller is never cut off or turned away because of a plan. Nothing is charged until step 4.3, which also lets the owner cap extra minutes |
+| B2 | Past the call allowance | Calls are still answered, and each extra minute costs $0.35. A caller is never cut off or turned away because of a plan. They are billed after the period ends, only to a business that pays through Stripe. The owner can set a limit: past it, callers are asked to leave a message, and nothing past it is ever charged |
 | B3 | Past the chat allowance | Chatting from the dashboard stops until the next period and says when that is |
 | B4 | A plan with no call minutes | No number can be connected. If a number is already connected (after a downgrade), callers are asked to leave a message by the phone company's speech recognition, without the live assistant |
 | B5 | What is counted | Minutes: the total length of the period's calls, the owner's own included, rounded up once. Chats: questions asked from the dashboard that got a reply. Both are counted from the stored records, so a counter can't drift |
 | B6 | Periods | Monthly from the day the plan starts, in UTC. One that starts on the 31st renews on the last day of shorter months |
 | B7 | Daily safety limit | Each plan has its own limit on Claude costs per day ($1, $2, $5, $10). A business with no plan keeps the site's setting. The site-wide limit (`LLM_DAILY_SPEND_LIMIT_USD`) still covers everyone together and **must be raised as businesses join** |
-| B8 | Businesses with no plan | Everything works as before, within the safety limits. Step 4.3 decides trials and what an unpaid business can do |
+| B8 | Businesses with no plan | One created while payments are switched on must choose a plan first: until then no chats, and callers can only leave a message. Demo businesses and those created earlier keep working without one, within the safety limits |
 | B9 | What a plan may promise | Only what is built. Text messages and inbox reading are in the cost estimates but must not be advertised until they exist |
 | B10 | Who the operator is | One account, named in the settings, with its password and a 6-digit code from an authenticator app each time. The admin page opens for 30 minutes, in that browser only. Without both settings the page doesn't exist |
+
+| B11 | Free trial | **Decided 23 December 2026: none.** A business pays when it subscribes |
+| B12 | A declined card, or a cancelled plan | **Decided 23 December 2026.** After a declined payment everything works for 5 more days. Then, or once a cancelled plan has ended, chats stop and callers can only leave a message. Records are kept. Owners are emailed when a payment is declined, when the assistant pauses and when a subscription ends |
+| B13 | Changing plan | A bigger plan starts at once and the difference for the rest of the period is paid at once; if the card is declined nothing changes. A smaller one starts with the next period and can be undone until then. Cancelling takes effect at the end of the period and can be undone until then |
+| B14 | When a price changes | Subscribers keep the price they signed up at until they change plan. Allowances and the extra-minute price change for everyone at once |
+| B15 | Whose record counts | Stripe's. Ours is a copy, refreshed after each change, each signed notice and every hour, so a repeated, late or lost notice does no harm |
 
 ## Steps
 
@@ -44,6 +50,7 @@ trials of Google and Outlook with real accounts, and the owner's real-call check
 |---|---|
 | 4.1 | Built (23 December 2026). The four plans are records, so an allowance changes without a deployment. The **Subscription and Billing** page shows the plan, the period's call minutes and chats, and all four plans, and says that choosing and paying aren't built. The operator sets a plan with `python -m app.operator set-plan`, audited with a reason; the app's own database role can't edit plans. Chats stop at the allowance; calls never do. With no call minutes, callers leave a message by speech recognition. Twenty-two deliberate faults were each caught, one only after a test was added for a business with no plan keeping its live calls. **Also fixed, an older fault:** a caller who spoke over the assistant in the moment before its reply began left the conversation marked busy, so their next words got the message-taking script for the rest of the call. Not tried on a real call |
 | 4.2 | Built (23 December 2026). **Site administration**, at `/admin`, for the operator only; everyone else gets "Page not found". It lists every business with its plan, usage and Claude's cost, opens one after a reason is typed, sets a business's plan, and changes what a plan costs and includes. It never shows a business's customers, calls, messages or emails, and shows only the last four digits of its numbers. Opening the page, each look at the list, each business opened and each change go in an access log that the app can't edit or delete. Costs are Claude's only: phone, email and hosting aren't recorded. Changing a plan tells nobody and charges nobody. Twenty-one deliberate faults were each caught, two only after a test was tightened. Not yet tried on the live site, which needs the setup below |
+| 4.3 | Built (23 December 2026) against a stand-in and Stripe's own library with made-up answers. **Not yet tried with Stripe itself: that needs the owner's test keys, so its "done when" is still open.** The **Subscription and Billing** page takes an owner to Stripe's payment page, shows what an upgrade costs before it is paid, moves down, cancels, keeps, and opens Stripe's page for the card and invoices. Owners are emailed at 80% and 100% of their minutes and chats. The admin page says who pays, and can't change a plan that is paid for. Card details never reach the app. Twenty-eight deliberate faults were each caught, one only after a test was tightened. **Not handled:** sales tax, refunds (done in Stripe) and plans paid by the year |
 
 ## Turning on the admin page
 
@@ -54,8 +61,20 @@ trials of Google and Outlook with real accounts, and the owner's real-call check
 
 If the key is lost or seen by someone else, make a new one and replace it in both places.
 
+## Turning on Stripe in test mode
+
+No real money moves in test mode, and real cards don't work. Anyone who creates a business while it is on must "subscribe" with a test card.
+
+1. Create a free account at stripe.com and stay in its test environment (a sandbox).
+2. Add a webhook endpoint for `<the site's address>/api/v1/webhooks/stripe` with these three events: `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`.
+3. In the billing settings, let failed payments be retried, and cancel the subscription once the retries end.
+4. In the hosting settings of the **app** service set `BILLING_PROVIDER` to `stripe`, `STRIPE_SECRET_KEY` to the test secret key and `STRIPE_WEBHOOK_SECRET` to the endpoint's signing secret, all together. Never in chat or email. The app refuses to start if one is missing or the key is a live one.
+5. Create a second business and try, with Stripe's test cards: subscribing, an upgrade, a smaller plan, cancelling and keeping, a declined card, and extra minutes. Stripe's test clocks move a subscription to its renewal.
+
+**Before taking real money:** decide on sales tax with an accountant, and publish terms and a refund policy. Clear the test customers from the database first (`billing_accounts`, `extra_minute_charges`, and `subscriptions` that name a Stripe subscription), because live mode doesn't know them. Then use a live key and a live endpoint's signing secret, with `STRIPE_LIVE=true`.
+
 ## What the owner does
 
-1. **Before 4.3:** create a Stripe account and give the app its **test** keys through Railway's settings, never in chat.
+1. **To finish 4.3:** follow "Turning on Stripe in test mode" above.
 2. **Before live payments:** complete Stripe's business verification.
 3. **As businesses join:** raise the site-wide daily limit (B7).

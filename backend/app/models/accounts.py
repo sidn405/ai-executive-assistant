@@ -30,6 +30,8 @@ class Tenant(Updated, Base):
     name: Mapped[str]
     status: Mapped[str] = mapped_column(server_default="onboarding")
     is_demo: Mapped[bool] = mapped_column(server_default=false())
+    # Set on businesses created once payments were switched on. Older ones work without a plan.
+    plan_required: Mapped[bool] = mapped_column(server_default=false())
 
 
 class Membership(Updated, TenantOwned, Base):

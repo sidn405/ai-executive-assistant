@@ -207,6 +207,8 @@ async def create_business(
         name=body.name,
         template_key=body.industry_key,
         timezone=body.timezone,
+        # A demo needs no plan. Nor does a business from before payments were switched on.
+        plan_required=request.app.state.resources.billing is not None,
         request_id=getattr(request.state, "request_id", None),
     )
     return CreatedBusiness(id=tenant_id)

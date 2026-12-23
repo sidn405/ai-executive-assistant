@@ -65,6 +65,13 @@ class Settings(BaseSettings):
     platform_admin_email: str | None = None
     platform_admin_code_key: SecretStr | None = None
 
+    # Payments. Off: nobody can subscribe, and every business works without a plan.
+    billing_provider: Literal["off", "mock", "stripe"] = "off"
+    stripe_secret_key: SecretStr | None = None
+    stripe_webhook_secret: SecretStr | None = None
+    # Must be turned on together with a live key, so real money is never taken by accident.
+    stripe_live: bool = False
+
     # Fault switches, for proving a caller can still leave a message. Refused in production.
     fault_claude_off: bool = False  # every request to the model fails at once
     fault_relay_off: bool = False  # the live conversation's connection is refused
@@ -100,6 +107,7 @@ class Settings(BaseSettings):
             "telephony": self.telephony_provider,
             "embeddings": self.embeddings_provider,
             "calendar": "mock" if self.calendar_mock else "real",
+            "billing": self.billing_provider,
         }
         return [name for name, value in providers.items() if value == "mock"]
 
@@ -119,6 +127,8 @@ class Settings(BaseSettings):
             problems.append("MAIL_PROVIDER=resend requires MAIL_FROM")
         if self.embeddings_provider == "voyage" and not self.voyage_api_key:
             problems.append("EMBEDDINGS_PROVIDER=voyage requires VOYAGE_API_KEY")
+        if self.billing_provider == "stripe":
+            problems += self._stripe_problems()
         if self.calendar_credentials_key and not _is_key(
             self.calendar_credentials_key.get_secret_value()
         ):
@@ -156,6 +166,19 @@ class Settings(BaseSettings):
         if problems:
             raise ValueError("; ".join(problems))
         return self
+
+    def _stripe_problems(self) -> list[str]:
+        if not (self.stripe_secret_key and self.stripe_webhook_secret):
+            return ["BILLING_PROVIDER=stripe requires STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET"]
+        problems = []
+        kind = "live" if self.stripe_live else "test"
+        if not self.stripe_secret_key.get_secret_value().startswith((f"sk_{kind}_", f"rk_{kind}_")):
+            problems.append(
+                f"STRIPE_SECRET_KEY must be a {kind} key: STRIPE_LIVE is {self.stripe_live}"
+            )
+        if not self.stripe_webhook_secret.get_secret_value().startswith("whsec_"):
+            problems.append("STRIPE_WEBHOOK_SECRET must start with whsec_")
+        return problems
 
 
 def _is_key(text: str) -> bool:

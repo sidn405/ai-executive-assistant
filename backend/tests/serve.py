@@ -1,7 +1,8 @@
 """The built application against an empty test database, for the browser tests.
 
 Run by Playwright as: uv run python -m tests.serve. It erases the test database first, so don't run
-it together with pytest. Nothing leaves this computer: Claude and email are the labelled mocks.
+it together with pytest. Nothing leaves this computer: Claude, email and
+payments are the labelled mocks.
 """
 
 import os
@@ -33,6 +34,7 @@ def main() -> None:
                 redis_url=databases.redis_url,
                 llm_provider="mock",
                 mail_provider="mock",
+                billing_provider="mock",
                 worker_in_api=True,
                 dev_outbox_dir=Path(outbox),
                 web_dir=REPO_ROOT / "frontend" / "dist",

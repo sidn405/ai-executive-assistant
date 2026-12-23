@@ -94,7 +94,14 @@ Request bodies are limited to 4 MB, except an uploaded document (14 MB, a 10 MB 
 | `GET /approvals` | Admin | `status` = pending, approved or declined. Newest first, up to 200 |
 | `POST /approvals/{id}/decision` | Admin | `{"decision": "approved" \| "declined"}`. Records the decision once (`409 already_decided` after), audited. It books, sends and promises nothing |
 | `GET /phone-numbers` | Admin | The business's active numbers. Numbers are connected by the site's operator with `python -m app.operator connect-number`, which points the number at this site at Twilio, and is audited as `platform_admin` with a reason and the number's last four digits |
-| `GET /subscription` | Admin | The business's plan (or none), what it has used this period, and every plan. Read-only: the site's operator sets plans on the admin page or with `python -m app.operator set-plan`, audited as `platform_admin` with a reason |
+| `GET /subscription` | Admin | The business's plan (or none), what it has used this period, every plan, whether it pays, and its `standing` (`ok`, `past_due`, `unpaid`, `ended`, `plan_needed`; the last three have no chats or live answering). Every `/subscription` address below that uses the payment service gets `409 payments_off` while payments are off. At most 30 requests in 10 minutes a person. The site's operator can give a plan to a business that doesn't pay on the admin page or with `python -m app.operator set-plan`, audited as `platform_admin` with a reason |
+| `POST /subscription/checkout` | Owner | `{"plan"}`. The address of the payment page; nothing changes until it is paid. `409 already_subscribed` |
+| `POST /subscription/refresh` | Owner | Asks the payment provider again, after coming back from its page. Returns the subscription |
+| `POST /subscription/upgrade-cost` | Owner | `{"plan"}`. `due_now_cents`, the provider's own sum; 0 for a smaller plan |
+| `POST /subscription/change` | Owner | `{"plan"}`. Bigger: now, paid now, or `402 card_declined` and nothing changes. Smaller: next period. The current plan: undoes a waiting smaller one. `409` `payment_due`, `cancelled` or `change_waiting` |
+| `POST /subscription/cancel`, `/resume` | Owner | Ends the plan with the period, or keeps it |
+| `PUT /subscription/extra-minutes-cap` | Owner | `{"minutes"}`, null for no limit |
+| `POST /subscription/portal` | Owner | The address of the provider's page for the card and invoices |
 | `GET /platform-admin/lock`, `POST /platform-admin/unlock`, `/lock` | Operator | Whether the admin page is open, and until when. Unlocking takes `password` and `code`, for 30 minutes and this session only. `403 wrong_password_or_code`; `429` after 5 tries in 15 minutes. Anyone who isn't the operator gets `404` from every `/platform-admin` address |
 | `GET /platform-admin/businesses` | Operator, unlocked | Every business with its plan, usage this period and Claude's cost this month, the plans, and the site's spending today. Logged. `403 admin_locked` while locked, as for all below |
 | `POST /platform-admin/businesses/{id}/view` | Operator, unlocked | `{"reason"}` (5 to 200 characters). Owners, last four digits of numbers, usage, costs by month and the operator's changes. Logged with the reason. Never customers, calls, messages or emails |
@@ -131,6 +138,7 @@ Provider webhooks sit outside the browser routes: no cookie, no `Origin` check. 
 | `POST /webhooks/twilio/dial-action` | Twilio, signed | The owner's phone was rung. `DialCallStatus=completed` (they talked) or a caller who hung up (`CallStatus=completed`) ends the call. Otherwise a new `<Connect><ConversationRelay>` says nobody could come to the phone, and the assistant carries on in the same conversation to take a message |
 | `POST /webhooks/twilio/message` | Twilio, signed | What the caller said after the live connection failed (`SpeechResult`). Stored once per call, however often Twilio repeats it, then the caller is thanked and the call ends. Nothing said: the caller is asked to call back |
 | `WSS /webhooks/twilio/relay` | Twilio, signed | The live conversation. The opening request's `X-Twilio-Signature` is checked before the connection is accepted: Twilio's documents do not say which form of the address it signs, so both the `wss://` and `https://` forms are accepted. **To confirm at step 2.7.** Then `setup` must name our account and a business's number, or the connection closes with 1008 |
+| `POST /webhooks/stripe` | Stripe, signed | A subscription was made, changed or ended. The signature is checked before anything is read; a wrong or old one gets `403`. The notice only says which business to ask Stripe about, once per notice, so its contents are never copied. At most 256 KB |
 
 ## Later phases
 
@@ -138,4 +146,4 @@ Provider webhooks sit outside the browser routes: no cookie, no `Origin` check. 
 |---|---|
 | 2 | `/webhooks/twilio/status`, `/notifications` |
 | 3 | `/integrations/{provider}/connect` and `/callback`, and reading an inbox (P7) |
-| 4 | `/automations`, `/outbound-calls`, `/billing/checkout`, `/billing/portal`, `/webhooks/stripe`, `/usage` |
+| 4 | `/automations`, `/outbound-calls` |

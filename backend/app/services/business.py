@@ -65,6 +65,7 @@ async def create(
     timezone: str,
     request_id: str | None,
     is_demo: bool = False,
+    plan_required: bool = False,
     then: Callable[[Access], Awaitable[None]] | None = None,
 ) -> UUID:
     """A new business owned by `user_id`, with the template's suggestions switched off.
@@ -78,7 +79,7 @@ async def create(
         )
         if template is None:
             raise unknown_industry()
-        session.add(Tenant(id=tenant_id, name=name, is_demo=is_demo))
+        session.add(Tenant(id=tenant_id, name=name, is_demo=is_demo, plan_required=plan_required))
         await session.flush()
         session.add_all(
             [

@@ -3,6 +3,7 @@
 import base64
 import time
 from collections.abc import AsyncIterator
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
@@ -16,6 +17,7 @@ from sqlalchemy.exc import DBAPIError
 from app import operator as command_line
 from app.auth import totp
 from app.config import Settings
+from app.integrations.mock.billing import MockBilling
 from app.models import AuditEntry, PlatformAccess, Subscription, TenantSpend, UserSession
 from app.services import plans
 from tests.browser import PASSWORD, Auth, login
@@ -227,6 +229,23 @@ async def test_the_list_counts_what_the_business_sees(admin: Admin, shop: Shop) 
             usage["starts_at"]
         ), start
         assert (found["call_minutes"], found["chats"]) == (usage["call_minutes"], usage["chats"])
+
+
+async def test_the_list_says_who_pays(auth: Auth, admin: Admin, shop: Shop) -> None:
+    async def listed() -> tuple[Any, ...]:
+        board = (await admin.http.get("platform-admin/businesses")).json()
+        [found] = [b for b in board["businesses"] if b["id"] == shop.id]
+        return board["payments"], found["plan_key"], found["plan_status"], found["pays"]
+
+    assert await listed() == ("off", None, None, False)
+    provider = auth.app.state.resources.billing = MockBilling()
+    for path, body in (("checkout", {"plan": "professional"}), ("refresh", {})):
+        assert (await shop.http.post(f"subscription/{path}", json=body)).status_code == 200
+    assert await listed() == ("mock", "professional", "active", True)
+    [(customer, paid)] = provider.subscriptions.items()
+    provider.subscriptions[customer] = replace(paid, status="past_due")
+    assert (await shop.http.post("subscription/refresh")).status_code == 200
+    assert await listed() == ("mock", "professional", "past_due", True)
 
 
 async def test_costs_are_this_months_and_by_month(admin: Admin, shop: Shop) -> None:
