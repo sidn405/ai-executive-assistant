@@ -11,10 +11,18 @@ from app.integrations.anthropic.model import ClaudeModel
 from app.integrations.calendars import CalendarProviders
 from app.integrations.mock.billing import MockBilling
 from app.integrations.mock.broken import SwitchedOffModel
+from app.integrations.mock.card_payments import MockCardPayments
 from app.integrations.mock.embedder import MockEmbedder
 from app.integrations.mock.model import MockModel
-from app.integrations.ports import BillingProvider, CallProvider, Embedder, LanguageModel
+from app.integrations.ports import (
+    BillingProvider,
+    CallProvider,
+    CardPayments,
+    Embedder,
+    LanguageModel,
+)
 from app.integrations.stripe.billing import StripeBilling
+from app.integrations.stripe.connect import StripeConnect
 from app.integrations.twilio.calls import TwilioCalls
 from app.integrations.voyage import VoyageEmbedder
 
@@ -80,6 +88,18 @@ def build_billing(settings: Settings) -> BillingProvider | None:
     return None
 
 
+def build_card_payments(settings: Settings) -> CardPayments | None:
+    """None when customers can't pay businesses online."""
+    if settings.billing_provider == "mock":
+        return MockCardPayments()
+    secret = settings.stripe_connect_webhook_secret
+    if settings.billing_provider == "stripe" and settings.stripe_secret_key and secret:
+        return StripeConnect(
+            settings.stripe_secret_key.get_secret_value(), secret.get_secret_value()
+        )
+    return None
+
+
 @dataclass
 class Resources:
     database: Database | None
@@ -89,6 +109,7 @@ class Resources:
     embedder: Embedder | None = None
     calendars: CalendarProviders = field(default_factory=lambda: CalendarProviders(None))
     billing: BillingProvider | None = None
+    card_payments: CardPayments | None = None
     running: set[asyncio.Task[None]] = field(default_factory=set)  # replies being written
 
     @classmethod
@@ -111,6 +132,7 @@ class Resources:
             embedder=build_embedder(settings),
             calendars=CalendarProviders.from_settings(settings),
             billing=build_billing(settings),
+            card_payments=build_card_payments(settings),
         )
 
     async def close(self) -> None:
@@ -124,6 +146,8 @@ class Resources:
             await self.embedder.close()
         if self.billing:
             await self.billing.close()
+        if self.card_payments:
+            await self.card_payments.close()
         if self.redis:
             await self.redis.aclose()
         if self.database:

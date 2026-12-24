@@ -25,6 +25,7 @@ from app.api import (
     leads,
     numbers,
     owner_line,
+    payments,
     platform_admin,
     records,
     site,
@@ -62,6 +63,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 resources.embedder,
                 calendars=resources.calendars,
                 billing=resources.billing,
+                card_payments=resources.card_payments,
             )
             worker = asyncio.create_task(outbox.run())
         try:
@@ -109,6 +111,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     v1.include_router(conversations.router)
     v1.include_router(dashboard.router)
     v1.include_router(subscription.router)
+    v1.include_router(payments.router)
     v1.include_router(platform_admin.router)
     if settings.dev_outbox_enabled:
         v1.include_router(dev_outbox.router)

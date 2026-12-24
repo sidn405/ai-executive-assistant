@@ -45,7 +45,12 @@ from app.services.calls import CallerLine
 log = structlog.get_logger()
 
 Category = Literal[
-    "owner", "assistant", "appointment_confirmed", "appointment_changed", "appointment_reminder"
+    "owner",
+    "assistant",
+    "appointment_confirmed",
+    "appointment_changed",
+    "appointment_reminder",
+    "payment_link",
 ]
 RuleCategory = Literal["appointment_confirmed", "appointment_changed", "appointment_reminder"]
 Mode = Literal["off", "draft", "send"]
@@ -146,7 +151,7 @@ async def waiting_count(access: Access) -> int:
     )
 
 
-async def _customer_email(access: Access, customer_id: UUID) -> str | None:
+async def customer_email(access: Access, customer_id: UUID) -> str | None:
     return await access.session.scalar(
         select(CustomerContact.value)
         .where(CustomerContact.customer_id == customer_id, CustomerContact.kind == "email")
@@ -175,7 +180,7 @@ async def write(
         if customer is None:
             raise AppError(404, "not_found", "There is no such customer.")
         if to is None:
-            to = await _customer_email(access, customer_id)
+            to = await customer_email(access, customer_id)
     if to is None:
         raise AppError(422, "email_needed", "Give an email address to send it to.")
     message = EmailMessage(
@@ -292,7 +297,7 @@ async def draft_from_call(
     )
     if already:
         return {"drafted": False, "note": "This call already has a draft email for the owner."}
-    to = email.lower() if email else await _customer_email(access, call.customer_id)
+    to = email.lower() if email else await customer_email(access, call.customer_id)
     if to is None:
         return {
             "drafted": False,
@@ -386,7 +391,7 @@ async def _from_appointment(
     mode = await _mode(access, category)
     if mode == "off" or appointment.customer_id is None:
         return
-    to = await _customer_email(access, appointment.customer_id)
+    to = await customer_email(access, appointment.customer_id)
     if to is None:
         return
     profile = (await access.session.scalars(select(BusinessProfile))).one()

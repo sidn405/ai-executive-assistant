@@ -338,6 +338,94 @@ class InvalidSignature(Exception):
     pass
 
 
+@dataclass(frozen=True)
+class AccountState:
+    """A business's own account at the payment provider, as it is now."""
+
+    submitted: bool  # the owner finished giving their details
+    ready: bool  # it may take card payments
+
+
+@dataclass(frozen=True)
+class CardPayment:
+    """One payment page for an invoice, as the provider has it now."""
+
+    session_id: str
+    document_id: str | None  # as we labelled it when it was made
+    status: Literal["open", "processing", "paid", "expired"]
+    url: str | None  # while open
+    amount_cents: int
+    currency: str
+    payment_id: str | None = None
+    refunded_cents: int = 0
+    disputed: bool = False  # the customer's bank holds the money or took it back
+
+
+@dataclass(frozen=True)
+class CardNotice:
+    """Something changed in a business's account. As with `BillingNotice`, what it changed to is
+    always asked for. With neither a session nor a payment, the account itself changed."""
+
+    id: str
+    account_id: str
+    session_id: str | None = None
+    payment_id: str | None = None
+
+
+class CardPayments(Protocol):
+    """Customers paying a business, into the business's own account. Card details are typed on the
+    provider's page and never reach this application. Every method that contacts the provider raises
+    `BillingError`."""
+
+    @property
+    def name(self) -> str: ...
+
+    @property
+    def mode(self) -> Literal["mock", "test", "live"]:
+        """Only `live` takes real money."""
+        ...
+
+    def read_notice(self, payload: bytes, signature: str) -> CardNotice | None:
+        """None for a notice of no interest here. Raises `InvalidSignature` before looking at
+        anything unsigned."""
+        ...
+
+    async def create_account(self, *, tenant_id: UUID, name: str, email: str, again: str) -> str:
+        """`again` tells a wanted new account from a repeat of the same request."""
+        ...
+
+    async def onboarding(self, account_id: str, *, done_url: str, again_url: str) -> str:
+        """The provider's page where the owner gives their details. It works once, for minutes."""
+        ...
+
+    async def account(self, account_id: str) -> AccountState | None:
+        """None when the account is closed or no longer lets us in."""
+        ...
+
+    async def start(
+        self,
+        *,
+        account_id: str,
+        document_id: UUID,
+        amount_cents: int,
+        currency: str,
+        description: str,
+        fee_cents: int,
+        paid_url: str,
+        back_url: str,
+    ) -> CardPayment:
+        """A payment page that stays open for about an hour."""
+        ...
+
+    async def payment(self, account_id: str, session_id: str) -> CardPayment: ...
+
+    async def expire(self, account_id: str, session_id: str) -> None:
+        """Closes an open page. Does nothing if it was paid or closed meanwhile."""
+        ...
+
+    async def close(self) -> None: ...
+
+
 class BillingProvider(Protocol):
     """Takes payment for subscriptions. Card details never reach this application. Every method
     that contacts the provider raises `BillingError`."""

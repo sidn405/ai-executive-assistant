@@ -470,5 +470,3 @@ async def test_the_dashboard_counts_waiting_and_confirmed_appointments(
     figures = (await demo.get("dashboard/summary"))["appointments"]
     assert (figures["waiting"], figures["next_7_days"]) == (1, 2)
     assert figures["today"] in (0, 1, 2)  # depends on how close it is to midnight in Chicago
-    summary = await demo.get("dashboard/summary")
-    assert "appointments" not in {m["metric"] for m in summary["not_available"]}

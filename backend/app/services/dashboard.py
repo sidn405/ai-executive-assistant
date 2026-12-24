@@ -20,6 +20,7 @@ from app.models import (
     Conversation,
     Customer,
     Faq,
+    InvoicePayment,
     Lead,
     Service,
     Task,
@@ -32,29 +33,6 @@ from app.services.spending import Limits
 RECENT = 5
 
 Opening = Literal["open", "closed", "not_set"]
-Metric = Literal[
-    "calls_today",
-    "calls_answered",
-    "calls_missed",
-    "new_prospects",
-    "awaiting_approval",
-    "phone_minutes",
-    "appointments",
-    "important_emails",
-    "pending_tasks",
-    "outstanding_invoices",
-    "revenue",
-    "estimated_lead_value",
-    "time_saved",
-]
-
-# What cannot be counted yet, and the phase that brings it. Never sent as zero: a zero would say
-# that nobody called. Revenue and the estimated value of leads stay separate figures.
-NOT_AVAILABLE: dict[Metric, int] = {
-    "important_emails": 3,
-    "revenue": 4,  # payments are taken with Stripe in Phase 4
-    "time_saved": 4,
-}
 
 
 @dataclass(frozen=True)
@@ -113,12 +91,15 @@ class Amount:
 
 @dataclass(frozen=True)
 class Invoices:
-    """Issued invoices, and those the owner marked paid. Not revenue: no payment is taken here."""
+    """Issued invoices, those the owner marked paid, and revenue: money customers paid by card.
+    The three are never added together, nor to the estimated value of leads."""
 
     outstanding: int
     overdue: int  # outstanding and past their due date, in the business's time zone
     outstanding_amounts: Sequence[Amount]  # one per currency, never added together
-    paid_last_30_days: Sequence[Amount]  # marked paid by the owner
+    paid_last_30_days: Sequence[Amount]  # marked paid by the owner, so not known here
+    # Paid by card, less refunds and disputes, before fees. None while cards can't be taken.
+    received_last_30_days: Sequence[Amount] | None
     quotes_to_check: int  # drafted by the assistant, still drafts
 
 
@@ -144,7 +125,13 @@ class Summary:
     briefing: briefing.Briefing | None  # the same
 
 
-async def summary(access: Access, limits: Limits, *, now: datetime | None = None) -> Summary:
+async def summary(
+    access: Access,
+    limits: Limits,
+    *,
+    now: datetime | None = None,
+    card_mode: str | None = None,
+) -> Summary:
     session = access.session
     now = now or datetime.now(UTC)
     profile = (await session.scalars(select(BusinessProfile))).one()
@@ -204,17 +191,36 @@ async def summary(access: Access, limits: Limits, *, now: datetime | None = None
         )
         if access.role != "member"
         else None,
-        invoices=await _invoices(access, local.date()) if access.role != "member" else None,
+        invoices=await _invoices(access, local.date(), now, card_mode)
+        if access.role != "member"
+        else None,
         briefing=await briefing.gather(access, profile, local) if access.role != "member" else None,
     )
 
 
-async def _invoices(access: Access, today: date) -> Invoices:
+async def _received(access: Access, now: datetime, mode: str) -> list[Amount]:
+    net = func.sum(InvoicePayment.amount_cents - InvoicePayment.refunded_cents)
+    rows = await access.session.execute(
+        select(InvoicePayment.currency, net)
+        .where(
+            InvoicePayment.mode == mode,
+            InvoicePayment.status == "paid",
+            ~InvoicePayment.disputed,
+            InvoicePayment.paid_at > now - timedelta(days=30),
+        )
+        .group_by(InvoicePayment.currency)
+        .order_by(InvoicePayment.currency)
+    )
+    return [Amount(currency, int(cents)) for currency, cents in rows if cents]
+
+
+async def _invoices(access: Access, today: date, now: datetime, card_mode: str | None) -> Invoices:
     invoice = BillingDocument.kind == "invoice"
     issued = invoice & (BillingDocument.status == "issued")
     paid = (
         invoice
         & (BillingDocument.status == "paid")
+        & ~BillingDocument.paid_online
         & (BillingDocument.paid_on > today - timedelta(days=30))
     )
     counts = (
@@ -248,6 +254,7 @@ async def _invoices(access: Access, today: date) -> Invoices:
         quotes_to_check=counts[2],
         outstanding_amounts=[Amount(c, owed) for c, owed, _ in sums if owed],
         paid_last_30_days=[Amount(c, got) for c, _, got in sums if got],
+        received_last_30_days=await _received(access, now, card_mode) if card_mode else None,
     )
 
 

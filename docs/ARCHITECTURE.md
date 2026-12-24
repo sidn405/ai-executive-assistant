@@ -66,6 +66,7 @@ api/ (HTTP, WS)  ->  services/ (business rules)  ->  models/ (persistence)
 | `MailboxProvider` | Gmail, Microsoft Graph | Fixture inbox | 3 |
 | `EmbeddingProvider` | To be decided | Disabled (full-text only) | 3 |
 | `BillingProvider` | Stripe | Practice payments that ask for no card; Stripe's own test mode beside it | 4 |
+| `CardPayments` | Stripe Connect: customers pay into the business's own account | Practice payments that ask for no card; Stripe's own test mode beside it | 4 |
 
 Mock rules: mocks are selected explicitly by configuration, the UI shows a "Development mock" badge, and the
 application **refuses to start** in production if any mock is selected.
@@ -122,7 +123,7 @@ flowchart LR
   price, at that price; the owner checks, issues and sends it, and the assistant is told no price is agreed. A total is told back only when
   every price is one the owner marked shareable. A service priced by size (per unit, with an optional minimum, or in bands) needs the
   caller's size; `app/services/pricing.py` works out the line from the stored rate or band, the model never does the arithmetic, and a
-  size past the last band is left for the owner. `draft_email` (external_message) records a **draft** email to the caller, one per call,
+  size past the last band is left for the owner. `draft_payment_link` (financial) records a **draft** email with the payment link of the caller's own issued invoice, written from stored records, to the address already on their record; no rule can send it. `draft_email` (external_message) records a **draft** email to the caller, one per call,
   to the address on record or one the caller spelled out (marked as heard on the call); an owner or admin checks, edits and sends it, and
   the database refuses an assistant's email queued with no person approving it. Under deny none is offered or run. In a dashboard test
   conversation they check their input and record nothing.

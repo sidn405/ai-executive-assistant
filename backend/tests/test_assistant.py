@@ -186,8 +186,9 @@ async def test_owners_choose_what_the_assistant_may_do(shop: Shop, database: Dat
         "hold_appointment": "ask",
         "draft_quote": "ask",
         "draft_email": "ask",
+        "draft_payment_link": "ask",
     }
-    for key in ("hold_appointment", "draft_quote", "draft_email"):
+    for key in ("hold_appointment", "draft_quote", "draft_email", "draft_payment_link"):
         assert next(p for p in listed if p["key"] == key)["modes"] == ["ask", "deny"]
     refused(await choose(shop, draft_quote="allow"), 422, "mode_not_allowed")
 
@@ -196,6 +197,7 @@ async def test_owners_choose_what_the_assistant_may_do(shop: Shop, database: Dat
     modes = {p["key"]: p["mode"] for p in await shop.get("assistant/permissions")}
     assert (modes.pop("get_service_price"), modes.pop("hold_appointment")) == ("deny", "ask")
     assert (modes.pop("draft_quote"), modes.pop("draft_email")) == ("ask", "ask")
+    assert modes.pop("draft_payment_link") == "ask"
     assert set(modes.values()) == {"allow"}
 
     assert (await choose(shop)).status_code == 200  # leaving a tool out restores its default

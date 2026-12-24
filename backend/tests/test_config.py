@@ -53,6 +53,7 @@ def test_complete_production_settings_are_accepted() -> None:
         ({"billing_provider": "stripe"}, "STRIPE_SECRET_KEY"),
         (STRIPE | {"stripe_webhook_secret": None}, "STRIPE_WEBHOOK_SECRET"),
         (STRIPE | {"stripe_webhook_secret": "other"}, "must start with whsec_"),
+        (STRIPE | {"stripe_connect_webhook_secret": "other"}, "CONNECT_WEBHOOK_SECRET must start"),
         # Real money needs both the live key and the switch.
         (STRIPE | {"stripe_secret_key": "sk_" + "live_x"}, "must be a test key"),
         (STRIPE | {"stripe_live": True}, "must be a live key"),

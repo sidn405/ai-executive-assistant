@@ -1,9 +1,11 @@
 from datetime import date
+from typing import Literal
 
 from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.api.conversations import Conversation
+from app.api.payments import MaybeProvider
 from app.auth.dependencies import AppSettings
 from app.auth.tenancy import CurrentBusiness
 from app.services import dashboard as service
@@ -52,8 +54,13 @@ class Invoices(FromService):
     overdue: int = Field(description="Outstanding and past due, in the business's time zone")
     outstanding_amounts: list[Amount] = Field(description="One per currency, never added up")
     paid_last_30_days: list[Amount] = Field(
-        description="Invoices you marked paid. Not revenue: no payment is taken in the app yet"
+        description="Invoices you marked paid yourself. Not counted as revenue"
     )
+    received_last_30_days: list[Amount] | None = Field(
+        description="Revenue: paid by card, less refunds and disputed payments, before fees. Null "
+        "while the site takes no card payments. With test payments, not real money"
+    )
+    card_payments: Literal["off", "mock", "test", "live"] = "off"
     quotes_to_check: int = Field(description="Drafted by the assistant, still drafts")
 
 
@@ -104,11 +111,6 @@ class Briefing(FromService):
     quotes: int = Field(description="Drafted by the assistant, still drafts")
 
 
-class NotAvailable(BaseModel):
-    metric: service.Metric
-    phase: int
-
-
 class DashboardSummary(FromService):
     opening: service.Opening
     knowledge: Knowledge
@@ -121,13 +123,16 @@ class DashboardSummary(FromService):
     appointments: Appointments | None = Field(description="Null for members")
     invoices: Invoices | None = Field(description="Null for members")
     briefing: Briefing | None = Field(description="Null for members")
-    not_available: list[NotAvailable] = [
-        NotAvailable(metric=metric, phase=phase) for metric, phase in service.NOT_AVAILABLE.items()
-    ]
 
 
 @router.get("/summary")
-async def get_summary(current: CurrentBusiness, settings: AppSettings) -> DashboardSummary:
+async def get_summary(
+    current: CurrentBusiness, settings: AppSettings, cards: MaybeProvider
+) -> DashboardSummary:
     async with current.open("member") as access:
-        found = await service.summary(access, Limits.from_settings(settings))
-        return DashboardSummary.model_validate(found)
+        mode = cards.mode if cards else None
+        found = await service.summary(access, Limits.from_settings(settings), card_mode=mode)
+        summary = DashboardSummary.model_validate(found)
+        if summary.invoices and mode:
+            summary.invoices.card_payments = mode
+        return summary

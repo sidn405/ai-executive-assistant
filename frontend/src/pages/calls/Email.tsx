@@ -25,6 +25,7 @@ const modes: { value: Mode; label: string }[] = [
 const kinds: Record<CustomerEmail["category"], string> = {
   owner: "Written by you",
   assistant: "Drafted by your assistant on a call",
+  payment_link: "Payment link a caller asked for",
   appointment_confirmed: "Appointment confirmed",
   appointment_changed: "Appointment changed",
   appointment_reminder: "Appointment reminder",

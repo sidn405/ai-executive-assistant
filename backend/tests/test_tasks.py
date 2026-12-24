@@ -210,9 +210,6 @@ async def test_dashboard_counts_open_overdue_and_due_today(line: Line, demo: Sho
     figures = (await demo.get("dashboard/summary"))["tasks"]
     assert (figures["open"], figures["overdue"]) == (3, 1)
     assert figures["due_today"] in (0, 1)  # 0 only when "Soon" falls after local midnight
-    assert "pending_tasks" not in {
-        i["metric"] for i in (await demo.get("dashboard/summary"))["not_available"]
-    }
     await set_membership(line.database, demo, role="member")
     assert (await demo.get("dashboard/summary"))["tasks"] is None
 

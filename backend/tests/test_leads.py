@@ -176,7 +176,6 @@ async def test_estimates_are_counted_apart_from_revenue(line: Line, demo: Shop) 
         "without_estimate": 1,
         "won_last_30_days": 1,
     }
-    assert "revenue" in {i["metric"] for i in summary["not_available"]}
 
     await set_membership(line.database, demo, role="member")
     assert (await demo.get("dashboard/summary"))["leads"] is None

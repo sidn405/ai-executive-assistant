@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { Checkbox, Field, FormError, Select, TextArea, textButton } from "../../components/Form";
 import { Loading } from "../../components/Status";
 import { useBusiness, useProfile } from "../../hooks/useBusiness";
-import type { BillingDocument, CustomerItem, DocumentOptions, LineItem, Service } from "../../services/api";
+import type { BillingDocument, CustomerItem, DocumentOptions, InvoicePayments, LineItem, Service } from "../../services/api";
 import { formatMoney, parsePrice, storedPrices } from "../../services/money";
 import { CallerName } from "../calls/CallerName";
 import { OwnersOnly } from "../calls/OwnersOnly";
@@ -22,6 +22,7 @@ const statusLabel: Record<BillingDocument["status"], string> = {
   draft: "Draft", issued: "Issued", accepted: "Accepted", declined: "Declined", paid: "Marked paid", void: "Void",
 };
 
+const statusOf = (d: Pick<BillingDocument, "status" | "paid_online">) => d.paid_online ? "Paid by card" : statusLabel[d.status];
 export const title = (d: Pick<BillingDocument, "kind" | "number">) => d.number ? `${kindLabel[d.kind]} ${d.number}` : `Draft ${d.kind}`;
 const percent = (basisPoints: number) => `${basisPoints / 100}%`;
 const priceText = (cents: number) => (cents / 100).toFixed(2);
@@ -50,7 +51,8 @@ function Register() {
     <div className="space-y-8">
       <p className="text-muted">
         Prices come from your services. A price you change or type yourself is marked, and you confirm it before the document is issued.
-        Nothing is sent until you send it. Marking an invoice paid only records it: payments aren’t taken in the app yet.
+        Nothing is sent until you send it. Customers can pay invoices by card once you turn on{" "}
+        <Link to="/settings/payments" className="text-accent underline">online payments</Link>.
       </p>
       {toCheck.length > 0 && (
         <section aria-labelledby="to-check">
@@ -89,7 +91,7 @@ export function DocumentList({ documents, empty, showCustomer = true }: { docume
         <li key={d.id} className="flex flex-wrap items-baseline gap-x-4 gap-y-1 border-b border-line py-3 last:border-0">
           <Link to={`/quotes/${d.id}`} className="w-40 shrink-0 font-medium text-accent underline">{title(d)}</Link>
           <span className="min-w-0 flex-1 break-words">{showCustomer ? (d.customer_name ?? "Customer") : null}</span>
-          <span className="text-sm text-muted">{statusLabel[d.status]}{d.source === "assistant" ? ", by the assistant" : ""}</span>
+          <span className="text-sm text-muted">{statusOf(d)}{d.source === "assistant" ? ", by the assistant" : ""}</span>
           <span className="text-sm text-muted tabular-nums">{date.format(d.issued_on ? day(d.issued_on) : new Date(d.created_at))}</span>
           <span className="w-28 text-right font-medium tabular-nums">{formatMoney(d.total_cents, d.currency)}</span>
         </li>
@@ -249,7 +251,7 @@ function Document() {
           <dd><Link to={`/customers/${d.customer_id}`} className="text-accent underline">{d.customer_name ?? "Customer"}</Link></dd>
           <dt className="text-muted">Status</dt>
           <dd>
-            {statusLabel[d.status]}
+            {statusOf(d)}
             {d.source === "assistant" && (d.call_id
               ? <> (drafted by the assistant on <Link to={`/calls/${d.call_id}`} className="text-accent underline">a call</Link>)</>
               : " (drafted by the assistant on a call)")}
@@ -257,7 +259,7 @@ function Document() {
           {d.issued_on && <><dt className="text-muted">Issued</dt><dd>{longDate.format(day(d.issued_on))}</dd></>}
           {d.valid_until && <><dt className="text-muted">Valid until</dt><dd>{longDate.format(day(d.valid_until))}</dd></>}
           {d.due_on && <><dt className="text-muted">Due</dt><dd>{longDate.format(day(d.due_on))}</dd></>}
-          {d.paid_on && <><dt className="text-muted">Marked paid</dt><dd>{longDate.format(day(d.paid_on))}</dd></>}
+          {d.paid_on && <><dt className="text-muted">{d.paid_online ? "Paid" : "Marked paid"}</dt><dd>{longDate.format(day(d.paid_on))}</dd></>}
           {d.quote_id && <><dt className="text-muted">From</dt><dd><Link to={`/quotes/${d.quote_id}`} className="text-accent underline">the quote</Link></dd></>}
         </dl>
         {editing ? <NewDocument kind={d.kind} editing={d} close={() => setEditing(false)} /> : (
@@ -323,16 +325,55 @@ function Document() {
             )}
             {d.kind === "invoice" && d.status === "issued" && <>
               <button type="button" className={quiet} disabled={act.isPending}
-                onClick={closing("paid", "Record that this invoice has been paid? This only records it: no payment is taken in the app.")}>Mark paid</button>
+                onClick={closing("paid", "Record that this invoice was paid some other way? No payment is taken, and its payment link stops working.")}>Mark paid</button>
               <button type="button" className={quiet} disabled={act.isPending}
                 onClick={closing("void", "Void this invoice? It keeps its number, and can’t be sent or paid after this.")}>Void</button>
             </>}
-            {d.status !== "issued" && <p className="text-muted">{statusLabel[d.status]}.</p>}
+            {d.status !== "issued" && <p className="text-muted">{statusOf(d)}.</p>}
           </div>
         </section>
       )}
+      {d.kind === "invoice" && d.status !== "draft" && <CardPayments document={d} />}
       {d.status !== "draft" && d.status !== "void" && d.status !== "declined" && <Send document={d} />}
     </div>
+  );
+}
+
+function CardPayments({ document: d }: { document: BillingDocument }) {
+  const { api, key } = useBusiness();
+  const [copied, setCopied] = useState(false);
+  const found = useQuery({
+    queryKey: [...key, "documents", d.id, "payments", d.status],
+    queryFn: () => api.get<InvoicePayments>(`/documents/${d.id}/payments`),
+  });
+  if (!found.data) return found.error ? <Loading error={found.error} retry={found.refetch} /> : null;
+  const { pay_url, payments } = found.data;
+  if (d.status !== "issued" && payments.length === 0) return null;
+  return (
+    <section aria-labelledby="card-payments" className="rounded-lg border border-line bg-surface p-5">
+      <h2 id="card-payments" className="mb-2 font-medium">Card payments</h2>
+      {payments.map((p) => (
+        <div key={p.paid_at} className="mb-2">
+          <p>
+            {formatMoney(p.amount_cents, p.currency)} paid by card, {sentAt.format(new Date(p.paid_at))}
+            {p.mode !== "live" && <span className="text-muted"> (test payment, no real money)</span>}
+          </p>
+          <p className="text-sm text-muted">{formatMoney(p.fee_cents, p.currency)} site fee, plus Stripe’s own fee</p>
+          {p.refunded_cents > 0 && <p className="text-sm">{formatMoney(p.refunded_cents, p.currency)} refunded</p>}
+          {p.disputed && <p className="text-sm text-bad">The customer’s bank is disputing this payment. Answer it in your Stripe dashboard.</p>}
+          {p.unexpected && <p className="text-sm text-warn">This arrived after the invoice was already closed. You may need to refund it in your Stripe dashboard.</p>}
+        </div>
+      ))}
+      {d.status === "issued" && (pay_url ? (
+        <>
+          <p className="mb-3 text-muted">Emails of this invoice include its payment link. You can also copy the link and send it yourself. Anyone who has it can see the amount and pay.</p>
+          <button type="button" className={quiet} onClick={() => { void navigator.clipboard.writeText(pay_url).then(() => setCopied(true)); }}>Copy payment link</button>
+          <span role="status" className="ml-3 text-sm text-muted">{copied && "Copied"}</span>
+        </>
+      ) : (
+        <p className="text-muted">This invoice can’t be paid by card yet. See <Link to="/settings/payments" className="text-accent underline">online payments</Link>.</p>
+      ))}
+    </section>
   );
 }
 

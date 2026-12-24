@@ -13,6 +13,7 @@ from app.models.business import (
     Service,
 )
 from app.models.calendars import CalendarBusyTime, CalendarConnection, CalendarEventLink
+from app.models.card_payments import InvoicePayment, PaymentAccount, PaymentLink
 from app.models.conversation import (
     Conversation,
     Message,
@@ -68,6 +69,7 @@ __all__ = [
     "ExtraMinuteCharge",
     "Faq",
     "IndustryTemplate",
+    "InvoicePayment",
     "KnowledgeChunk",
     "KnowledgeDocument",
     "Lead",
@@ -75,6 +77,8 @@ __all__ = [
     "Message",
     "OutboxEvent",
     "OwnerLine",
+    "PaymentAccount",
+    "PaymentLink",
     "PhoneNumber",
     "Plan",
     "PlatformAccess",

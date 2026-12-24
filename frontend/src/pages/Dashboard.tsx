@@ -11,22 +11,6 @@ import { formatCents as money, formatCost, formatMoney } from "../services/money
 
 const openings = { open: "Open now", closed: "Closed now", not_set: "Not set" } as const;
 
-const metrics: Record<DashboardSummary["not_available"][number]["metric"], string> = {
-  calls_today: "Calls today",
-  calls_answered: "Calls answered",
-  calls_missed: "Missed calls",
-  new_prospects: "New prospects",
-  awaiting_approval: "Waiting for your approval",
-  phone_minutes: "Phone minutes used",
-  appointments: "Upcoming appointments",
-  important_emails: "Important unread emails",
-  pending_tasks: "Pending tasks",
-  outstanding_invoices: "Outstanding invoices",
-  revenue: "Revenue received",
-  estimated_lead_value: "Estimated value of leads",
-  time_saved: "Estimated time saved",
-};
-
 const when = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
 
@@ -66,7 +50,6 @@ function Overview({ data }: { data: DashboardSummary }) {
         <Readiness data={data} />
         <Recent conversations={data.recent_conversations} />
       </div>
-      <Later items={data.not_available} />
     </>
   );
 }
@@ -110,17 +93,23 @@ function amounts(list: { currency: string; cents: number }[]) {
 }
 
 function InvoiceFigures({ invoices }: { invoices: NonNullable<DashboardSummary["invoices"]> }) {
+  const received = invoices.received_last_30_days;
+  const live = invoices.card_payments === "live";
   return (
     <section aria-labelledby="invoices-now" className="mt-8">
       <div className="mb-3 flex items-baseline justify-between gap-4">
         <h2 id="invoices-now" className="font-medium">Quotes and invoices</h2>
         <Link to="/quotes" className="shrink-0 text-sm font-medium text-accent underline">Quotes and Invoices</Link>
       </div>
-      <dl className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <dl className={`grid grid-cols-1 gap-4 ${received ? "sm:grid-cols-2 xl:grid-cols-4" : "sm:grid-cols-3"}`}>
         <Figure label="Outstanding invoices" value={invoices.outstanding}
           note={`${amounts(invoices.outstanding_amounts)}${invoices.overdue ? `, ${invoices.overdue} past due` : ""}`} />
-        <Figure label="Marked paid, last 30 days" value={amounts(invoices.paid_last_30_days)}
-          note="As you recorded them. Not revenue: payments aren’t taken in the app yet" />
+        {received && (
+          <Figure label={live ? "Revenue received, last 30 days" : "Test payments, last 30 days"} value={amounts(received)}
+            note={live ? "Paid by card, less refunds, before fees" : "Practice only: no real money"} />
+        )}
+        <Figure label="Marked paid by you, last 30 days" value={amounts(invoices.paid_last_30_days)}
+          note={received ? "Paid some other way, as you recorded them" : "As you recorded them"} />
         <Figure label="Quotes to check" value={invoices.quotes_to_check} note="Drafted by the assistant on calls" />
       </dl>
     </section>
@@ -231,27 +220,6 @@ function Recent({ conversations }: { conversations: DashboardSummary["recent_con
           ))}
         </ul>
       )}
-    </section>
-  );
-}
-
-/** Figures that don't exist yet, without numbers: a zero would say that nobody called. */
-function Later({ items }: { items: DashboardSummary["not_available"] }) {
-  const phases = [...new Set(items.map((item) => item.phase))].sort();
-  return (
-    <section aria-labelledby="later" className="mt-10">
-      <h2 id="later" className="font-medium">Not built yet</h2>
-      <p className="mt-1 mb-4 text-sm text-muted">These figures will appear here when the part that records them is built.</p>
-      <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-        {phases.map((phase) => (
-          <div key={phase}>
-            <h3 className="mb-2 text-sm font-medium">Phase {phase}</h3>
-            <ul className="space-y-1 text-sm text-muted">
-              {items.filter((item) => item.phase === phase).map(({ metric }) => <li key={metric}>{metrics[metric]}</li>)}
-            </ul>
-          </div>
-        ))}
-      </div>
     </section>
   );
 }

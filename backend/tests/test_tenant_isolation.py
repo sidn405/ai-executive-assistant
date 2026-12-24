@@ -46,6 +46,9 @@ EXTRA_POLICIES = {
     ("outbox_events", "account_email", "INSERT", "vea_app"),
     ("outbox_events", "worker", "ALL", "vea_owner"),  # not available to the application role
     ("phone_numbers", "number_lookup", "SELECT", "vea_owner"),  # for tenant_for_number only
+    # For invoice_for_payment_link and tenant_for_payment_account only.
+    ("payment_links", "link_lookup", "SELECT", "vea_owner"),
+    ("payment_accounts", "account_lookup", "SELECT", "vea_owner"),
     # For erase_expired_call_transcripts only.
     ("calls", "transcript_retention", "ALL", "vea_owner"),
     ("conversations", "transcript_retention", "ALL", "vea_owner"),
@@ -76,6 +79,8 @@ OWNER_FUNCTIONS = {
     "platform_businesses",  # both refuse a session the operator hasn't unlocked, and log
     "platform_change_plan",
     "tenant_for_number",
+    "tenant_for_payment_account",
+    "invoice_for_payment_link",
 }
 TENANT_TABLES = sorted(
     (t for t in Base.metadata.tables.values() if t.name not in GLOBAL_TABLES),
@@ -204,6 +209,17 @@ ROWS: dict[str, Callable[[Business], dict[str, Any]]] = {
         "unit_price_cents": 22000,
         "line_total_cents": 22000,
         "price_exception": False,
+    },
+    "payment_accounts": lambda b: {"mode": "mock", "account_id": f"acct_{b.tenant_id.hex}"},
+    "payment_links": lambda b: {"document_id": b.document_id, "token": b.tenant_id.hex * 2},
+    "invoice_payments": lambda b: {
+        "document_id": b.document_id,
+        "mode": "mock",
+        "account_id": "acct_example",
+        "session_id": f"cs_{b.tenant_id.hex}",
+        "currency": "USD",
+        "amount_cents": 1000,
+        "fee_cents": 10,
     },
     "document_sends": lambda b: {"document_id": b.document_id, "to_email": "a@example.com"},
     "email_messages": lambda b: {
@@ -606,6 +622,9 @@ async def test_application_role_has_only_the_expected_rights(database: Database)
     }  # discarded, never deleted
     expected |= {"webhook_events": {"SELECT", "INSERT"}, "billing_accounts": {"SELECT", "INSERT"}}
     expected |= {"extra_minute_charges": read_write}
+    # Kept as the record of money received; a link never changes.
+    expected |= {"payment_accounts": read_write, "invoice_payments": read_write}
+    expected |= {"payment_links": {"SELECT", "INSERT"}}
     expected |= {"platform_access_log": {"SELECT", "INSERT"}}
     expected |= {"messages": {"SELECT", "INSERT"}, "usage_events": {"SELECT", "INSERT"}}
     async with database._engine.connect() as connection:

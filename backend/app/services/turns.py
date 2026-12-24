@@ -27,6 +27,8 @@ from app.integrations.ports import (
     ToolDefinition,
 )
 from app.services import assistant, conversations, plans, spending, toolbox
+from app.services.card_payments import PayLinks
+from app.utils.cards import hide_card_numbers
 
 log = structlog.get_logger()
 
@@ -63,6 +65,7 @@ class Turn:
     notes: Sequence[str] = ()  # our own remarks sent after the question, such as an interruption
     channel: Channel = "dashboard"
     embedder: Embedder | None = None  # for searching documents by meaning; words alone if None
+    pay_links: PayLinks | None = None
 
 
 async def prepare(
@@ -74,8 +77,10 @@ async def prepare(
     notes: Sequence[str] = (),
     channel: Channel = "dashboard",
     embedder: Embedder | None = None,
+    pay_links: PayLinks | None = None,
 ) -> Turn:
     """Everything that can be refused before a reply starts."""
+    question = hide_card_numbers(question)  # before it is stored or sent anywhere
     async with business.open("member") as access:
         if channel == "dashboard":
             await plans.check_chat(access)
@@ -86,12 +91,13 @@ async def prepare(
             limits,
             conversation_id,
             await assistant.get_instructions(access, channel),
-            await toolbox.offered(access, channel),
+            await toolbox.offered(access, channel, pay_links),
             history,
             question,
             notes,
             channel,
             embedder,
+            pay_links,
         )
 
 
@@ -217,7 +223,13 @@ async def _use(turn: Turn, use: Block, emit: Emit) -> Block:
     emit(Event("tool.started", {"label": label}))
     async with turn.business.open("member") as access:
         outcome = await toolbox.run(
-            access, use["name"], use["input"], turn.channel, turn.conversation_id, turn.embedder
+            access,
+            use["name"],
+            use["input"],
+            turn.channel,
+            turn.conversation_id,
+            turn.embedder,
+            turn.pay_links,
         )
     emit(Event("tool.finished", {"label": label}))
     if outcome.action:

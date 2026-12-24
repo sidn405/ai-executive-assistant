@@ -11,6 +11,8 @@ import { CreateBusiness } from "./pages/CreateBusiness";
 import { Dashboard } from "./pages/Dashboard";
 import { DevOutbox } from "./pages/DevOutbox";
 import { NotBuiltYet } from "./pages/NotBuiltYet";
+import { Pay } from "./pages/Pay";
+import { Payments } from "./pages/settings/Payments";
 import { CallDetail } from "./pages/calls/CallDetail";
 import { CallHistory } from "./pages/calls/CallHistory";
 import { Messages } from "./pages/calls/Messages";
@@ -48,6 +50,7 @@ const settingsTabs = [
   { path: "/settings/business", label: "Business details" },
   { path: "/settings/hours", label: "Hours" },
   { path: "/settings/calls", label: "Calls" },
+  { path: "/settings/payments", label: "Online payments" },
 ];
 const knowledgeTabs = [
   { path: "/knowledge", label: "Services and prices" },
@@ -63,6 +66,7 @@ export function App() {
         <Route path="/verify-email" element={<VerifyEmail />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/reset-password" element={<ResetPassword />} />
+        <Route path="/pay" element={<Pay />} />
       </Route>
       {import.meta.env.DEV && <Route path="/dev/outbox" element={<DevOutbox />} />}
       <Route element={<RequireAccount />}>
@@ -80,6 +84,7 @@ export function App() {
           <Route path="business" element={<BusinessDetails />} />
           <Route path="hours" element={<Hours />} />
           <Route path="calls" element={<Calls />} />
+          <Route path="payments" element={<Payments />} />
         </Route>
         <Route path="/receptionist" element={<Receptionist />} />
         <Route path="/calls" element={<CallHistory />} />
