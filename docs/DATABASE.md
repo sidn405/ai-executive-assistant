@@ -95,7 +95,7 @@ rows. `0005` adds conversations, messages, usage and the daily spending totals. 
 | `tenants` | `name`, `status` (onboarding, active, suspended, deleting), `is_demo`. RLS on `id` |
 | `industry_templates` | `key` unique, `name`, `content` jsonb (summary, greeting, services, question texts), `version`. Read-only to `vea_app`; changed by migration. Holds no prices or answers |
 | `platform_spend` | `day` (UTC) unique, `cost_micros` across all businesses. Says nothing about any one of them |
-| `plans` | The price levels: `key` unique, `name`, `position`, `price_cents` (a month, USD), `call_minutes`, `chats`, `extra_minute_cents` (none exactly when the plan has no call minutes), `daily_ai_limit_micros` (a safety limit). Added in `0025`. Read-only to `vea_app` |
+| `plans` | The price levels: `key` unique, `name`, `position`, `price_cents` (a month, USD), `call_minutes`, `chats`, `extra_minute_cents` (none exactly when the plan has no call minutes), `daily_ai_limit_micros` (a safety limit), `more_businesses` (whether its owner may add another; `0028`). Added in `0025`. Read-only to `vea_app` |
 | `platform_access_log` | What the operator did on the admin page: `user_id`, `action` (unlock, list, view, set_plan, change_plan), `business_id`, `reason` (always there for the last three), `changes`. Append-only for `vea_app`. Global because it covers every business; `business_id` is a note of which one, not a way to reach it. Added in `0026` |
 | `webhook_events` | `provider`, `event_key` (e.g. `voice:` and the call id); unique together. Written before the business is known, so it holds only the provider's id. `vea_app` may insert and read only |
 

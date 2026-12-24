@@ -37,7 +37,9 @@ async def test_a_visitor_sees_every_plan_cheapest_first(visitor: AsyncClient) ->
         "call_minutes",
         "chats",
         "extra_minute_cents",
+        "more_businesses",
     }
+    assert [p["more_businesses"] for p in found["plans"]] == [False, False, True, True]
 
 
 async def test_it_says_whether_real_cards_work(auth: Auth, visitor: AsyncClient) -> None:

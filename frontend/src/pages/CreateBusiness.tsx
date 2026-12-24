@@ -6,7 +6,7 @@ import { Loading } from "../components/Status";
 import { accountKey } from "../hooks/useAccount";
 import { useSelectBusiness } from "../hooks/useBusiness";
 import { useSignOut } from "../hooks/useSignOut";
-import { api, type Template } from "../services/api";
+import { api, type MayAdd, type Template } from "../services/api";
 import { localTimezone, timezoneOptions } from "../services/timezones";
 
 export function CreateBusiness() {
@@ -16,6 +16,7 @@ export function CreateBusiness() {
   const [industry, setIndustry] = useState("general");
   const [timezone, setTimezone] = useState(localTimezone);
   const templates = useQuery({ queryKey: ["templates"], queryFn: () => api.get<Template[]>("/industry-templates") });
+  const mayAdd = useQuery({ queryKey: ["may-add-business"], queryFn: () => api.get<MayAdd>("/tenants/may-add"), staleTime: 0 });
   const signOut = useSignOut();
   async function open(id: string, page: string) {
     await queryClient.invalidateQueries({ queryKey: accountKey });
@@ -34,11 +35,27 @@ export function CreateBusiness() {
   const busy = create.isPending || demo.isPending;
 
   if (!templates.data) return <Loading error={templates.error} retry={templates.refetch} />;
+  if (!mayAdd.data) return <Loading error={mayAdd.error} retry={mayAdd.refetch} />;
   const template = templates.data.find((t) => t.key === industry);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     create.mutate(String(new FormData(event.currentTarget).get("name")));
+  }
+
+  if (!mayAdd.data.allowed) {
+    return (
+      <>
+        <h1 className="mb-2 text-xl font-semibold">Add a business</h1>
+        <p className="mb-6 text-muted">To add another, one of your businesses needs the {mayAdd.data.plans.join(" or ")} plan. The new business then chooses a plan of its own.</p>
+        <FormError error={demo.error} />
+        <Link to="/billing" className="flex min-h-11 items-center justify-center rounded-md bg-accent px-4 font-medium text-surface hover:bg-accent-strong">See plans</Link>
+        {!businesses.some((b) => b.is_demo) && (
+          <button type="button" disabled={busy} onClick={() => demo.mutate()} className={`${textButton} mt-4 block`}>Add the demo business</button>
+        )}
+        <Link to="/settings" className={`${textButton} mt-2 inline-flex items-center`}>Go back</Link>
+      </>
+    );
   }
 
   return (

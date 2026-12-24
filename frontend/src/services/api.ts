@@ -5,6 +5,7 @@ export type AdminBoard = components["schemas"]["Board"];
 export type AdminBusiness = components["schemas"]["BusinessDetails"];
 export type AdminLock = components["schemas"]["Lock"];
 export type AdminLogEntry = components["schemas"]["LogEntry"];
+export type MayAdd = components["schemas"]["MayAdd"];
 export type Site = components["schemas"]["Site"];
 export type SessionInfo = components["schemas"]["SessionInfo"];
 export type DevMessage = components["schemas"]["DevMessage"];

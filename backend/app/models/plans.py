@@ -1,6 +1,13 @@
 from datetime import datetime
 
-from sqlalchemy import BigInteger, CheckConstraint, ForeignKey, SmallInteger, UniqueConstraint
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    ForeignKey,
+    SmallInteger,
+    UniqueConstraint,
+    false,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, TenantOwned, Updated, one_of
@@ -27,6 +34,8 @@ class Plan(Updated, Base):
     chats: Mapped[int]
     extra_minute_cents: Mapped[int | None]  # none when the plan has no calls
     daily_ai_limit_micros: Mapped[int] = mapped_column(BigInteger)  # a safety limit, not a promise
+    # Whether its owner may add another business, which then needs a plan of its own.
+    more_businesses: Mapped[bool] = mapped_column(server_default=false())
 
 
 class Subscription(Updated, TenantOwned, Base):

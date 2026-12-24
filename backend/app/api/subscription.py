@@ -27,6 +27,9 @@ class Plan(FromService):
     call_minutes: int = Field(description="Included each month; 0 means no live calls")
     chats: int = Field(description="Questions to the assistant from the dashboard, each month")
     extra_minute_cents: int | None = Field(description="For each call minute past the allowance")
+    more_businesses: bool = Field(
+        description="Whether its owner may add another business, on a plan of its own"
+    )
 
 
 class Usage(FromService):

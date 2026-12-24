@@ -242,6 +242,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tenants/may-add": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** May Add Business */
+        get: operations["may_add_business_api_v1_tenants_may_add_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tenants": {
         parameters: {
             query?: never;
@@ -1904,6 +1921,11 @@ export interface components {
              */
             extra_minute_cents: number | null;
             /**
+             * More Businesses
+             * @description Whether its owner may add another business, on a plan of its own
+             */
+            more_businesses: boolean;
+            /**
              * Daily Ai Limit Micros
              * @description The most Claude may cost a business in a day
              */
@@ -3359,6 +3381,16 @@ export interface components {
              */
             data: string;
         };
+        /** MayAdd */
+        MayAdd: {
+            /** Allowed */
+            allowed: boolean;
+            /**
+             * Plans
+             * @description Names of the plans that allow more than one business
+             */
+            plans: string[];
+        };
         /** Merge */
         Merge: {
             /**
@@ -3725,6 +3757,11 @@ export interface components {
              * @description For each call minute past the allowance
              */
             extra_minute_cents: number | null;
+            /**
+             * More Businesses
+             * @description Whether its owner may add another business, on a plan of its own
+             */
+            more_businesses: boolean;
         };
         /** PlanChoice */
         PlanChoice: {
@@ -4674,6 +4711,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Template"][];
+                };
+            };
+        };
+    };
+    may_add_business_api_v1_tenants_may_add_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MayAdd"];
                 };
             };
         };

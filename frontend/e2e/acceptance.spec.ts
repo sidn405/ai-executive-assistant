@@ -133,11 +133,17 @@ test("an owner changes plan, limits extra minutes, cancels and keeps the subscri
   await expect(page.getByText(/Choose a plan to start/)).toBeVisible();
   await subscribe(page, "Professional");
   await expect(page).toHaveURL(/\/billing$/);
+  await page.goto("/new-business");
+  await expect(page.getByText(/needs the Executive or Premier plan/)).toBeVisible();
+  await page.getByRole("link", { name: "See plans" }).click();
 
   await page.getByRole("button", { name: "Upgrade to Executive" }).click();
   await expect(page.getByText(/You pay \$(69|70)\.\d\d now for the rest of this period, then \$129\.99 a month/)).toBeVisible();
   await page.getByRole("button", { name: "Pay and upgrade" }).click();
   await expect(page.getByRole("heading", { name: "Executive plan" })).toBeVisible();
+  await page.goto("/new-business");
+  await expect(page.getByLabel("Business name")).toBeVisible();
+  await page.goto("/billing");
 
   await page.getByRole("button", { name: "Move down to Essential" }).click();
   await page.getByRole("button", { name: "Confirm" }).click();

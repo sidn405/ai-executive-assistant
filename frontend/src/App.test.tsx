@@ -27,6 +27,7 @@ function serve(answers: Record<string, Answer>) {
     "GET /dashboard/summary": () => Response.json(summary),
     "GET /auth/me": () => Response.json(account),
     "GET /health/ready": () => Response.json(ready),
+    "GET /tenants/may-add": () => Response.json({ allowed: true, plans: [] }),
     ...answers,
   };
   const fetch = vi.fn(async (url: string, init?: RequestInit) => {
@@ -867,7 +868,7 @@ test("the dashboard shows today's calls", async () => {
 
 const site = { payments: "test", plans: [
   { key: "essential", name: "Essential", price_cents: 2999, call_minutes: 0, chats: 150, extra_minute_cents: null },
-  { key: "professional", name: "Professional", price_cents: 6100, call_minutes: 1100, chats: 200, extra_minute_cents: 35 },
+  { key: "professional", name: "Professional", price_cents: 6100, call_minutes: 1100, chats: 200, extra_minute_cents: 35, more_businesses: true },
 ] };
 
 test("signed-out visitors see the home page, with the stored prices", async () => {
@@ -878,6 +879,7 @@ test("signed-out visitors see the home page, with the stored prices", async () =
   expect(screen.getByText("1,100 minutes of answered calls")).toBeTruthy();
   expect(screen.getByText("No phone answering")).toBeTruthy();
   expect(screen.getAllByText(/for each extra minute/)).toHaveLength(1);
+  expect(screen.getAllByText("Add more businesses, each on its own plan")).toHaveLength(1);
   expect(screen.getByText(/can’t be bought with a real card yet/)).toBeTruthy();
   for (const link of screen.getAllByRole("link", { name: "Create an account" })) expect(link.getAttribute("href")).toBe("/register");
   for (const link of screen.getAllByRole("link", { name: "Sign in" })) expect(link.getAttribute("href")).toBe("/login");
@@ -1004,6 +1006,18 @@ test("the demo business is offered once and always marked", async () => {
   open("/new-business");
   expect(await screen.findByRole("heading", { name: "Add a business" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Add the demo business" })).toBeNull();
+});
+
+test("an owner whose plan covers one business is told which plans allow more", async () => {
+  serve({
+    "GET /industry-templates": () => Response.json(templates),
+    "GET /tenants/may-add": () => Response.json({ allowed: false, plans: ["Executive", "Premier"] }),
+  });
+  open("/new-business");
+  expect(await screen.findByText(/needs the Executive or Premier plan/)).toBeTruthy();
+  expect(screen.getByRole("link", { name: "See plans" }).getAttribute("href")).toBe("/billing");
+  expect(screen.queryByLabelText("Business name")).toBeNull();
+  expect(screen.getByRole("button", { name: "Add the demo business" })).toBeTruthy();
 });
 
 test("a price is sent in cents for the selected business", async () => {

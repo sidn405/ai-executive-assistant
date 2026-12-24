@@ -30,6 +30,12 @@ trials of Google and Outlook with real accounts, and the owner's real-call check
 | B13 | Changing plan | A bigger plan starts at once and the difference for the rest of the period is paid at once; if the card is declined nothing changes. A smaller one starts with the next period and can be undone until then. Cancelling takes effect at the end of the period and can be undone until then |
 | B14 | When a price changes | Subscribers keep the price they signed up at until they change plan. Allowances and the extra-minute price change for everyone at once |
 | B15 | Whose record counts | Stripe's. Ours is a copy, refreshed after each change, each signed notice and every hour, so a repeated, late or lost notice does no harm |
+| B16 | More than one business | **Decided 24 December 2026.** An owner may add another business only while one of theirs is on Executive or Premier and that plan is in force. Each added business then needs a plan of its own. Demos don't count. Moving to a smaller plan later keeps the businesses already there. No limit while payments are off |
+| B17 | Customers paying invoices | **Decided 24 December 2026.** The money goes straight to the business's own Stripe account (Stripe Connect), and the site takes **1%**. The assistant can send a payment link for an issued invoice once the owner approves. It never hears, asks for or stores a card number, on a call or anywhere else |
+| B18 | Who gets what | **Decided 24 December 2026.** Newsletters: Professional, Executive and Premier, with a monthly limit that grows with the plan (figures to be agreed). Automations: Executive and Premier only. Appointment emails stay on every plan |
+| B19 | Newsletters and flyers | Only to customers recorded as having agreed, with the business's postal address and a working unsubscribe link in each one. The assistant may draft; the owner approves each send |
+| B20 | Supplies | There is no common way to order from every shop, and the app never holds a business's card for one. So: a list of supplies with a supplier and how often each is needed, then a prepared order for the owner to approve, emailed to the supplier. Recurring orders are prepared on time, never placed without a yes |
+| B21 | Integrations | **Decided 24 December 2026:** QuickBooks and Zapier, beside calendars, phone, email and Stripe. Each needs its own developer registration by the owner before it is built |
 
 ## Steps
 
@@ -39,10 +45,15 @@ trials of Google and Outlook with real accounts, and the owner's real-call check
 | 4.2 | **Admin page**, for the site's operator only: subscribers, plans, usage, costs | Every view of a subscriber's data is logged with a reason; an owner who isn't the operator gets nothing |
 | 4.3 | **Stripe**, in test mode: checkout, upgrades, downgrades, cancellation, failed cards, extra minutes, usage warnings by email | Each of these works in Stripe's test mode, and a replayed webhook changes nothing |
 | 4.4 | **Public home page**: what the product does, the four prices, sign-up | It states nothing unbuilt and no invented reviews or figures |
-| 4.5 | **Automations** | Replayed triggers run once; a self-triggering automation stops at its depth limit |
-| 4.6 | **Outbound calls** | No call is possible without consent, within-hours and purpose checks |
-| 4.7 | **The other 15 industry templates** | Each creates a working business with no made-up prices or answers |
-| 4.8 | **Acceptance** | The Phase 4 criteria in [ROADMAP.md](ROADMAP.md) are demonstrated |
+| 4.5 | **More than one business**, on Executive and Premier only | An owner on another plan can't add one, even by calling the API directly |
+| 4.6 | **Customers pay invoices online**, with 1% to the site; revenue on the dashboard | A paid invoice is marked paid once, however often Stripe says so; no card detail reaches the app; revenue counts only money received |
+| 4.7 | **Automations**: when something happens or on a schedule, send an email, add a task or prepare a document | Replayed triggers run once; a self-triggering automation stops at its depth limit |
+| 4.8 | **Newsletters and flyers** | Nobody who hasn't agreed, or has unsubscribed, can be sent one |
+| 4.9 | **Supplies and recurring orders** | No order leaves without the owner's approval |
+| 4.10 | **Integrations page, QuickBooks and Zapier** | Each connects, disconnects and shows its state; its access is limited to one business |
+| 4.11 | **Outbound calls** | No call is possible without consent, within-hours and purpose checks |
+| 4.12 | **The other 15 industry templates** | Each creates a working business with no made-up prices or answers |
+| 4.13 | **Acceptance** | The Phase 4 criteria in [ROADMAP.md](ROADMAP.md) are demonstrated |
 
 ## Progress
 
@@ -52,6 +63,7 @@ trials of Google and Outlook with real accounts, and the owner's real-call check
 | 4.2 | Built (23 December 2026). **Site administration**, at `/admin`, for the operator only; everyone else gets "Page not found". It lists every business with its plan, usage and Claude's cost, opens one after a reason is typed, sets a business's plan, and changes what a plan costs and includes. It never shows a business's customers, calls, messages or emails, and shows only the last four digits of its numbers. Opening the page, each look at the list, each business opened and each change go in an access log that the app can't edit or delete. Costs are Claude's only: phone, email and hosting aren't recorded. Changing a plan tells nobody and charges nobody. Twenty-one deliberate faults were each caught, two only after a test was tightened. Not yet tried on the live site, which needs the setup below |
 | 4.3 | Built (23 December 2026) and tried with Stripe itself in test mode (23 and 24 December 2026). On the live app: subscribing, an upgrade, a declined upgrade (nothing changed), a smaller plan, cancelling and keeping, a renewal, and a declined renewal with its email, put right by a new card. Extra minutes were tried through the app's Stripe code with a temporary customer: on the renewal's bill, on the next bill when late, and on a last bill after the plan ended, with a repeat adding nothing. **Only tested with pretend payments:** a replayed notice, the pause after 5 unpaid days, the notice that a plan has ended, and counting minutes from real calls into a bill. The **Subscription and Billing** page takes an owner to Stripe's payment page, shows what an upgrade costs before it is paid, moves down, cancels, keeps, and opens Stripe's page for the card and invoices. Owners are emailed at 80% and 100% of their minutes and chats. The admin page says who pays, and can't change a plan that is paid for. Card details never reach the app. Twenty-eight deliberate faults were each caught, one only after a test was tightened. **Not handled:** sales tax, refunds (done in Stripe) and plans paid by the year |
 | 4.4 | Built (24 December 2026). Signed out, `/` is a public home page: an example call labelled as made up, how to start, two real screens of the demo business, what the assistant won't do, and the four plans as stored, so a price changed on the admin page changes there too. While payments aren't live it says plans can't be bought with a real card yet. It says a number is connected for the business, because only the operator can do that. No reviews, customer counts, text messages or inbox reading. The product's name comes from the setting `PRODUCT_NAME`, sent as the page's title and shown on every page. Eleven deliberate faults were each caught. **Still missing before launch:** terms, a privacy policy and a contact address |
+| 4.5 | Built (24 December 2026). The rule is a setting on the plan (`plans.more_businesses`), checked by the server; the page for adding a business says which plans allow it. Eight deliberate faults were each caught |
 
 ## Turning on the admin page
 
