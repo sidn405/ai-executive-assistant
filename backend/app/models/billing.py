@@ -13,6 +13,7 @@ from sqlalchemy import (
     Numeric,
     SmallInteger,
     UniqueConstraint,
+    false,
     text,
 )
 from sqlalchemy.orm import Mapped, deferred, mapped_column
@@ -74,6 +75,7 @@ class BillingDocument(Updated, TenantOwned, Base):
         CheckConstraint("(status = 'draft') = (number IS NULL)", name="numbered_when_issued"),
         CheckConstraint("(status = 'draft') = (issued_on IS NULL)", name="issued_on"),
         CheckConstraint("(status = 'paid') = (paid_on IS NOT NULL)", name="paid_on"),
+        CheckConstraint("NOT paid_online OR status = 'paid'", name="paid_online"),
         CheckConstraint("quote_id IS NULL OR kind = 'invoice'", name="quote_for_invoices"),
         CheckConstraint("tax_rate_bp BETWEEN 0 AND 10000", name="tax_rate_bp"),
         CheckConstraint("char_length(notes) <= 2000", name="notes_length"),
@@ -110,6 +112,8 @@ class BillingDocument(Updated, TenantOwned, Base):
     valid_until: Mapped[date | None]  # quotes
     due_on: Mapped[date | None]  # invoices
     paid_on: Mapped[date | None]
+    # By card through the payment provider. Otherwise the owner marked it paid.
+    paid_online: Mapped[bool] = mapped_column(server_default=false())
     closed_at: Mapped[datetime | None]  # accepted, declined, paid or void
     created_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
     issued_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))

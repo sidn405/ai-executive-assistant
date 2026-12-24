@@ -25,6 +25,8 @@ BILLING_CHECK = "billing_check"  # hourly, for each business with a plan
 BILLING_SYNC = "billing_sync"  # after the payment provider says something changed
 BILLING_EMAIL = "billing_email"
 EXTRA_MINUTES = "extra_minutes"
+PAYMENT_SYNC = "payment_sync"  # after a customer pays an invoice, or might have
+PAYMENT_EMAIL = "payment_email"
 # The caller's last words can still be being stored when Twilio reports the end of the call.
 SUMMARY_DELAY = timedelta(seconds=15)
 AccountEmailPurpose = Literal["verify", "reset", "password_changed"]

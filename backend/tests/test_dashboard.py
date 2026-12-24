@@ -45,14 +45,6 @@ async def test_a_new_business_has_nothing_to_show(shop: Shop) -> None:
     }
 
 
-async def test_unbuilt_figures_are_named_without_a_number(shop: Shop) -> None:
-    missing = (await summary(shop))["not_available"]
-    assert all(set(item) == {"metric", "phase"} and item["phase"] > 2 for item in missing)
-    # Revenue waits for invoices; the estimate of leads is counted, as its own figure.
-    assert "revenue" in {i["metric"] for i in missing}
-    assert not {"calls_today", "estimated_lead_value"} & {i["metric"] for i in missing}
-
-
 async def test_only_what_the_assistant_can_use_is_counted(shop: Shop) -> None:
     priced = {"price_type": "fixed", "price_minor": 12000}
     for service in (

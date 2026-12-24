@@ -79,6 +79,12 @@ TOOLS = catalog(
         "Draft an email a caller asks for, for you to check and send",
         "external_message",
     ),
+    # Financial: under "ask" it only drafts the email. The customer pays on the provider's page.
+    Tool(
+        "draft_payment_link",
+        "Draft an email with an invoice's payment link, for you to check and send",
+        "financial",
+    ),
     # Phone calls only. Each also follows the answering rules.
     Tool(
         "transfer_call",

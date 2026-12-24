@@ -12,6 +12,7 @@ CATEGORIES = (
     "appointment_confirmed",
     "appointment_changed",
     "appointment_reminder",
+    "payment_link",  # asked for on a call, written from the invoice: also always waits
 )
 # Made from stored records, so a business may let these go without asking.
 RULE_CATEGORIES = ("appointment_confirmed", "appointment_changed", "appointment_reminder")
@@ -37,7 +38,7 @@ class EmailMessage(Updated, TenantOwned, Base):
         CheckConstraint("(status = 'sent') = (sent_at IS NOT NULL)", name="sent_at"),
         # Nothing the assistant wrote leaves without a person approving it.
         CheckConstraint(
-            "category <> 'assistant' OR status IN ('draft', 'discarded') "
+            "category NOT IN ('assistant', 'payment_link') OR status IN ('draft', 'discarded') "
             "OR approved_by IS NOT NULL",
             name="assistant_approved",
         ),

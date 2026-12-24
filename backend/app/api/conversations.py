@@ -9,6 +9,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from app.api.fields import Input, LongText
+from app.api.payments import pay_links
 from app.auth.dependencies import AppSettings, Limiter
 from app.auth.rate_limit import CHAT
 from app.auth.tenancy import CurrentBusiness
@@ -86,6 +87,7 @@ async def send_message(
         conversation_id,
         body.text,
         embedder=resources.embedder,
+        pay_links=pay_links(request, settings),
     )
     events = turns.start(turn, resources.running)
 

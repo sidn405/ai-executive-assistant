@@ -25,6 +25,7 @@ async def main() -> None:
             resources.embedder,
             calendars=resources.calendars,
             billing=resources.billing,
+            card_payments=resources.card_payments,
         ).run()
     finally:
         await resources.close()

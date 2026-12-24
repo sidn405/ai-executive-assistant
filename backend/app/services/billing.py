@@ -320,6 +320,22 @@ async def close(access: Access, document_id: UUID, outcome: Outcome) -> None:
     audit.record(access, f"{document.kind}.{outcome}", target=document_id)
 
 
+async def paid_by_card(access: Access, document: BillingDocument) -> None:
+    """Called with the invoice locked and still open, once the payment provider has the money."""
+    day = await today(access)
+    document.status = "paid"
+    document.paid_online = True
+    document.closed_at = func.now()
+    document.paid_on = day
+    audit.record(
+        access,
+        "invoice.paid",
+        target=document.id,
+        changes={"by": "card", "total_cents": document.total_cents},
+        actor_type="system",
+    )
+
+
 async def invoice_from_quote(access: Access, quote_id: UUID) -> UUID:
     quote = await get_document(access, quote_id)
     if quote.document.kind != "quote" or quote.document.status not in ("issued", "accepted"):

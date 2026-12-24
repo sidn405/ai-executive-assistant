@@ -11,13 +11,15 @@ from uuid import UUID
 from fastapi import APIRouter, Response
 from pydantic import BaseModel, Field, StringConstraints
 
+from app.api import payments
 from app.api.fields import Changes, Input, OptionalEmail, OptionalText, Question
 from app.auth.tenancy import Access, CurrentBusiness, LinkedBusiness
 from app.errors import AppError
+from app.integrations.ports import BillingError
 from app.integrations.weasyprint import UnusableImage, clean_logo
 from app.models import DocumentSend, DocumentSettings
 from app.services import billing as service
-from app.services import document_emails, document_pdf
+from app.services import card_payments, document_emails, document_pdf
 
 Cents = Annotated[int, Field(strict=True, ge=0, le=100_000_000, description="In cents")]
 Quantity = Annotated[Decimal, Field(gt=0, le=99999, max_digits=7, decimal_places=2)]
@@ -69,6 +71,7 @@ class Document(BaseModel):
     valid_until: date | None
     due_on: date | None
     paid_on: date | None
+    paid_online: bool = Field(description="By card. Otherwise it was marked paid by hand")
     created_at: datetime
     lines: list[LineItem] | None = Field(description="Only when one document is read")
     sends: list[DocumentEmail] | None = Field(
@@ -179,6 +182,7 @@ def document(
         valid_until=d.valid_until,
         due_on=d.due_on,
         paid_on=d.paid_on,
+        paid_online=d.paid_online,
         created_at=d.created_at,
         lines=[
             LineItem(
@@ -349,9 +353,21 @@ async def issue(document_id: UUID, current: CurrentBusiness, body: Issue | None 
 
 
 @router.post("/documents/{document_id}/close")
-async def close(document_id: UUID, body: Closing, current: CurrentBusiness) -> Document:
+async def close(
+    document_id: UUID, body: Closing, current: CurrentBusiness, provider: payments.MaybeProvider
+) -> Document:
     """Quotes: accepted or declined. Invoices: paid (as recorded by the owner; no payment is
-    taken) or void. `409 not_issued`, `422 wrong_outcome`."""
+    taken) or void. `409 not_issued`, also when a customer has just paid it by card;
+    `422 wrong_outcome`. A payment page the customer has open is closed first, so
+    `503 payments_unavailable` if the provider can't be reached to do that."""
+    if provider and body.outcome in service.OUTCOMES["invoice"]:
+        # Kept apart, so that a payment found here is stored even though the change is refused.
+        try:
+            async with current.open("admin") as access:
+                await service.get_document(access, document_id)
+                await card_payments.stop(access, provider, document_id)
+        except BillingError as error:
+            raise payments.refusal(error) from error
     async with current.open("admin") as access:
         await service.close(access, document_id, body.outcome)
         return await full(access, document_id)

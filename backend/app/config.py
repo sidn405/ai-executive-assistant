@@ -69,6 +69,8 @@ class Settings(BaseSettings):
     billing_provider: Literal["off", "mock", "stripe"] = "off"
     stripe_secret_key: SecretStr | None = None
     stripe_webhook_secret: SecretStr | None = None
+    # For notices about businesses' own accounts. Without it their customers can't pay online.
+    stripe_connect_webhook_secret: SecretStr | None = None
     # Must be turned on together with a live key, so real money is never taken by accident.
     stripe_live: bool = False
 
@@ -181,6 +183,9 @@ class Settings(BaseSettings):
             )
         if not self.stripe_webhook_secret.get_secret_value().startswith("whsec_"):
             problems.append("STRIPE_WEBHOOK_SECRET must start with whsec_")
+        connect = self.stripe_connect_webhook_secret
+        if connect and not connect.get_secret_value().startswith("whsec_"):
+            problems.append("STRIPE_CONNECT_WEBHOOK_SECRET must start with whsec_")
         return problems
 
 

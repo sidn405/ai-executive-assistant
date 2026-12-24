@@ -13,7 +13,6 @@ const summary = {
   opening: "closed", conversations_today: 2, spending: { used_micros: 4000, limit_micros: 1_000_000 },
   knowledge: { services: 3, prices: 1, answers: 0, suggestions: 4, has_hours: true, has_contact: false },
   recent_conversations: [{ id: "c9", title: "How much is a clean?", updated_at: "2027-01-01T00:00:00Z" }],
-  not_available: [{ metric: "calls_today", phase: 2 }, { metric: "revenue", phase: 3 }, { metric: "estimated_lead_value", phase: 3 }],
 };
 
 type Answer = () => Response;
@@ -75,7 +74,7 @@ test("a fault switch that is on is announced", async () => {
   expect(await screen.findByText(/Fault switch on for testing: Claude switched off/)).toBeTruthy();
 });
 
-test("the dashboard shows real figures and gives none for what isn’t built", async () => {
+test("the dashboard shows real figures and none that nothing measures", async () => {
   serve({});
   open("/");
   expect(await screen.findByText("Closed now")).toBeTruthy();
@@ -84,9 +83,7 @@ test("the dashboard shows real figures and gives none for what isn’t built", a
   expect(screen.getByText("4 of 6 done")).toBeTruthy();
   expect(screen.getByRole("link", { name: "Answer a common question, to do" }).getAttribute("href")).toBe("/knowledge/faqs");
   expect(screen.getByRole("link", { name: /How much is a clean/ }).getAttribute("href")).toBe("/assistant/chat?c=c9");
-  const later = screen.getByRole("region", { name: "Not built yet" });
-  expect(later.textContent).toContain("Calls today");
-  expect(later.textContent?.replace(/Phase \d/g, "")).not.toMatch(/\d/);
+  expect(screen.queryByText(/time saved/i)).toBeNull(); // nothing measures it
 });
 
 test("members see no cost, and a failed dashboard can be retried", async () => {
@@ -659,17 +656,95 @@ test("a new quote takes stored prices and marks one that was changed", async () 
   });
 });
 
-test("the dashboard shows invoices marked paid apart from revenue", async () => {
-  const invoices = {
-    outstanding: 2, overdue: 1, outstanding_amounts: [{ currency: "USD", cents: 48000 }],
-    paid_last_30_days: [{ currency: "USD", cents: 24000 }], quotes_to_check: 1,
-  };
-  serve({ "GET /dashboard/summary": () => Response.json({ ...summary, invoices }) });
+const invoiceFigures = {
+  outstanding: 2, overdue: 1, outstanding_amounts: [{ currency: "USD", cents: 48000 }],
+  paid_last_30_days: [{ currency: "USD", cents: 24000 }], quotes_to_check: 1,
+  received_last_30_days: null, card_payments: "off",
+};
+
+test.each([
+  ["off", null, null],
+  ["test", [{ currency: "USD", cents: 9900 }], "Test payments, last 30 days"],
+  ["live", [{ currency: "USD", cents: 9900 }], "Revenue received, last 30 days"],
+])("with card payments %s, revenue stays apart from invoices marked paid", async (card_payments, received_last_30_days, label) => {
+  serve({ "GET /dashboard/summary": () => Response.json({ ...summary, invoices: { ...invoiceFigures, card_payments, received_last_30_days } }) });
   open("/");
   expect(await screen.findByText("$480.00, 1 past due")).toBeTruthy();
   expect(screen.getByText("$240.00")).toBeTruthy();
-  expect(screen.getByText(/Not revenue: payments aren’t taken in the app yet/)).toBeTruthy();
   expect(screen.getByText("Quotes to check")).toBeTruthy();
+  expect(screen.queryByText("$99.00") != null).toBe(label != null);
+  if (label) expect(screen.getByText(label)).toBeTruthy();
+  if (label !== "Revenue received, last 30 days") expect(screen.queryByText(/Revenue received/)).toBeNull();
+  expect(screen.queryByText("Not built yet")).toBeNull();
+});
+
+const token = "t".repeat(43);
+const bill = { business: "Example Co", number: "1001", total_cents: 24000, currency: "USD", due_on: "2027-01-15", state: "payable", mode: "live" };
+
+function leaving() {
+  const assign = vi.fn();
+  vi.stubGlobal("location", { ...window.location, assign });
+  return assign;
+}
+
+test("a customer opens a payment link without signing in and is sent to Stripe’s page", async () => {
+  const assign = leaving();
+  const fetch = serve({ ...signedOut, "POST /pay/view": () => Response.json(bill), "POST /pay/start": () => Response.json({ url: "https://checkout.example/1" }) });
+  open(`/pay#${token}`);
+  expect(await screen.findByRole("heading", { name: "Example Co" })).toBeTruthy();
+  expect(screen.queryByText(/test page/)).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Pay $240.00 by card" }));
+  await waitFor(() => expect(assign).toHaveBeenCalledWith("https://checkout.example/1"));
+  expect(sent(fetch, "POST", "/pay/view")?.body).toEqual({ token, check: false });
+  expect(fetch.mock.calls.every(([url]) => !url.includes(token))).toBe(true); // never in an address a server logs
+});
+
+test.each([
+  ["paid", "Paid. Thank you."],
+  ["processing", /being processed/],
+  ["void", /cancelled, so there is nothing to pay/],
+  ["unavailable", /can’t be paid by card right now/],
+])("a payment page for an invoice that is %s has no pay button", async (state, words) => {
+  const fetch = serve({ ...signedOut, "POST /pay/view": () => Response.json({ ...bill, state, mode: "test" }) });
+  open(`/pay?done=1#${token}`);
+  expect(await screen.findByText(words)).toBeTruthy();
+  expect(screen.getByText(/No real money is taken/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /Pay/ })).toBeNull();
+  expect(sent(fetch, "POST", "/pay/view")?.body).toEqual({ token, check: true });
+});
+
+test("a broken payment link says so", async () => {
+  serve({ ...signedOut, "POST /pay/view": problem(404, "no_such_link", "This payment link isn't valid. Check the address.") });
+  open("/pay#short");
+  expect(await screen.findByText("This link is incomplete")).toBeTruthy();
+  cleanup();
+  open(`/pay#${token}`);
+  expect(await screen.findByText(/This payment link isn't valid/)).toBeTruthy();
+});
+
+test("an owner connects Stripe, comes back and can switch payments off", async () => {
+  const assign = leaving();
+  let now = { mode: "live", state: "none", enabled: true, fee_bp: 100 };
+  const fetch = serve({
+    "GET /online-payments": () => Response.json(now),
+    "POST /online-payments/connect": () => Response.json({ url: "https://connect.example/1" }),
+    "POST /online-payments/refresh": () => Response.json(now),
+    "PUT /online-payments/enabled": () => { now = { ...now, enabled: false }; return Response.json(now); },
+  });
+  open("/settings/payments");
+  expect(await screen.findByText("Not connected")).toBeTruthy();
+  expect(screen.getByText(/The site keeps 1% of each payment/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Connect Stripe" }));
+  await waitFor(() => expect(assign).toHaveBeenCalledWith("https://connect.example/1"));
+  cleanup();
+  now = { ...now, state: "ready" };
+  open("/settings/payments?back=1");
+  expect(await screen.findByText("On: customers can pay by card")).toBeTruthy();
+  await waitFor(() => expect(sent(fetch, "POST", "/online-payments/refresh")).toBeTruthy());
+  const stop = screen.getByRole<HTMLButtonElement>("button", { name: "Stop taking card payments" });
+  await waitFor(() => expect(stop.disabled).toBe(false));
+  fireEvent.click(stop);
+  expect(await screen.findByText("Off: payment links don’t work")).toBeTruthy();
 });
 
 const anAppointment = {

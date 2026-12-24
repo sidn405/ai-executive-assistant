@@ -11,9 +11,7 @@ from app.api.fields import Changes, Email, EmailBody, Input, Name
 from app.auth.tenancy import CurrentBusiness
 from app.services import customer_emails as service
 
-Category = Literal[
-    "owner", "assistant", "appointment_confirmed", "appointment_changed", "appointment_reminder"
-]
+Category = service.Category
 RuleCategory = Literal["appointment_confirmed", "appointment_changed", "appointment_reminder"]
 Mode = Literal["off", "draft", "send"]
 
@@ -22,7 +20,7 @@ class CustomerEmail(BaseModel):
     id: UUID
     category: Category = Field(
         description="Who or what wrote it: a person, the assistant on a call, or a rule's "
-        "appointment email"
+        "appointment email, or a payment link a caller asked for"
     )
     status: Literal["draft", "queued", "sent", "discarded"]
     to_email: str

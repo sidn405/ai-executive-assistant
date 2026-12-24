@@ -21,6 +21,7 @@ from app.database import Database
 from app.errors import AppError
 from app.integrations.ports import CallProvider, Embedder, LanguageModel, Started
 from app.services import calls, owner_line, owner_tools, spending, turns
+from app.services.card_payments import PayLinks
 
 log = structlog.get_logger()
 
@@ -83,11 +84,12 @@ class LiveCall:
         speak: Speak,
         hand_over: HandOver,
         embedder: Embedder | None = None,
+        pay_links: PayLinks | None = None,
     ) -> None:
         self._database, self._redis, self._model = database, redis, model
         self._limits, self._provider, self._speak = limits, provider, speak
         self._hand_over = hand_over
-        self._embedder = embedder
+        self._embedder, self._pay_links = embedder, pay_links
         self._call_sid = ""
         self._business: calls.Business | None = None
         self._line: OpensBusiness | None = None
@@ -173,6 +175,7 @@ class LiveCall:
                 notes,
                 "owner" if self._owner else "phone",
                 self._embedder,
+                self._pay_links,
             )
         except AppError as error:
             log.warning("call_turn_refused", code=error.code)

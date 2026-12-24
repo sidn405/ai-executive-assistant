@@ -17,7 +17,7 @@ from app.database import Database
 from app.errors import AppError
 from app.integrations.ports import Attachment, TransactionalMailer
 from app.models import BusinessProfile, CustomerContact, DocumentSend
-from app.services import audit, billing, document_pdf, outbox
+from app.services import audit, billing, card_payments, document_pdf, outbox
 from app.services.billing import DocumentRow
 from app.services.calls import CallerLine
 
@@ -84,7 +84,11 @@ async def sends(access: Access, document_id: UUID) -> list[DocumentSend]:
 
 
 async def send(
-    database: Database, mailer: TransactionalMailer, tenant_id: UUID, send_id: UUID
+    database: Database,
+    mailer: TransactionalMailer,
+    tenant_id: UUID,
+    send_id: UUID,
+    links: card_payments.PayLinks | None = None,
 ) -> None:
     async with CallerLine(database, tenant_id).open("member") as access:
         session = access.session
@@ -97,10 +101,13 @@ async def send(
         profile = (await session.scalars(select(BusinessProfile))).one()
         content = await document_pdf.pdf(access, row)
         business = " ".join(profile.display_name.split())
+        pay_url = await card_payments.pay_url(access, links, row.document)
         await mailer.send(
             to=found.to_email,
             subject=subject(row, business),
-            text=text(row, business, found.message, replies=profile.email is not None),
+            text=text(
+                row, business, found.message, replies=profile.email is not None, pay_url=pay_url
+            ),
             idempotency_key=f"document-send-{send_id}",
             sender_name=business,
             reply_to=profile.email,
@@ -116,7 +123,14 @@ def subject(row: DocumentRow, business: str) -> str:
     return f"{title} {row.number_text} from {business}"
 
 
-def text(row: DocumentRow, business: str, message: str | None, *, replies: bool) -> str:
+def text(
+    row: DocumentRow,
+    business: str,
+    message: str | None,
+    *,
+    replies: bool,
+    pay_url: str | None = None,
+) -> str:
     d = row.document
     title = document_pdf.TITLES[d.kind].lower()
     lines = [message.strip(), ""] if message and message.strip() else []
@@ -128,6 +142,8 @@ def text(row: DocumentRow, business: str, message: str | None, *, replies: bool)
         lines.append(f"Due by {document_pdf.day(d.due_on)}.")
     elif d.valid_until and d.status == "issued":
         lines.append(f"Valid until {document_pdf.day(d.valid_until)}.")
+    if pay_url:
+        lines += ["", "Pay online by card:", pay_url]
     lines += ["", "The PDF is attached."]
     if replies:
         lines.append(f"Reply to this email to reach {business}.")

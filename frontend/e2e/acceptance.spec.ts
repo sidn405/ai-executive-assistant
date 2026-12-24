@@ -223,6 +223,45 @@ test("a visitor reads the home page, sees the prices and goes to sign up", async
   expect(problems).toEqual([]);
 });
 
+test("a customer pays an invoice from its link, and it is marked paid", async ({ page, browser }) => {
+  page.on("dialog", (dialog) => void dialog.accept());
+  await signUp(page);
+  await addDemo(page);
+  await page.goto("/settings/payments");
+  await expect(page.getByText("Not connected")).toBeVisible();
+  await page.getByRole("button", { name: "Connect Stripe" }).click();
+  await expect(page.getByText("On: customers can pay by card")).toBeVisible();
+  await expect(page.getByText(/no real money is taken/)).toBeVisible();
+
+  const invoice = await page.evaluate(async () => {
+    const me = await (await fetch("/api/v1/auth/me")).json() as { businesses: { id: string }[] };
+    const headers = { "Content-Type": "application/json", "X-Requested-With": "vea", "X-Tenant-Id": me.businesses[0]?.id ?? "" };
+    const post = async (path: string, body: object) => await (await fetch(`/api/v1/${path}`, { method: "POST", headers, body: JSON.stringify(body) })).json() as { id: string };
+    const customer = await post("customers", { display_name: "Avery Example", email: "avery@example.com" });
+    const lines = [{ description: "Window clean", quantity: "1", unit_price_cents: 8550 }];
+    return (await post("documents", { kind: "invoice", customer_id: customer.id, lines })).id;
+  });
+  await page.goto(`/quotes/${invoice}`);
+  await page.getByLabel(/I’ve checked the price/).check();
+  await page.getByRole("button", { name: "Issue invoice" }).click();
+  await expect(page.getByRole("button", { name: "Copy payment link" })).toBeVisible();
+  await page.getByRole("button", { name: "Send invoice" }).click();
+
+  const customer = await newPage(browser);
+  await openEmailedLink(customer, "avery@example.com", /invoice/i);
+  await expect(customer.getByRole("heading", { name: "Bright Harbor Cleaning" })).toBeVisible();
+  await customer.getByRole("button", { name: "Pay $85.50 by card" }).click();
+  await expect(customer.getByText("Paid. Thank you.")).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByText("Paid by card").first()).toBeVisible();
+  await expect(page.getByText(/\$85\.50 paid by card/)).toBeVisible();
+  await expect(page.getByText(/\$0\.86 site fee/)).toBeVisible();
+  await page.getByRole("link", { name: "Dashboard" }).click();
+  await expect(page.getByText("Test payments, last 30 days")).toBeVisible();
+  await expect(page.getByText("$85.50")).toBeVisible();
+});
+
 test("every page fits a phone, a tablet and a desktop in both themes", async ({ page }) => {
   test.slow();
   const problems: string[] = [];
@@ -233,7 +272,7 @@ test("every page fits a phone, a tablet and a desktop in both themes", async ({ 
   await page.goto("/assistant/chat");
   await ask(page, "Do you bring your own supplies, and could somebody come every second Thursday afternoon from January?");
   const pages = ["/", "/assistant", "/assistant/permissions", "/assistant/chat", "/knowledge", "/knowledge/faqs",
-    "/settings", "/settings/business", "/settings/hours", "/calls", "/new-business"];
+    "/settings", "/settings/business", "/settings/hours", "/settings/payments", "/calls", "/pay", "/new-business"];
   for (const theme of ["light", "dark"]) {
     await page.evaluate((value) => localStorage.setItem("vea-theme", value), theme);
     for (const path of pages) {

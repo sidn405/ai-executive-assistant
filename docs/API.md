@@ -70,7 +70,7 @@ Request bodies are limited to 4 MB, except an uploaded document (14 MB, a 10 MB 
 | `PATCH /documents/{id}` | Admin | Drafts only: `customer_id`, `lines` (replaces them all), `notes`, `tax_rate_bp`. `409 not_draft` |
 | `DELETE /documents/{id}` | Admin | Drafts only. Issued documents are kept. `409 not_draft` |
 | `POST /documents/{id}/issue` | Admin | Gives the next number (Q-0001, INV-0001, without gaps), today's date, and a valid-until or due date. It can't change after this. `{"confirm_exceptions": true}` is required when any line is a price exception (`422 exceptions_unconfirmed`). Sends nothing |
-| `POST /documents/{id}/close` | Admin | `outcome`: accepted or declined for quotes, paid or void for invoices. Paid only records it: no payment is taken. `409 not_issued`, `422 wrong_outcome` |
+| `POST /documents/{id}/close` | Admin | `outcome`: accepted or declined for quotes, paid or void for invoices. Paid only records it: no payment is taken. A payment page the customer has open is closed first, so `503 payments_unavailable` if the provider can't be reached. `409 not_issued`, also when they have just paid by card; `422 wrong_outcome` |
 | `POST /documents/{id}/invoice` | Admin | A draft invoice with an issued or accepted quote's lines |
 | `POST /documents/{id}/send` | Admin | `202`. The owner's approval to email it: `to` (the customer's first email if left out) and `message`. Sent once by the outbox, from the app's address under the business's name, with the PDF attached and replies to the business's email. `409 not_sendable` for drafts, void invoices and declined quotes; `422 email_needed`; `429 too_many_sends` after 5 in an hour |
 | `GET /documents/{id}/pdf` | Admin | The branded PDF. The business is named by `?business=` because it is opened by a plain link; the membership check is the same. `download=true` to save it |
@@ -102,6 +102,13 @@ Request bodies are limited to 4 MB, except an uploaded document (14 MB, a 10 MB 
 | `POST /subscription/cancel`, `/resume` | Owner | Ends the plan with the period, or keeps it |
 | `PUT /subscription/extra-minutes-cap` | Owner | `{"minutes"}`, null for no limit |
 | `POST /subscription/portal` | Owner | The address of the provider's page for the card and invoices |
+| `GET /online-payments` | Admin | Whether customers can pay invoices by card: `mode` (`off`, `mock`, `test`, `live`; only the last is real money), `state` of the business's own account, the owner's switch, the site's share |
+| `POST /online-payments/connect` | Owner | The address of the provider's page for opening or finishing the account. `409 payments_off`, `demo_business` (a demo never takes real money) |
+| `POST /online-payments/refresh` | Admin | Asks the provider how the account stands |
+| `PUT /online-payments/enabled` | Owner | `{"enabled"}`. `409 not_connected` |
+| `GET /documents/{id}/payments` | Admin | An invoice's payment link (null while it can't be paid online) and the card payments received |
+| `POST /pay/view` | Anyone with the link | `{"token", "check"}`. The business's name, and the invoice's number, amount, due date and state. The token is in the body so that no log of addresses holds it. `404 no_such_link` |
+| `POST /pay/start` | Anyone with the link | `{"token"}`. The address of the provider's page, or null when there is nothing to pay. An open page is reused, so there are never two |
 | `GET /platform-admin/lock`, `POST /platform-admin/unlock`, `/lock` | Operator | Whether the admin page is open, and until when. Unlocking takes `password` and `code`, for 30 minutes and this session only. `403 wrong_password_or_code`; `429` after 5 tries in 15 minutes. Anyone who isn't the operator gets `404` from every `/platform-admin` address |
 | `GET /platform-admin/businesses` | Operator, unlocked | Every business with its plan, usage this period and Claude's cost this month, the plans, and the site's spending today. Logged. `403 admin_locked` while locked, as for all below |
 | `POST /platform-admin/businesses/{id}/view` | Operator, unlocked | `{"reason"}` (5 to 200 characters). Owners, last four digits of numbers, usage, costs by month and the operator's changes. Logged with the reason. Never customers, calls, messages or emails |
@@ -117,7 +124,7 @@ Request bodies are limited to 4 MB, except an uploaded document (14 MB, a 10 MB 
 | `GET`, `POST /conversations` | Member | Your own text conversations: the latest 50 that have a reply. Colleagues do not see each other's |
 | `GET /conversations/{id}/messages` | Member | What was said, and the names of any lookups. Thinking and raw lookup results are not sent |
 | `POST /conversations/{id}/messages` | Member | Send; reply streams as server-sent events. One reply at a time (`409 reply_in_progress`) |
-| `GET /dashboard/summary` | Member | The morning briefing as it stands now (`briefing`, `null` for members), opening status, what the assistant can answer from, the reader's own conversations, and today's cost (`null` for members). Figures that cannot be counted yet are listed in `not_available` with their phase, never as zero or sample data |
+| `GET /dashboard/summary` | Member | The morning briefing as it stands now (`briefing`, `null` for members), opening status, what the assistant can answer from, the reader's own conversations, and today's cost (`null` for members). `invoices` keeps revenue (`received_last_30_days`: paid by card, less refunds and disputes; `null` while cards can't be taken) apart from invoices marked paid by hand |
 | `GET /audit-log` | Owner | Tenant audit trail |
 | `GET /dev/outbox` | Local only | Emails the mock mailer held back. Does not exist in deployed environments |
 | `GET /health/live`, `GET /health/ready` | Public | Process and dependency health. `ready` also lists `mocked_providers` and `faults`, the fault switches that are on (`claude_off`, `relay_off`); the dashboard shows both |
@@ -141,6 +148,7 @@ Provider webhooks sit outside the browser routes: no cookie, no `Origin` check. 
 | `POST /webhooks/twilio/message` | Twilio, signed | What the caller said after the live connection failed (`SpeechResult`). Stored once per call, however often Twilio repeats it, then the caller is thanked and the call ends. Nothing said: the caller is asked to call back |
 | `WSS /webhooks/twilio/relay` | Twilio, signed | The live conversation. The opening request's `X-Twilio-Signature` is checked before the connection is accepted: Twilio's documents do not say which form of the address it signs, so both the `wss://` and `https://` forms are accepted. **To confirm at step 2.7.** Then `setup` must name our account and a business's number, or the connection closes with 1008 |
 | `POST /webhooks/stripe` | Stripe, signed | A subscription was made, changed or ended. The signature is checked before anything is read; a wrong or old one gets `403`. The notice only says which business to ask Stripe about, once per notice, so its contents are never copied. At most 256 KB |
+| `POST /webhooks/stripe/connect` | Stripe, signed | Something changed in a business's own account. Its own signing secret. As above, the notice only says what to ask Stripe about |
 
 ## Later phases
 

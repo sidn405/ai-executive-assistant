@@ -16,12 +16,19 @@ from app.config import Settings
 from app.database import Database
 from app.integrations.calendars import CalendarProviders
 from app.integrations.mock.mailer import DevOutboxMailer
-from app.integrations.ports import BillingProvider, Embedder, LanguageModel, TransactionalMailer
+from app.integrations.ports import (
+    BillingProvider,
+    CardPayments,
+    Embedder,
+    LanguageModel,
+    TransactionalMailer,
+)
 from app.integrations.resend.mailer import ResendMailer
 from app.services import (
     briefing,
     calendar_sync,
     call_summaries,
+    card_payments,
     customer_emails,
     document_emails,
     knowledge_documents,
@@ -45,6 +52,8 @@ from app.services.outbox import (
     DOCUMENT_EMAIL,
     EMBED_DOCUMENT,
     EXTRA_MINUTES,
+    PAYMENT_EMAIL,
+    PAYMENT_SYNC,
     TASK_REMINDER,
     queue_billing_checks,
     queue_briefings,
@@ -96,12 +105,14 @@ class OutboxWorker:
         *,
         calendars: CalendarProviders | None = None,
         billing: BillingProvider | None = None,
+        card_payments: CardPayments | None = None,
     ) -> None:
         self._database, self._mailer, self._origin = database, mailer, origin
         self._model, self._limits = model, limits  # the model is looked up for each job
         self._embedder = embedder
         self._calendars = calendars
         self._billing = billing
+        self._card_payments = card_payments
 
     async def run(self) -> None:
         """Run until cancelled."""
@@ -214,7 +225,13 @@ class OutboxWorker:
             )
         elif event.kind == DOCUMENT_EMAIL and event.tenant_id:
             await document_emails.send(
-                self._database, self._mailer, event.tenant_id, UUID(event.payload["send_id"])
+                self._database,
+                self._mailer,
+                event.tenant_id,
+                UUID(event.payload["send_id"]),
+                card_payments.PayLinks(self._origin, self._card_payments.mode)
+                if self._card_payments
+                else None,
             )
         elif event.kind == CUSTOMER_EMAIL and event.tenant_id:
             await customer_emails.send(
@@ -248,6 +265,21 @@ class OutboxWorker:
             await payments.check(self._database, self._billing, event.tenant_id)
         elif event.kind == BILLING_EMAIL and event.tenant_id:
             await payments.send_email(
+                self._database,
+                self._mailer,
+                self._origin,
+                event.tenant_id,
+                event.id,
+                event.payload,
+            )
+        elif event.kind == PAYMENT_SYNC and event.tenant_id:
+            if self._card_payments is None:
+                raise LookupError("online payments are not set up in this worker")
+            await card_payments.sync(
+                self._database, self._card_payments, event.tenant_id, event.payload
+            )
+        elif event.kind == PAYMENT_EMAIL and event.tenant_id:
+            await card_payments.send_email(
                 self._database,
                 self._mailer,
                 self._origin,

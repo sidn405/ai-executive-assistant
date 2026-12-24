@@ -434,9 +434,9 @@ async def test_the_dashboard_counts_invoices_apart_from_revenue(line: Line, demo
         "outstanding_amounts": [{"currency": "USD", "cents": 48000}],
         "paid_last_30_days": [{"currency": "USD", "cents": 24000}],
         "quotes_to_check": 0,
+        "received_last_30_days": None,  # marked by hand, so not revenue
+        "card_payments": "off",
     }
-    missing = {m["metric"]: m["phase"] for m in summary["not_available"]}
-    assert "outstanding_invoices" not in missing and missing["revenue"] == 4
 
 
 async def test_a_merge_moves_quotes_and_invoices(demo: Shop) -> None:

@@ -18,8 +18,17 @@ from app.agents.instructions import Channel
 from app.agents.tools import CALL_CONTROLS, OWNER_TOOLS, TOOLS
 from app.auth.tenancy import Access
 from app.integrations.ports import Embedder, ToolDefinition
-from app.services import answering, bookings, customer_emails, lookups, owner_tools, quote_drafts
+from app.services import (
+    answering,
+    bookings,
+    customer_emails,
+    lookups,
+    owner_tools,
+    payment_link_drafts,
+    quote_drafts,
+)
 from app.services.assistant import get_permissions_by_key, get_settings
+from app.services.card_payments import PayLinks
 from app.services.lookups import Facts
 
 log = structlog.get_logger()
@@ -89,6 +98,10 @@ class Holding(ServiceName):
     notes: Phrase | None = None
 
 
+class InvoiceToPay(Nothing):
+    invoice: Annotated[Phrase, Field(max_length=30)] | None = None
+
+
 Ref = Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[0-9a-f]{8}$")]
 LocalTime = Annotated[
     str,
@@ -122,6 +135,7 @@ class Context:
     conversation_id: UUID | None
     now: datetime
     embedder: Embedder | None = None
+    pay_links: PayLinks | None = None  # None: customers can't pay online
 
 
 @dataclass(frozen=True)
@@ -271,6 +285,21 @@ ABILITIES = {
         ),
         waits_for_owner=True,
     ),
+    "draft_payment_link": Ability(
+        "When the caller wants to pay an invoice: drafts an email with a secure payment link, for "
+        "the owner to check and send to the address on the caller's record. `invoice` is the "
+        "number on the invoice, if they gave it. It takes no payment, and says nothing about the "
+        "amount. Never take a card number yourself.",
+        InvoiceToPay,
+        lambda access, given, context: payment_link_drafts.draft(
+            access,
+            given.invoice,
+            context.pay_links,
+            phone=context.channel == "phone",
+            conversation_id=context.conversation_id,
+        ),
+        waits_for_owner=True,
+    ),
     "transfer_call": Ability(
         "Puts the caller through to the owner's phone after your reply. Use it only when the "
         "caller asks for the owner or a person and call_handling says transfers are available. "
@@ -374,7 +403,9 @@ OWNER_ABILITIES = {
 }
 
 
-async def offered(access: Access, channel: Channel = "dashboard") -> list[ToolDefinition]:
+async def offered(
+    access: Access, channel: Channel = "dashboard", pay_links: PayLinks | None = None
+) -> list[ToolDefinition]:
     """The tools to tell the model about: only those that may run."""
     if channel == "owner":
         return [
@@ -385,7 +416,9 @@ async def offered(access: Access, channel: Channel = "dashboard") -> list[ToolDe
     return [
         ToolDefinition(key, ability.description, ability.arguments.model_json_schema())
         for key, ability in ABILITIES.items()
-        if _runs(ability, modes[key]) and (channel == "phone" or key not in CALL_CONTROLS)
+        if _runs(ability, modes[key])
+        and (channel == "phone" or key not in CALL_CONTROLS)
+        and (pay_links is not None or key != "draft_payment_link")
     ]
 
 
@@ -400,6 +433,7 @@ async def run(
     channel: Channel = "dashboard",
     conversation_id: UUID | None = None,
     embedder: Embedder | None = None,
+    pay_links: PayLinks | None = None,
 ) -> Outcome:
     if channel == "owner":
         # Checked again on every call, like a permission: they may no longer be an owner.
@@ -424,7 +458,7 @@ async def run(
         )
         return Outcome(f"Invalid input. {problems}", is_error=True)
     log.info("tool_run", tool=name)
-    context = Context(channel, conversation_id, datetime.now(UTC), embedder)
+    context = Context(channel, conversation_id, datetime.now(UTC), embedder, pay_links)
     result = await ability.run(access, given, context)
     if isinstance(result, Outcome):
         return result

@@ -18,6 +18,7 @@ from app.errors import AppError
 from app.integrations.ports import CallProvider, Interrupted, Other, Pressed, Said, Started
 from app.integrations.twilio import relay as messages
 from app.services import calls, owner_line
+from app.services.card_payments import PayLinks
 from app.services.relay import LiveCall
 from app.services.spending import Limits
 
@@ -353,6 +354,9 @@ async def live_call(websocket: WebSocket) -> None:
         speak=speak,
         hand_over=hand_over,
         embedder=resources.embedder,
+        pay_links=PayLinks(settings.origin, resources.card_payments.mode)
+        if resources.card_payments
+        else None,
     )
     try:
         while True:

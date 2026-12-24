@@ -1207,7 +1207,9 @@ export interface paths {
         /**
          * Close
          * @description Quotes: accepted or declined. Invoices: paid (as recorded by the owner; no payment is
-         *     taken) or void. `409 not_issued`, `422 wrong_outcome`.
+         *     taken) or void. `409 not_issued`, also when a customer has just paid it by card;
+         *     `422 wrong_outcome`. A payment page the customer has open is closed first, so
+         *     `503 payments_unavailable` if the provider can't be reached to do that.
          */
         post: operations["close_api_v1_documents__document_id__close_post"];
         delete?: never;
@@ -1716,6 +1718,135 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/online-payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Online Payments */
+        get: operations["get_online_payments_api_v1_online_payments_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/online-payments/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Connect
+         * @description The provider's page where the owner opens or finishes the business's own account.
+         */
+        post: operations["connect_api_v1_online_payments_connect_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/online-payments/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Refresh
+         * @description Asks the provider now, for someone just back from its page.
+         */
+        post: operations["refresh_api_v1_online_payments_refresh_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/online-payments/enabled": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Enabled
+         * @description Off: links stop working. A page a customer already has open can still be paid for up to an
+         *     hour.
+         */
+        put: operations["set_enabled_api_v1_online_payments_enabled_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/{document_id}/payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Invoice Payments */
+        get: operations["invoice_payments_api_v1_documents__document_id__payments_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pay/view": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** View Bill */
+        post: operations["view_bill_api_v1_pay_view_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pay/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start Payment */
+        post: operations["start_payment_api_v1_pay_start_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/platform-admin/lock": {
         parameters: {
             query?: never;
@@ -2194,6 +2325,29 @@ export interface components {
             /** Speaking Rate */
             speaking_rate?: number | null;
         };
+        /** Bill */
+        Bill: {
+            /** Business */
+            business: string;
+            /** Number */
+            number: string;
+            /** Total Cents */
+            total_cents: number;
+            /** Currency */
+            currency: string;
+            /** Due On */
+            due_on: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "payable" | "processing" | "paid" | "void" | "unavailable";
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "mock" | "test" | "live";
+        };
         /** Board */
         Board: {
             /** Businesses */
@@ -2637,10 +2791,10 @@ export interface components {
             id: string;
             /**
              * Category
-             * @description Who or what wrote it: a person, the assistant on a call, or a rule's appointment email
+             * @description Who or what wrote it: a person, the assistant on a call, or a rule's appointment email, or a payment link a caller asked for
              * @enum {string}
              */
-            category: "owner" | "assistant" | "appointment_confirmed" | "appointment_changed" | "appointment_reminder";
+            category: "owner" | "assistant" | "appointment_confirmed" | "appointment_changed" | "appointment_reminder" | "payment_link";
             /**
              * Status
              * @enum {string}
@@ -2747,24 +2901,6 @@ export interface components {
             invoices: components["schemas"]["Invoices"] | null;
             /** @description Null for members */
             briefing: components["schemas"]["Briefing"] | null;
-            /**
-             * Not Available
-             * @default [
-             *       {
-             *         "metric": "important_emails",
-             *         "phase": 3
-             *       },
-             *       {
-             *         "metric": "revenue",
-             *         "phase": 4
-             *       },
-             *       {
-             *         "metric": "time_saved",
-             *         "phase": 4
-             *       }
-             *     ]
-             */
-            not_available: components["schemas"]["NotAvailable"][];
         };
         /** DevAttachment */
         DevAttachment: {
@@ -2861,6 +2997,11 @@ export interface components {
             due_on: string | null;
             /** Paid On */
             paid_on: string | null;
+            /**
+             * Paid Online
+             * @description By card. Otherwise it was marked paid by hand
+             */
+            paid_online: boolean;
             /**
              * Created At
              * Format: date-time
@@ -3036,6 +3177,50 @@ export interface components {
              */
             closes_at: string;
         };
+        /** InvoicePayment */
+        InvoicePayment: {
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "mock" | "test" | "live";
+            /** Amount Cents */
+            amount_cents: number;
+            /**
+             * Fee Cents
+             * @description The site's share. The provider's own fee isn't known here
+             */
+            fee_cents: number;
+            /** Refunded Cents */
+            refunded_cents: number;
+            /** Currency */
+            currency: string;
+            /**
+             * Disputed
+             * @description The customer's bank holds the money or took it back
+             */
+            disputed: boolean;
+            /**
+             * Unexpected
+             * @description The invoice was already marked paid or void
+             */
+            unexpected: boolean;
+            /**
+             * Paid At
+             * Format: date-time
+             */
+            paid_at: string;
+        };
+        /** InvoicePayments */
+        InvoicePayments: {
+            /**
+             * Pay Url
+             * @description Null while this invoice can't be paid online
+             */
+            pay_url: string | null;
+            /** Payments */
+            payments: components["schemas"]["InvoicePayment"][];
+        };
         /** Invoices */
         Invoices: {
             /**
@@ -3055,9 +3240,20 @@ export interface components {
             outstanding_amounts: components["schemas"]["Amount"][];
             /**
              * Paid Last 30 Days
-             * @description Invoices you marked paid. Not revenue: no payment is taken in the app yet
+             * @description Invoices you marked paid yourself. Not counted as revenue
              */
             paid_last_30_days: components["schemas"]["Amount"][];
+            /**
+             * Received Last 30 Days
+             * @description Revenue: paid by card, less refunds and disputed payments, before fees. Null while the site takes no card payments. With test payments, not real money
+             */
+            received_last_30_days: components["schemas"]["Amount"][] | null;
+            /**
+             * Card Payments
+             * @default off
+             * @enum {string}
+             */
+            card_payments: "off" | "mock" | "test" | "live";
             /**
              * Quotes To Check
              * @description Drafted by the assistant, still drafts
@@ -3381,6 +3577,17 @@ export interface components {
              */
             data: string;
         };
+        /** Look */
+        Look: {
+            /** Token */
+            token: string;
+            /**
+             * Check
+             * @description Ask the provider first
+             * @default false
+             */
+            check: boolean;
+        };
         /** MayAdd */
         MayAdd: {
             /** Allowed */
@@ -3629,16 +3836,6 @@ export interface components {
             /** Customer Id */
             customer_id?: string | null;
         };
-        /** NotAvailable */
-        NotAvailable: {
-            /**
-             * Metric
-             * @enum {string}
-             */
-            metric: "calls_today" | "calls_answered" | "calls_missed" | "new_prospects" | "awaiting_approval" | "phone_minutes" | "appointments" | "important_emails" | "pending_tasks" | "outstanding_invoices" | "revenue" | "estimated_lead_value" | "time_saved";
-            /** Phase */
-            phase: number;
-        };
         /** Note */
         Note: {
             /**
@@ -3655,6 +3852,31 @@ export interface components {
             written_at: string;
             /** Written By */
             written_by: string | null;
+        };
+        /** OnlinePayments */
+        OnlinePayments: {
+            /**
+             * Mode
+             * @description off: not available on this site yet. Only `live` takes real money
+             * @enum {string}
+             */
+            mode: "off" | "mock" | "test" | "live";
+            /**
+             * State
+             * @description unfinished: the owner still has details to give. checking: the provider is looking at them. ready: it may take cards
+             * @enum {string}
+             */
+            state: "none" | "unfinished" | "checking" | "ready";
+            /**
+             * Enabled
+             * @description The owner's own switch
+             */
+            enabled: boolean;
+            /**
+             * Fee Bp
+             * @description The site's share of each payment, in basis points
+             */
+            fee_bp: number;
         };
         /** Owner */
         Owner: {
@@ -3689,6 +3911,14 @@ export interface components {
              * @description Wrong PINs since the last right one
              */
             wrong_tries: number;
+        };
+        /** PayPage */
+        PayPage: {
+            /**
+             * Url
+             * @description Null when there is nothing to pay: look at it again
+             */
+            url: string | null;
         };
         /** Permission */
         Permission: {
@@ -4180,6 +4410,11 @@ export interface components {
             /** Urgent */
             urgent: boolean;
         };
+        /** Switch */
+        Switch: {
+            /** Enabled */
+            enabled: boolean;
+        };
         /** Task */
         Task: {
             /**
@@ -4265,6 +4500,11 @@ export interface components {
             services: components["schemas"]["SuggestedService"][];
             /** Questions */
             questions: string[];
+        };
+        /** Token */
+        Token: {
+            /** Token */
+            token: string;
         };
         /** TokenAndPassword */
         TokenAndPassword: {
@@ -8240,6 +8480,233 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Subscription"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_online_payments_api_v1_online_payments_get: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnlinePayments"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    connect_api_v1_online_payments_connect_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Link"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    refresh_api_v1_online_payments_refresh_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnlinePayments"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_enabled_api_v1_online_payments_enabled_put: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Switch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnlinePayments"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    invoice_payments_api_v1_documents__document_id__payments_get: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoicePayments"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    view_bill_api_v1_pay_view_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Look"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Bill"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_payment_api_v1_pay_start_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Token"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayPage"];
                 };
             };
             /** @description Validation Error */

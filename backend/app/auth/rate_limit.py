@@ -37,6 +37,9 @@ CALENDAR_CONNECT = Limit("calendar-connect", 10, 60 * 60)
 
 # Requests that reach the payment provider, per person.
 BILLING = Limit("billing", 30, 10 * 60)
+# Opening an invoice's payment page, per network. Links are far too long to guess.
+PAY_PAGE = Limit("pay-page", 120, 10 * 60)
+PAY_START = Limit("pay-start", 20, 10 * 60)
 
 
 def network(ip: str | None) -> str:

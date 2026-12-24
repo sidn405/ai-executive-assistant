@@ -35,6 +35,7 @@ from app.models import (
 )
 from app.models.telephony import E164
 from app.services import answering, outbox, plans
+from app.utils.cards import hide_card_numbers
 
 log = structlog.get_logger()
 
@@ -359,7 +360,7 @@ async def add_words(access: Access, conversation_id: UUID, said: Sequence[tuple[
             conversation_id=conversation_id,
             sequence=(last or 0) + number,
             role=role,
-            content=[{"type": "text", "text": text.replace("\x00", "")}],
+            content=[{"type": "text", "text": hide_card_numbers(text.replace("\x00", ""))}],
         )
         for number, (role, text) in enumerate(said, start=1)
     )
