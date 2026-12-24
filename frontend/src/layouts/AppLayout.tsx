@@ -6,6 +6,7 @@ import { useSelectBusiness } from "../hooks/useBusiness";
 import { useSignOut } from "../hooks/useSignOut";
 import { useTheme } from "../hooks/useTheme";
 import { isBuilt, navigation } from "../navigation";
+import { productName } from "../services/site";
 
 export function AppLayout() {
   const [open, setOpen] = useState(false);
@@ -23,7 +24,7 @@ export function AppLayout() {
       <div onKeyDown={(event) => { if (event.key === "Escape" && open) { setOpen(false); menu.current?.focus(); } }}
         className="menu-panel border-line bg-surface lg:sticky lg:top-0 lg:h-dvh lg:overflow-y-auto lg:border-r">
         <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-3">
-          <span className="font-semibold">Executive Assistant</span>
+          <span className="font-semibold">{productName}</span>
           <div className="flex">
             <button type="button" onClick={toggleTheme} className="grid size-11 place-items-center rounded-md text-muted hover:text-ink"
               aria-label={theme === "dark" ? "Use light theme" : "Use dark theme"}>

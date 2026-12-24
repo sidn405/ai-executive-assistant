@@ -27,6 +27,7 @@ from app.api import (
     owner_line,
     platform_admin,
     records,
+    site,
     stripe,
     subscription,
     tasks,
@@ -88,6 +89,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # mounted separately below and check signatures instead.
     v1 = APIRouter(prefix="/api/v1", dependencies=[Depends(require_same_origin)])
     v1.include_router(health.router)
+    v1.include_router(site.router)
     v1.include_router(auth.router)
     v1.include_router(business.router)
     v1.include_router(catalog.router)
@@ -116,7 +118,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     webhooks.include_router(stripe.router)
     app.include_router(webhooks)
     if settings.web_dir:
-        serve_frontend(app, settings.web_dir)
+        serve_frontend(app, settings.web_dir, settings.product_name)
 
     app.add_middleware(BodyLimitMiddleware)  # inside, so a refusal carries the request ID
     app.add_middleware(RequestContextMiddleware)

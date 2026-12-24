@@ -8,8 +8,9 @@ from fastapi import FastAPI, Request
 from httpx import ASGITransport, AsyncClient
 
 from app.auth.dependencies import get_device
-from app.config import Settings
+from app.config import REPO_ROOT, Settings
 from app.main import create_app
+from app.web import TITLE
 
 
 @pytest.fixture
@@ -17,10 +18,12 @@ async def site(tmp_path: Path) -> AsyncIterator[AsyncClient]:
     (tmp_path / "secret.txt").write_text("outside")
     web = tmp_path / "web"
     (web / "assets").mkdir(parents=True)
-    (web / "index.html").write_text("<div id=root>")
+    (web / "index.html").write_text(f"{TITLE}<div id=root>")
     (web / "theme.js").write_text("theme")
     (web / "assets" / "app-abc.js").write_text("code")
-    app = create_app(Settings(_env_file=None, app_env="test", web_dir=web))
+    app = create_app(
+        Settings(_env_file=None, app_env="test", web_dir=web, product_name="Ann & <Co>")
+    )
     async with (
         app.router.lifespan_context(app),
         AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client,
@@ -36,6 +39,15 @@ async def test_app_pages_get_the_frontend(site: AsyncClient, path: str) -> None:
     assert "default-src 'self'" in response.headers["content-security-policy"]
     assert response.headers["cache-control"] == "no-cache"
     assert response.headers["x-frame-options"] == "DENY"
+
+
+async def test_pages_carry_the_products_name(site: AsyncClient) -> None:
+    for path in ("/", "/index.html"):
+        assert "<title>Ann &amp; &lt;Co&gt;</title>" in (await site.get(path)).text
+
+
+def test_the_real_page_has_the_title_that_is_replaced() -> None:
+    assert (REPO_ROOT / "frontend" / "index.html").read_text().count(TITLE) == 1
 
 
 async def test_files_are_served(site: AsyncClient) -> None:

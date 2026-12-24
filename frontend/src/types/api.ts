@@ -38,6 +38,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/site": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Site */
+        get: operations["get_site_api_v1_site_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/register": {
         parameters: {
             query?: never;
@@ -4022,6 +4039,20 @@ export interface components {
              */
             url: string;
         };
+        /** Site */
+        Site: {
+            /**
+             * Plans
+             * @description Every plan, cheapest first, as stored now
+             */
+            plans: components["schemas"]["Plan"][];
+            /**
+             * Payments
+             * @description Only `live` takes real cards; the page says so for the others
+             * @enum {string}
+             */
+            payments: "off" | "mock" | "test" | "live";
+        };
         /** Spending */
         Spending: {
             /**
@@ -4330,6 +4361,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Ready"];
+                };
+            };
+        };
+    };
+    get_site_api_v1_site_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Site"];
                 };
             };
         };

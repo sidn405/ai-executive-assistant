@@ -80,6 +80,9 @@ class Settings(BaseSettings):
     worker_in_api: bool = False
     dev_outbox_dir: Path = REPO_ROOT / "var" / "dev-outbox"
 
+    # What visitors see the product called: page titles, the home page and the menu.
+    product_name: str = Field(default="Executive Assistant", min_length=1, max_length=60)
+
     # Set in the deployed image: the built frontend, served from the same origin.
     web_dir: Path | None = None
     # The header in which the hosting proxy reports the visitor's address. Set it only where that
