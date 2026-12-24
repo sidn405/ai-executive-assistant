@@ -18,9 +18,11 @@ from app.api.fields import (
     TimeZone,
 )
 from app.auth import rate_limit
+from app.auth import service as accounts
 from app.auth.dependencies import AppDatabase, CurrentUser, Limiter
 from app.auth.tenancy import CurrentBusiness
-from app.services import business, demo
+from app.errors import AppError
+from app.services import business, demo, plans
 
 router = APIRouter(tags=["business"])
 
@@ -195,12 +197,38 @@ async def industry_templates(user: CurrentUser, database: AppDatabase) -> list[T
     ]
 
 
+class MayAdd(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    allowed: bool
+    plans: list[str] = Field(description="Names of the plans that allow more than one business")
+
+
+async def _may_add(request: Request, database: AppDatabase, user: CurrentUser) -> plans.MayAdd:
+    if request.app.state.resources.billing is None:
+        return plans.MayAdd(True, [])  # nobody can buy a plan, so none is asked for
+    _, businesses = await accounts.account(database, user.user_id)
+    owned = [b.id for b in businesses if b.role == "owner" and not b.is_demo]
+    return await plans.may_add_business(database, owned)
+
+
+@router.get("/tenants/may-add")
+async def may_add_business(request: Request, user: CurrentUser, database: AppDatabase) -> MayAdd:
+    return MayAdd.model_validate(await _may_add(request, database, user))
+
+
 @router.post("/tenants", status_code=201)
 async def create_business(
     body: NewBusiness, request: Request, user: CurrentUser, database: AppDatabase, limiter: Limiter
 ) -> CreatedBusiness:
     # Signing in already requires a confirmed email address.
     await limiter.hit(rate_limit.CREATE_BUSINESS, str(user.user_id))
+    may = await _may_add(request, database, user)
+    if not may.allowed:
+        raise AppError(
+            402,
+            "plan_one_business",
+            f"To add another business, one of yours needs the {' or '.join(may.plans)} plan.",
+        )
     tenant_id = await business.create(
         database,
         user_id=user.user_id,

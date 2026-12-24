@@ -336,8 +336,9 @@ async def test_changing_what_a_plan_includes(admin: Admin, shop: Shop) -> None:
         entry = (await admin.log())[0]
         assert (entry["action"], entry["reason"]) == ("change_plan", WHY)
         assert entry["changes"]["plan"] == "essential"
-        assert entry["changes"]["from"] == VALUES
-        assert entry["changes"]["to"] == VALUES | {"price_cents": 1999, "chats": 160}
+        before = VALUES | {"more_businesses": False}  # logged, but not changed here
+        assert entry["changes"]["from"] == before
+        assert entry["changes"]["to"] == before | {"price_cents": 1999, "chats": 160}
     finally:  # plans are shared by every test
         assert (await put()).status_code == 204
     missing = await admin.http.put("platform-admin/plans/gold", json=VALUES | {"reason": WHY})

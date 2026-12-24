@@ -78,6 +78,32 @@ async def every_plan(session: AsyncSession) -> Sequence[Plan]:
     return (await session.scalars(select(Plan).order_by(Plan.position))).all()
 
 
+@dataclass(frozen=True)
+class MayAdd:
+    allowed: bool
+    plans: list[str]  # names of the plans that allow it
+
+
+async def may_add_business(database: Database, owned: Sequence[UUID]) -> MayAdd:
+    """Whether the owner of these businesses may add another: the first is always allowed, and
+    then one of them must be on a plan that allows more, and in force.
+
+    Two added at the same moment can both pass. Each still needs a plan of its own to do anything.
+    """
+    async with database.system_session() as session:
+        names = [p.name for p in await every_plan(session) if p.more_businesses]
+    for tenant_id in owned:
+        async with database.tenant_session(tenant_id) as session:
+            found = await current(session)
+            if (
+                found
+                and found[0].more_businesses
+                and await standing_of(session, found[1]) in WORKING
+            ):
+                return MayAdd(True, names)
+    return MayAdd(not owned, names)
+
+
 def paying(subscription: Subscription | None) -> bool:
     """Through the payment provider; not a plan the operator gave."""
     return bool(
