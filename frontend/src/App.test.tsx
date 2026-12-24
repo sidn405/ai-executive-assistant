@@ -863,6 +863,47 @@ test("the dashboard shows today's calls", async () => {
   expect(screen.getByText("Phone minutes")).toBeTruthy();
 });
 
+// The public home page
+
+const site = { payments: "test", plans: [
+  { key: "essential", name: "Essential", price_cents: 2999, call_minutes: 0, chats: 150, extra_minute_cents: null },
+  { key: "professional", name: "Professional", price_cents: 6100, call_minutes: 1100, chats: 200, extra_minute_cents: 35 },
+] };
+
+test("signed-out visitors see the home page, with the stored prices", async () => {
+  serve({ ...signedOut, "GET /site": () => Response.json(site) });
+  open("/");
+  expect(await screen.findByRole("heading", { level: 1, name: /calls get answered/ })).toBeTruthy();
+  expect(await screen.findByText("$61.00")).toBeTruthy();
+  expect(screen.getByText("1,100 minutes of answered calls")).toBeTruthy();
+  expect(screen.getByText("No phone answering")).toBeTruthy();
+  expect(screen.getAllByText(/for each extra minute/)).toHaveLength(1);
+  expect(screen.getByText(/can’t be bought with a real card yet/)).toBeTruthy();
+  for (const link of screen.getAllByRole("link", { name: "Create an account" })) expect(link.getAttribute("href")).toBe("/register");
+  for (const link of screen.getAllByRole("link", { name: "Sign in" })) expect(link.getAttribute("href")).toBe("/login");
+});
+
+test("the home page drops the testing note once real cards work, and promises nothing unbuilt", async () => {
+  serve({ ...signedOut, "GET /site": () => Response.json({ ...site, payments: "live" }) });
+  open("/");
+  expect(await screen.findByText("$61.00")).toBeTruthy();
+  expect(screen.queryByText(/still testing/)).toBeNull();
+  // Decision B9: none of these exist yet.
+  expect(document.body.textContent).not.toMatch(/text messag|SMS|inbox|outbound|calls? your customers|automation|free trial|testimonial|% /i);
+});
+
+test("the home page still shows when prices can’t be loaded, and gives none", async () => {
+  serve({ ...signedOut, "GET /site": problem(500, "internal_error", "Something went wrong.") });
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter initialEntries={["/"]}><App /></MemoryRouter>
+    </QueryClientProvider>,
+  );
+  expect(await screen.findByText("Something went wrong.")).toBeTruthy();
+  expect(screen.getByRole("heading", { level: 1, name: /calls get answered/ })).toBeTruthy();
+  expect(document.getElementById("prices")?.textContent).not.toContain("$");
+});
+
 test("signed-out visitors are asked to sign in, then reach the page they wanted", async () => {
   let signedIn = false;
   const fetch = serve({

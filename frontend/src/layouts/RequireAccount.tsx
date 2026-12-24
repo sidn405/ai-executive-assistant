@@ -1,6 +1,8 @@
 import { Navigate, Outlet, useLocation } from "react-router";
 import { useAccount } from "../hooks/useAccount";
+import { Home } from "../pages/Home";
 
+/** Signed out, `/` is the public home page and every other address asks for a sign-in. */
 export function RequireAccount() {
   const { data, isPending, isError, error, refetch } = useAccount();
   const location = useLocation();
@@ -16,6 +18,7 @@ export function RequireAccount() {
       </main>
     );
   }
+  if (!data && location.pathname === "/") return <Home />;
   if (!data) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   return <Outlet />;
 }

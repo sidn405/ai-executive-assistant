@@ -74,6 +74,10 @@ class Overview:
         return since + GRACE if since else None
 
 
+async def every_plan(session: AsyncSession) -> Sequence[Plan]:
+    return (await session.scalars(select(Plan).order_by(Plan.position))).all()
+
+
 def paying(subscription: Subscription | None) -> bool:
     """Through the payment provider; not a plan the operator gave."""
     return bool(
@@ -169,7 +173,7 @@ async def overview(session: AsyncSession) -> Overview:
             await call_minutes(session, starts_at),
             await _chats(session, starts_at),
         ),
-        (await session.scalars(select(Plan).order_by(Plan.position))).all(),
+        await every_plan(session),
         await standing_of(session, found[1] if found else None),
         found[1] if found else None,
     )

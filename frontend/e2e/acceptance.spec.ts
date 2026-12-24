@@ -182,11 +182,39 @@ test("resetting the password signs out other devices", async ({ page, browser })
   await expect(elsewhere.getByRole("button", { name: /Sign in/ }).or(elsewhere.getByRole("link", { name: /Sign in/ })).first()).toBeVisible();
 
   await page.reload();
+  await page.getByRole("link", { name: "Sign in" }).first().click(); // from the public home page
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+});
+
+test("a visitor reads the home page, sees the prices and goes to sign up", async ({ page }) => {
+  const problems: string[] = [];
+  page.on("pageerror", (error) => problems.push(error.message));
+  page.on("console", (message) => { if (message.type() === "error" && !message.text().includes("401")) problems.push(message.text()); });
+  await page.goto("/");
+  await expect(page).toHaveTitle("Executive Assistant");
+  for (const theme of ["light", "dark"]) {
+    await page.evaluate((value) => localStorage.setItem("vea-theme", value), theme);
+    await page.reload();
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(page.getByText("$249.99")).toBeVisible();
+    for (const image of await page.getByRole("img").all()) {
+      await image.scrollIntoViewIfNeeded();
+      await expect.poll(() => image.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(1000);
+    }
+    for (const width of [320, 375, 768, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth), `${width} px, ${theme}`).toBe(width);
+    }
+  }
+  await page.getByRole("link", { name: "See prices" }).click();
+  await expect(page.getByRole("heading", { name: "Prices", exact: true })).toBeInViewport();
+  await page.getByRole("link", { name: "Create an account" }).first().click();
+  await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible();
+  expect(problems).toEqual([]);
 });
 
 test("every page fits a phone, a tablet and a desktop in both themes", async ({ page }) => {
