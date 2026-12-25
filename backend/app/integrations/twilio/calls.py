@@ -3,6 +3,7 @@
 import asyncio
 import secrets
 from collections.abc import Mapping
+from typing import Any
 
 from twilio.request_validator import RequestValidator
 from twilio.rest import Client
@@ -115,23 +116,23 @@ class TwilioCalls:
         response.dial(number, action=action_url, timeout=ring_seconds)
         return str(response)
 
-    async def point_number(self, e164: str, *, voice_url: str, fallback_url: str | None) -> str:
+    async def point_number(
+        self, e164: str, *, voice_url: str, fallback_url: str | None, keep_fallback: bool = False
+    ) -> str:
         if self.name == "mock":
             return "PN-MOCK-" + e164.removeprefix("+")  # labelled: nothing was changed at Twilio
-        return await asyncio.to_thread(self._point, e164, voice_url, fallback_url)
+        changes = {"voice_url": voice_url, "voice_method": "POST"}
+        if not keep_fallback:
+            changes |= {"voice_fallback_url": fallback_url or "", "voice_fallback_method": "POST"}
+        return await asyncio.to_thread(self._point, e164, changes)
 
-    def _point(self, e164: str, voice_url: str, fallback_url: str | None) -> str:
+    def _point(self, e164: str, changes: dict[str, Any]) -> str:
         username, password = self._api_key or (self._account_sid, self._token)
         client = Client(username, password, self._account_sid)
         found = client.incoming_phone_numbers.list(phone_number=e164, limit=2)
         if len(found) != 1:
             raise LookupError("The Twilio account has no such number")
-        number = found[0].update(
-            voice_url=voice_url,
-            voice_method="POST",
-            voice_fallback_url=fallback_url or "",
-            voice_fallback_method="POST",
-        )
+        number = found[0].update(**changes)
         return str(number.sid)
 
     def say_and_hang_up(self, text: str, *, language: str) -> str:

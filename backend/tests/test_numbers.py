@@ -124,6 +124,38 @@ async def test_a_number_rings_one_business_only(auth: Auth, line: Line, demo: Sh
     await other.http.aclose()
 
 
+async def test_a_number_is_moved_to_the_sites_new_address(
+    auth: Auth, line: Line, demo: Shop, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    e164, new = new_number(), "https://www.example.com"
+    await connect(line, demo, e164)
+    fake = FakeTwilio(found=1)
+    monkeypatch.setattr(twilio_calls, "Client", fake)
+    provider = TwilioCalls("AC" + "3" * 32, "token")
+
+    async def move(shop: Shop, number: str = e164) -> str:
+        return await numbers.move(
+            line.database,
+            provider,
+            tenant_id=UUID(shop.id),
+            e164=number,
+            reason="The site moved",
+            origin=new,
+        )
+
+    await move(demo)
+    # What answers when the site is down isn't touched.
+    assert fake.updates == [{"voice_url": new + numbers.VOICE_PATH, "voice_method": "POST"}]
+    assert (await audit(line, demo))[-1].action == "phone_number.move"
+    other = await open_demo(auth)
+    for shop, number in ((other, e164), (demo, new_number())):
+        with pytest.raises(AppError) as raised:
+            await move(shop, number)
+        assert raised.value.code == "no_such_number"
+    assert len(fake.updates) == 1
+    await other.http.aclose()
+
+
 async def test_a_number_not_in_our_account_is_refused(
     line: Line, demo: Shop, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -173,7 +205,10 @@ async def test_the_operator_command(
     assert "MOCK: nothing was changed at Twilio" in capsys.readouterr().out
     assert await operator.main(["connect-number", *given]) == 1
     assert "already rings a business" in capsys.readouterr().err
+    assert await operator.main(["move-number", *given]) == 0
+    assert "Moved." in capsys.readouterr().out
     assert await operator.main(["release-number", *given]) == 0
+    assert await operator.main(["move-number", *given]) == 1
 
 
 class FakeTwilio:

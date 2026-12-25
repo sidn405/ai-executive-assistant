@@ -2,6 +2,7 @@
 
     python -m app.operator connect-number --business ID --number +13125550100 \\
         --reason "Bought for this business" [--fallback-url https://handler.twilio.com/...]
+    python -m app.operator move-number --business ID --number +13125550100 --reason "..."
     python -m app.operator release-number --business ID --number +13125550100 --reason "..."
 
     python -m app.operator set-plan --business ID --plan professional --reason "..."
@@ -28,7 +29,7 @@ from app.services import numbers, plans
 async def main(arguments: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="python -m app.operator")
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("connect-number", "release-number"):
+    for name in ("connect-number", "move-number", "release-number"):
         command = commands.add_parser(name)
         command.add_argument("--business", type=UUID, required=True)
         command.add_argument("--number", required=True)
@@ -73,6 +74,17 @@ async def main(arguments: list[str]) -> int:
             )
             mock = " (MOCK: nothing was changed at Twilio)" if sid.startswith("PN-MOCK") else ""
             print(f"Connected. Calls now go to {settings.origin}{numbers.VOICE_PATH}{mock}")
+        elif given.command == "move-number":
+            sid = await numbers.move(
+                database,
+                build_calls(settings),
+                tenant_id=given.business,
+                e164=given.number,
+                reason=given.reason,
+                origin=settings.origin,
+            )
+            mock = " (MOCK: nothing was changed at Twilio)" if sid.startswith("PN-MOCK") else ""
+            print(f"Moved. Calls now go to {settings.origin}{numbers.VOICE_PATH}{mock}")
         else:
             await numbers.release(
                 database, tenant_id=given.business, e164=given.number, reason=given.reason

@@ -52,6 +52,12 @@ def public_url(settings: Settings, path: str, query: str) -> str:
     return settings.origin + path + (f"?{query}" if query else "")
 
 
+def signed_urls(settings: Settings, path: str, query: str) -> list[str]:
+    """A number may still be set to another address of this site."""
+    rest = path + (f"?{query}" if query else "")
+    return [origin + rest for origin in (settings.origin, *settings.other_origins)]
+
+
 def socket_origin(settings: Settings) -> str:
     return settings.origin.replace("https://", "wss://", 1).replace("http://", "ws://", 1)
 
@@ -67,11 +73,11 @@ async def signed_params(request: Request, settings: AppSettings, provider: Calls
         params = dict(parse_qsl(body.decode(), keep_blank_values=True, strict_parsing=bool(body)))
     except (UnicodeDecodeError, ValueError):
         params = None
-    url = public_url(settings, request.url.path, request.url.query)
+    urls = signed_urls(settings, request.url.path, request.url.query)
     signature = request.headers.get("x-twilio-signature", "")
     if (
         params is None
-        or not provider.is_signed(url, params, signature)
+        or not any(provider.is_signed(url, params, signature) for url in urls)
         or not provider.is_ours(params.get("AccountSid", ""))
     ):
         log.warning("webhook_rejected", provider=provider.name, path=request.url.path)

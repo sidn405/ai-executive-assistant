@@ -127,7 +127,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     webhooks.include_router(newsletters.one_click)
     app.include_router(webhooks)
     if settings.web_dir:
-        serve_frontend(app, settings.web_dir, settings.product_name)
+        serve_frontend(app, settings)
 
     app.add_middleware(BodyLimitMiddleware)  # inside, so a refusal carries the request ID
     app.add_middleware(RequestContextMiddleware)

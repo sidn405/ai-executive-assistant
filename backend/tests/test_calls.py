@@ -127,6 +127,23 @@ async def test_forged_requests_are_refused_and_change_nothing(line: Line, demo: 
         assert number not in str(logs), name
 
 
+async def test_a_call_still_set_to_an_earlier_address_is_answered(
+    line: Line, demo: Shop, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    number, old = new_number(), "https://old.example.com"
+    await give_number(line.database, demo.id, number)
+    params = line.params(number)
+    signature = line.sign(params, url=old + VOICE)
+    assert (await line.post(params, signature)).status_code == 403
+    monkeypatch.setattr(line.app.state.settings, "other_app_urls", old)
+    answer = await line.post(params, signature)
+    assert answer.status_code == 200
+    # The rest of the call uses the present address.
+    assert "<ConversationRelay" in answer.text and "old.example.com" not in answer.text
+    forged = line.sign(params, url="https://evil.example" + VOICE)
+    assert (await line.post(params, forged)).status_code == 403
+
+
 async def test_a_replayed_call_gets_the_same_answer_and_is_recorded_once(
     line: Line, demo: Shop
 ) -> None:

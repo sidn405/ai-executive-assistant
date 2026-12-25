@@ -147,10 +147,13 @@ class CallProvider(Protocol):
         `keypad`, key presses are passed on too."""
         ...
 
-    async def point_number(self, e164: str, *, voice_url: str, fallback_url: str | None) -> str:
+    async def point_number(
+        self, e164: str, *, voice_url: str, fallback_url: str | None, keep_fallback: bool = False
+    ) -> str:
         """Sends calls to `e164`, a number in our provider account, to `voice_url`, and to
-        `fallback_url` when that does not answer. Returns the provider's id for the number.
-        Raises LookupError if the account has no such number."""
+        `fallback_url` when that does not answer. `keep_fallback`
+        leaves the latter as it is. Returns the provider's id for the number. Raises LookupError
+        if the account has no such number."""
         ...
 
     def say_and_hang_up(self, text: str, *, language: str) -> str:
