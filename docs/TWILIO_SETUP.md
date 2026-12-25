@@ -33,5 +33,7 @@ To measure replies after test calls (figures only, from our side):
 railway logs --service app | scripts/reply-timings.py
 ```
 
+If the site's address changes, run `move-number` with the same `--business`, `--number` and a `--reason`.
+
 To stop calls reaching the business, run `release-number` with the same `--business`,
 `--number` and `--reason`. The number stays in the Twilio account until you release it there.

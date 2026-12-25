@@ -1,6 +1,7 @@
 """Application settings, loaded from environment variables."""
 
 import base64
+import re
 from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
@@ -24,6 +25,9 @@ class Settings(BaseSettings):
 
     app_env: Literal["local", "test", "staging", "production"] = "local"
     public_app_url: str = "http://localhost:5173"
+    # Other addresses that reach this site, such as an earlier one, separated by commas. Their
+    # pages send visitors on to the one above, and calls still set to them are answered.
+    other_app_urls: str = ""
 
     database_url: SecretStr | None = None
     redis_url: SecretStr | None = None
@@ -96,6 +100,11 @@ class Settings(BaseSettings):
         return self.public_app_url.rstrip("/")
 
     @property
+    def other_origins(self) -> tuple[str, ...]:
+        given = (url.strip().rstrip("/") for url in self.other_app_urls.split(","))
+        return tuple(url for url in given if url and url != self.origin)
+
+    @property
     def secure_cookies(self) -> bool:
         return self.public_app_url.startswith("https://")
 
@@ -164,6 +173,8 @@ class Settings(BaseSettings):
             # Session cookies are only marked Secure over https.
             if not self.public_app_url.startswith("https://"):
                 problems.append("PUBLIC_APP_URL must use https")
+            if not all(re.fullmatch(r"https://[a-z0-9.-]+", url) for url in self.other_origins):
+                problems.append("OTHER_APP_URLS must be https addresses separated by commas")
             if not self.database_url:
                 problems.append("DATABASE_URL is required")
             if not self.redis_url:

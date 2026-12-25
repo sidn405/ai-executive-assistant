@@ -21,6 +21,7 @@ and must finish before an `app` version that needs a new table serves requests.
 | `release` | `VEA_OWNER_PASSWORD`, `VEA_APP_PASSWORD` | `openssl rand -hex 24`, one each |
 | `app` | `APP_ENV` | `staging` |
 | `app` | `PUBLIC_APP_URL` | `https://${{RAILWAY_PUBLIC_DOMAIN}}` |
+| `app` | `OTHER_APP_URLS` | optional: other addresses that reach the site, separated by commas. See below |
 | `app` | `DATABASE_URL` | `postgresql+asyncpg://vea_app:<app password>@<private host>:5432/vea` |
 | `app` | `REDIS_URL` | reference to the `Redis` private URL |
 | `app` | `WORKER_IN_API` | `true`, while there is one copy of `app` |
@@ -32,6 +33,28 @@ Health check path: `/api/v1/health/ready`.
 Both `app` and `release` deploy from `main`, at the same time. For a few seconds the new `app` may run before its tables exist. Pushes deploy automatically only when Railway's
 GitHub app has access to this repository. Without it, run `railway redeploy --from-source --service <name>` for each service. A pushed
 documentation change also redeploys both. Railway names the environment "production"; the app itself runs as `staging`.
+
+## Moving the site to its own domain
+
+`PUBLIC_APP_URL` is in every link the app makes and in the check that a request came from the site, so it changes only
+once the new address works. Below, `www.example.com` is the new address and `old.up.railway.app` the present one.
+
+1. Add `www.example.com` to the `app` service (Settings, Networking, Custom Domain, port 8000). Create the `CNAME` and the
+   `TXT` record it shows at the domain's DNS provider. Leave the records for email alone. Keep the Railway address.
+2. Before the switch, add `https://www.example.com/api/v1/calendar/sign-in/google/callback` to the Google sign-in's allowed
+   addresses, beside the old one. Do the same at Microsoft (`microsoft/callback`) if it is set up.
+3. When `https://www.example.com` opens, set both together on `app`: `PUBLIC_APP_URL` to `https://www.example.com` and
+   `OTHER_APP_URLS` to `https://old.up.railway.app`. Type the addresses: `RAILWAY_PUBLIC_DOMAIN` may name either.
+   Everyone has to sign in again.
+4. Point each business's phone number at the new address:
+   `railway ssh --service app python -m app.operator move-number --business BUSINESS_ID --number +1XXXXXXXXXX --reason "The site moved"`.
+   Until then its calls still work through the old address.
+5. Optional: point the bare `example.com` at the site too, and add it to `OTHER_APP_URLS`. It needs an `ALIAS` record or
+   a redirect at the DNS provider. Railway's documentation lists which providers it has found to work.
+
+Keep the old address in `OTHER_APP_URLS`. Pages opened there move to the new address, with what follows the `#`, so links in
+emails already sent keep working. Stripe's notices don't depend on the address and can stay on the old one or be moved.
+To go back, restore `PUBLIC_APP_URL` and run `move-number` again.
 
 ## Email on staging
 

@@ -22,7 +22,14 @@ async def site(tmp_path: Path) -> AsyncIterator[AsyncClient]:
     (web / "theme.js").write_text("theme")
     (web / "assets" / "app-abc.js").write_text("code")
     app = create_app(
-        Settings(_env_file=None, app_env="test", web_dir=web, product_name="Ann & <Co>")
+        Settings(
+            _env_file=None,
+            app_env="test",
+            web_dir=web,
+            product_name="Ann & <Co>",
+            public_app_url="https://www.example.com",
+            other_app_urls="https://old.example.com, https://example.com/",
+        )
     )
     async with (
         app.router.lifespan_context(app),
@@ -48,6 +55,26 @@ async def test_pages_carry_the_products_name(site: AsyncClient) -> None:
 
 def test_the_real_page_has_the_title_that_is_replaced() -> None:
     assert (REPO_ROOT / "frontend" / "index.html").read_text().count(TITLE) == 1
+
+
+@pytest.mark.parametrize("host", ["old.example.com", "example.com"])
+async def test_another_address_sends_visitors_to_the_sites_own(
+    site: AsyncClient, host: str
+) -> None:
+    for path in ("/", "/unsubscribe", "/calendar?connected=1", "/a%20b", "//evil.example"):
+        moved = await site.get(f"https://{host}{path}")
+        assert moved.status_code == 307, path
+        assert moved.headers["location"].startswith("https://www.example.com/"), path
+    moved = await site.get(f"https://{host}/calendar?connected=1")
+    assert moved.headers["location"] == "https://www.example.com/calendar?connected=1"
+    # Not the API, which mail programs, Stripe and the health check may still ask there.
+    assert (await site.get(f"https://{host}/api/v1/health/live")).status_code == 200
+    assert (await site.get(f"https://{host}/api/v1/nothing")).status_code == 404
+
+
+async def test_the_sites_own_address_and_unknown_ones_are_not_sent_on(site: AsyncClient) -> None:
+    for host in ("www.example.com", "evil.example", "old.example.com.evil.example"):
+        assert (await site.get(f"https://{host}/login")).status_code == 200
 
 
 async def test_files_are_served(site: AsyncClient) -> None:

@@ -101,6 +101,36 @@ async def connect(
     return sid
 
 
+async def move(
+    database: Database,
+    provider: CallProvider,
+    *,
+    tenant_id: UUID,
+    e164: str,
+    reason: str,
+    origin: str,
+) -> str:
+    """Points a business's number at this site's present address, after that has changed. What
+    answers when the site is down stays as it was."""
+    reason = _check(e164, reason)
+    async with database.tenant_session(tenant_id) as session:
+        number_id = await session.scalar(
+            select(PhoneNumber.id).where(PhoneNumber.e164 == e164, PhoneNumber.status == "active")
+        )
+        if number_id is None:
+            raise AppError(404, "no_such_number", "That business has no such active number.")
+        try:
+            sid = await provider.point_number(
+                e164, voice_url=origin + VOICE_PATH, fallback_url=None, keep_fallback=True
+            )
+        except LookupError as error:
+            raise AppError(
+                404, "not_our_number", "The provider account has no such number."
+            ) from error
+        session.add(_audit(tenant_id, "phone_number.move", number_id, reason, e164))
+    return sid
+
+
 async def release(database: Database, *, tenant_id: UUID, e164: str, reason: str) -> None:
     """The number stops ringing this business. It is kept, marked released, for the record of
     its calls; the provider account still holds it."""
