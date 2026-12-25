@@ -27,7 +27,7 @@ function PhoneNumbers() {
       {numbers.data.length === 0 ? (
         <p className="text-muted">
           No number is connected yet, so calls can’t reach the assistant. The site’s operator connects one,
-          using your business ID: <code className="select-all text-ink">{business.id}</code>
+          using your business ID.
         </p>
       ) : (
         <ul className="space-y-1">
@@ -36,6 +36,7 @@ function PhoneNumbers() {
           ))}
         </ul>
       )}
+      <p className="mt-2 text-sm text-muted">Business ID: <code className="select-all text-ink">{business.id}</code></p>
     </section>
   );
 }
@@ -77,12 +78,19 @@ function CallRules() {
       <h2 className={heading}>Putting callers through to you</h2>
       <Field label="Your phone number" name="transfer_number" type="tel" required={false} maxLength={30}
         defaultValue={data.transfer_number ?? ""}
-        hint="When a caller asks for you, the assistant can ring this number. If you don’t answer within 20 seconds, it takes a message." />
+        hint="The phone you answer, not your assistant’s number. If you don’t pick up within 20 seconds, the assistant takes a message." />
       <Select label="Put callers through" name="transfer_when" defaultValue={data.transfer_when} options={[
         { value: "never", label: "Never: always take a message" },
-        { value: "open_hours", label: "During opening hours" },
-        { value: "always", label: "At any time" },
+        { value: "emergency", label: "For an emergency, at any time" },
+        { value: "open_hours", label: "When they ask for you, during opening hours" },
+        { value: "always", label: "When they ask for you, at any time" },
       ]} />
+      <p className="-mt-2 mb-4 text-sm text-muted">
+        An emergency is when someone’s safety or serious damage to property is at risk, or anything you describe under
+        Emergencies in{" "}
+        <Link to="/settings/business" className="font-medium text-accent underline">Business details</Link>.
+        The assistant judges from what the caller says, so it can get this wrong.
+      </p>
 
       <h2 className={heading}>After hours</h2>
       <Select label="When you’re closed, the assistant" name="after_hours" defaultValue={data.after_hours} options={[

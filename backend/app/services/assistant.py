@@ -60,7 +60,11 @@ async def call_handling(access: Access) -> dict[str, str]:
         else "yes"
         if open_now
         else "no",
-        "transfers_available_now": "yes" if rules.transfers_now(open_now) else "no",
+        "transfers_available_now": "yes"
+        if rules.transfers_now(open_now)
+        else "only_in_an_emergency"
+        if rules.transfers_now(open_now, emergency=True)
+        else "no",
         "spam_screening": "on" if rules.screen_spam else "off",
     }
     if closed and rules.after_hours == "message_only":
@@ -68,6 +72,8 @@ async def call_handling(access: Access) -> dict[str, str]:
             "The business is closed. Say so, give the opening hours if asked, and take a "
             "message. Do not answer other questions."
         )
+        if handling["transfers_available_now"] == "only_in_an_emergency":
+            handling["now"] += " An emergency can still be put through."
     return handling
 
 

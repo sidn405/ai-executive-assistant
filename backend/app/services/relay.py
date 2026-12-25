@@ -264,6 +264,10 @@ class LiveCall:
         runner = asyncio.create_task(work())
         action: dict[str, object] | None = None
         proposed: dict[str, Any] | None = None
+        # Written but not yet spoken. Speech can't be taken back, and what comes before a lookup
+        # may be the assistant's notes to itself, so nothing is spoken until it proves to be the
+        # answer.
+        written: list[str] = []
         loop = asyncio.get_running_loop()
         began, held, spoken, lookups = loop.time(), False, False, 0
         try:
@@ -300,12 +304,14 @@ class LiveCall:
                 elif event.name == "tool.started":
                     lookups += 1
                 elif event.name == "text.delta":
-                    if not spoken:
-                        _timing(received, "reply", lookups=lookups, after_hold=held)
-                    spoken = True
-                    await self._speak(str(event.data["text"]), False)
+                    written.append(str(event.data["text"]))
+                elif event.name == "text.withdrawn":
+                    written.clear()
                 elif event.name == "message.end":
                     self._asked = None
+                    spoken = True
+                    _timing(received, "reply", lookups=lookups, after_hold=held)
+                    await self._speak("".join(written), False)
                     if not self._state.replied:
                         self._state.replied = True
                         await self._save()

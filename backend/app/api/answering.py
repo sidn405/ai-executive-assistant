@@ -9,7 +9,7 @@ from app.services import answering as service
 
 router = APIRouter(prefix="/answering-rules", tags=["calls"])
 
-TransferWhen = Literal["never", "open_hours", "always"]
+TransferWhen = Literal["never", "emergency", "open_hours", "always"]
 AfterHours = Literal["answer", "message_only"]
 Forwarding = Literal["none", "all", "unanswered"]
 Phone = Annotated[str, AfterValidator(phone)]
@@ -17,7 +17,9 @@ Phone = Annotated[str, AfterValidator(phone)]
 
 class AnsweringRules(BaseModel):
     transfer_number: str | None = Field(description="The owner's phone, in E.164")
-    transfer_when: TransferWhen
+    transfer_when: TransferWhen = Field(
+        description="emergency: at any hour, but only when the caller has an emergency"
+    )
     after_hours: AfterHours
     screen_spam: bool
     blocked_numbers: list[str]

@@ -43,6 +43,10 @@ class Nothing(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+class Transfer(Nothing):
+    emergency: bool = False
+
+
 class ServiceName(Nothing):
     service: Phrase
 
@@ -163,9 +167,15 @@ class Ability:
     waits_for_owner: bool = False
 
 
-async def _transfer(access: Access, _: Nothing, __: Context) -> Outcome:
+async def _transfer(access: Access, given: Transfer, _: Context) -> Outcome:
     rules = await answering.get_rules(access)
-    if not rules.transfers_now(await answering.open_now(access)):
+    open_now = await answering.open_now(access)
+    if not rules.transfers_now(open_now, emergency=given.emergency):
+        if rules.transfers_now(open_now, emergency=True):
+            return Outcome(
+                "The owner takes calls only in an emergency. Offer to take a message.",
+                is_error=True,
+            )
         return Outcome(
             "Transfers are not available right now. Offer to take a message.", is_error=True
         )
@@ -174,9 +184,15 @@ async def _transfer(access: Access, _: Nothing, __: Context) -> Outcome:
             {
                 "result": "The call goes to the owner's phone once you finish speaking. "
                 "Say one short sentence telling the caller you are putting them through."
+                + (
+                    " If someone may be in danger and you have not said so yet, first tell them "
+                    "to contact the local emergency services."
+                    if given.emergency
+                    else ""
+                )
             }
         ),
-        action=CallAction("transfer"),
+        action=CallAction("transfer", "emergency" if given.emergency else None),
     )
 
 
@@ -301,10 +317,12 @@ ABILITIES = {
         waits_for_owner=True,
     ),
     "transfer_call": Ability(
-        "Puts the caller through to the owner's phone after your reply. Use it only when the "
-        "caller asks for the owner or a person and call_handling says transfers are available. "
+        "Puts the caller through to the owner's phone after your reply. Use it only as "
+        "transfers_available_now in call_handling allows: yes, when the caller asks for the "
+        "owner or a person; only_in_an_emergency, when the caller has an emergency. Set "
+        "`emergency` to true only if what the caller described is one. "
         "If the owner does not answer, the call comes back to you.",
-        Nothing,
+        Transfer,
         _transfer,
     ),
     "end_call": Ability(
