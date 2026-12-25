@@ -1,6 +1,7 @@
 import { LogOut, Menu, Moon, ShieldCheck, Sun, X } from "lucide-react";
 import { useRef, useState } from "react";
-import { Link, NavLink, Outlet } from "react-router";
+import { Link, NavLink, Outlet, useLocation } from "react-router";
+import { PageGuard } from "../components/PageGuard";
 import { useAccount } from "../hooks/useAccount";
 import { useSelectBusiness } from "../hooks/useBusiness";
 import { useSignOut } from "../hooks/useSignOut";
@@ -15,6 +16,7 @@ export function AppLayout() {
   const { data: account } = useAccount();
   const { businesses, selected, select } = useSelectBusiness();
   const logout = useSignOut();
+  const { pathname } = useLocation();
 
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[17.5rem_minmax(0,1fr)]">
@@ -82,7 +84,7 @@ export function AppLayout() {
         {selected?.is_demo && (
           <p className="mb-6 w-fit rounded-md border border-warn px-3 py-1.5 text-sm text-warn"><strong>Demo.</strong> This business, its prices and its contact details are made up.</p>
         )}
-        <Outlet />
+        <PageGuard path={pathname}><Outlet /></PageGuard>
       </main>
     </div>
   );

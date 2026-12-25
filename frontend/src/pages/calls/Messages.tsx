@@ -12,7 +12,8 @@ export function Messages() {
 function Inbox() {
   const { api, key } = useBusiness();
   const approvals = useQuery({ queryKey: [...key, "approvals"], queryFn: () => api.get<Approval[]>("/approvals?status=pending") });
-  const calls = useQuery({ queryKey: [...key, "calls"], queryFn: () => api.get<CallItem[]>("/calls") });
+  // Not plain "calls": Call History keeps its pages there, in another shape.
+  const calls = useQuery({ queryKey: [...key, "calls", "latest"], queryFn: () => api.get<CallItem[]>("/calls") });
   return (
     <div className="space-y-8">
       <section aria-labelledby="waiting">

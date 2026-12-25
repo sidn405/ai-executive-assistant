@@ -13,6 +13,12 @@ import { button, CustomerPicker, quiet } from "./Customers";
 const OTHER = "other";
 const date = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" });
 const longDate = new Intl.DateTimeFormat("en-US", { month: "long", day: "numeric", year: "numeric" });
+/** An issued invoice can be paid by card at any moment, so look again while one is on screen. For half an
+ *  hour at most: an open page must not keep someone signed in for ever. */
+const LOOK_EVERY = 5000;
+const LOOKS = 360;
+const maybePaid = (d: BillingDocument) => d.kind === "invoice" && d.status === "issued";
+
 const sentAt = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 /** Dates without a time, read as that calendar day wherever the computer is. */
 const day = (value: string) => new Date(`${value}T12:00:00`);
@@ -45,6 +51,7 @@ function Register() {
   const documents = useQuery({
     queryKey: [...key, "documents", kind],
     queryFn: () => api.get<BillingDocument[]>(kind ? `/documents?kind=${kind}` : "/documents"),
+    refetchInterval: ({ state }) => state.data?.some(maybePaid) && state.dataUpdateCount < LOOKS ? LOOK_EVERY : false,
   });
   const toCheck = (documents.data ?? []).filter((d) => d.source === "assistant" && d.status === "draft");
   return (
@@ -216,7 +223,10 @@ function Document() {
     queryKey: [...key, "documents", id],
     queryFn: () => api.get<BillingDocument>(`/documents/${id}`),
     // While an email waits for the worker, look again until it shows as sent.
-    refetchInterval: (query) => query.state.data?.sends?.some((s) => s.status === "queued") ? 3000 : false,
+    refetchInterval: ({ state }) => {
+      if (state.data?.sends?.some((s) => s.status === "queued")) return 3000;
+      return state.data && maybePaid(state.data) && state.dataUpdateCount < LOOKS ? LOOK_EVERY : false;
+    },
   });
   const act = useMutation({
     mutationFn: ({ path, body }: { path: string; body?: object }) => api.post<BillingDocument>(`/documents/${id}/${path}`, body ?? {}),
