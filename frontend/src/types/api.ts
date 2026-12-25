@@ -1385,6 +1385,71 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/automations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Automations */
+        get: operations["list_automations_api_v1_automations_get"];
+        put?: never;
+        /**
+         * Create Automation
+         * @description Owners only. `402 plan_no_automations` on a plan without them; `409 too_many` past 20.
+         */
+        post: operations["create_automation_api_v1_automations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/automations/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Runs
+         * @description The latest 100, newest first, with those still waiting for their time.
+         */
+        get: operations["list_runs_api_v1_automations_runs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/automations/{automation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update Automation
+         * @description Replaces it, except its trigger, which can't change (`422 trigger_fixed`).
+         */
+        put: operations["update_automation_api_v1_automations__automation_id__put"];
+        post?: never;
+        /**
+         * Delete Automation
+         * @description With its history. The tasks, emails and documents it made stay.
+         */
+        delete: operations["delete_automation_api_v1_automations__automation_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/knowledge/documents": {
         parameters: {
             query?: never;
@@ -2010,6 +2075,26 @@ export interface components {
              */
             site_operator: boolean;
         };
+        /** AddTask */
+        AddTask: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            action: "add_task";
+            /** Title */
+            title: string;
+            /** Notes */
+            notes?: string | null;
+            /** Due In Days */
+            due_in_days?: number | null;
+            /**
+             * Remind
+             * @description Email a reminder at 9:00 on the day it is due
+             * @default false
+             */
+            remind: boolean;
+        };
         /** Address */
         Address: {
             /** Street */
@@ -2056,6 +2141,11 @@ export interface components {
              * @description Whether its owner may add another business, on a plan of its own
              */
             more_businesses: boolean;
+            /**
+             * Automations
+             * @description Whether it includes automations
+             */
+            automations: boolean;
             /**
              * Daily Ai Limit Micros
              * @description The most Claude may cost a business in a day
@@ -2324,6 +2414,94 @@ export interface components {
             voice_accent?: ("american" | "british" | "australian" | "indian" | "mexican" | "caribbean" | "castilian") | null;
             /** Speaking Rate */
             speaking_rate?: number | null;
+        };
+        /** Automation */
+        Automation: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Enabled */
+            enabled: boolean;
+            /**
+             * Trigger
+             * @enum {string}
+             */
+            trigger: "customer_added" | "lead_added" | "lead_won" | "appointment_finished" | "quote_unanswered" | "quote_accepted" | "invoice_unpaid" | "invoice_paid" | "caller_message" | "task_added" | "task_done" | "schedule";
+            /** Wait Hours */
+            wait_hours: number;
+            schedule: components["schemas"]["ScheduleTime"] | null;
+            /**
+             * Next Run At
+             * @description Only for one on a schedule that is on
+             */
+            next_run_at: string | null;
+            /** Customer Id */
+            customer_id: string | null;
+            /** Customer Name */
+            customer_name: string | null;
+            /** Do */
+            do: components["schemas"]["AddTask"] | components["schemas"]["EmailCustomer"] | components["schemas"]["PrepareDocument-Output"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** AutomationInput */
+        AutomationInput: {
+            /** Name */
+            name: string;
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /**
+             * Trigger
+             * @enum {string}
+             */
+            trigger: "customer_added" | "lead_added" | "lead_won" | "appointment_finished" | "quote_unanswered" | "quote_accepted" | "invoice_unpaid" | "invoice_paid" | "caller_message" | "task_added" | "task_done" | "schedule";
+            /**
+             * Wait Hours
+             * @description After what happened; after the due date for `invoice_unpaid`
+             * @default 0
+             */
+            wait_hours: number;
+            /** @description Only for the `schedule` trigger */
+            schedule?: components["schemas"]["ScheduleTime"] | null;
+            /**
+             * Customer Id
+             * @description Who a scheduled email or document is for. Otherwise left out
+             */
+            customer_id?: string | null;
+            /** Do */
+            do: components["schemas"]["AddTask"] | components["schemas"]["EmailCustomer"] | components["schemas"]["PrepareDocument-Input"];
+        };
+        /** Automations */
+        Automations: {
+            /**
+             * Included
+             * @description Whether the business's plan runs automations now
+             */
+            included: boolean;
+            /**
+             * Plans
+             * @description Names of the plans that include them
+             */
+            plans: string[];
+            /**
+             * Mentions
+             * @description What an email or task may hold in braces, for each trigger
+             */
+            mentions: {
+                [key: string]: string[];
+            };
+            /** Items */
+            items: components["schemas"]["Automation"][];
         };
         /** Bill */
         Bill: {
@@ -2794,7 +2972,7 @@ export interface components {
              * @description Who or what wrote it: a person, the assistant on a call, or a rule's appointment email, or a payment link a caller asked for
              * @enum {string}
              */
-            category: "owner" | "assistant" | "appointment_confirmed" | "appointment_changed" | "appointment_reminder" | "payment_link";
+            category: "owner" | "assistant" | "appointment_confirmed" | "appointment_changed" | "appointment_reminder" | "payment_link" | "automation";
             /**
              * Status
              * @enum {string}
@@ -2955,7 +3133,7 @@ export interface components {
              * Source
              * @enum {string}
              */
-            source: "manual" | "assistant";
+            source: "manual" | "assistant" | "automation";
             /**
              * Customer Id
              * Format: uuid
@@ -3087,6 +3265,26 @@ export interface components {
             /** Next Invoice Number */
             next_invoice_number: number;
         };
+        /** DocumentService */
+        "DocumentService-Input": {
+            /**
+             * Service Id
+             * Format: uuid
+             */
+            service_id: string;
+            /** Quantity */
+            quantity: number | string;
+        };
+        /** DocumentService */
+        "DocumentService-Output": {
+            /**
+             * Service Id
+             * Format: uuid
+             */
+            service_id: string;
+            /** Quantity */
+            quantity: string;
+        };
         /** EmailChanges */
         EmailChanges: {
             /** Subject */
@@ -3095,6 +3293,25 @@ export interface components {
             body?: string | null;
             /** To Email */
             to_email?: string | null;
+        };
+        /** EmailCustomer */
+        EmailCustomer: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            action: "email_customer";
+            /** Subject */
+            subject: string;
+            /** Body */
+            body: string;
+            /**
+             * Mode
+             * @description `send`: goes without anyone checking it, up to an hourly limit
+             * @default draft
+             * @enum {string}
+             */
+            mode: "draft" | "send";
         };
         /** EmailRequest */
         EmailRequest: {
@@ -3992,6 +4209,11 @@ export interface components {
              * @description Whether its owner may add another business, on a plan of its own
              */
             more_businesses: boolean;
+            /**
+             * Automations
+             * @description Whether it includes automations
+             */
+            automations: boolean;
         };
         /** PlanChoice */
         PlanChoice: {
@@ -4028,6 +4250,58 @@ export interface components {
             refund?: string | null;
             /** Payment */
             payment?: string | null;
+        };
+        /**
+         * PrepareDocument
+         * @description Always a draft, at the prices stored when it is made.
+         */
+        "PrepareDocument-Input": {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            action: "prepare_document";
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "quote" | "invoice";
+            /**
+             * Copy Quote
+             * @description An invoice with an accepted quote's lines
+             * @default false
+             */
+            copy_quote: boolean;
+            /** Lines */
+            lines?: components["schemas"]["DocumentService-Input"][];
+            /** Notes */
+            notes?: string | null;
+        };
+        /**
+         * PrepareDocument
+         * @description Always a draft, at the prices stored when it is made.
+         */
+        "PrepareDocument-Output": {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            action: "prepare_document";
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "quote" | "invoice";
+            /**
+             * Copy Quote
+             * @description An invoice with an accepted quote's lines
+             * @default false
+             */
+            copy_quote: boolean;
+            /** Lines */
+            lines?: components["schemas"]["DocumentService-Output"][];
+            /** Notes */
+            notes?: string | null;
         };
         /** PriceTier */
         PriceTier: {
@@ -4185,6 +4459,73 @@ export interface components {
              * @enum {string}
              */
             mode: "off" | "draft" | "send";
+        };
+        /** Run */
+        Run: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Automation Id
+             * Format: uuid
+             */
+            automation_id: string;
+            /** Name */
+            name: string;
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "add_task" | "email_customer" | "prepare_document";
+            /**
+             * Status
+             * @description `skipped`: there was no longer a reason. `stopped`: too many automations in a row had set each other off
+             * @enum {string}
+             */
+            status: "waiting" | "done" | "skipped" | "failed" | "stopped";
+            /**
+             * Note
+             * @description Why nothing was done
+             */
+            note: string | null;
+            /**
+             * Due At
+             * Format: date-time
+             */
+            due_at: string;
+            /** Finished At */
+            finished_at: string | null;
+            /** Customer Id */
+            customer_id: string | null;
+            /** Customer Name */
+            customer_name: string | null;
+            /**
+             * Made Id
+             * @description The task, email or document. It may be gone since
+             */
+            made_id: string | null;
+        };
+        /**
+         * ScheduleTime
+         * @description In the business's time zone.
+         */
+        ScheduleTime: {
+            /**
+             * Every
+             * @enum {string}
+             */
+            every: "day" | "week" | "month";
+            /**
+             * At
+             * Format: time
+             */
+            at: string;
+            /** Weekday */
+            weekday?: number | null;
+            /** Month Day */
+            month_day?: number | null;
         };
         /** Sending */
         Sending: {
@@ -4439,7 +4780,7 @@ export interface components {
              * Source
              * @enum {string}
              */
-            source: "call" | "manual";
+            source: "call" | "manual" | "automation";
             /** Due At */
             due_at: string | null;
             /**
@@ -7789,6 +8130,173 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["CustomerEmail"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_automations_api_v1_automations_get: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Automations"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_automation_api_v1_automations_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AutomationInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Automation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_runs_api_v1_automations_runs_get: {
+        parameters: {
+            query?: {
+                automation_id?: string | null;
+            };
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Run"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_automation_api_v1_automations__automation_id__put: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path: {
+                automation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AutomationInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Automation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_automation_api_v1_automations__automation_id__delete: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path: {
+                automation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

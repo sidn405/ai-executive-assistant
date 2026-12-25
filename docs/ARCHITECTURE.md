@@ -310,6 +310,26 @@ own: the day, tasks, recent calls, what is waiting, and changes to appointments.
 - The owner's calls make no customer, summary or email, and are not counted as calls from customers. Their minutes
   are, and their transcripts are kept and erased like any other.
 
+## 7d. Automations (step 4.7)
+
+An owner says what should follow an event, or a time: add a task, email the customer, or prepare a quote or invoice. The
+assistant can't see, make or change automations; no Claude is involved in running one.
+
+- **Noting an event.** The service that makes a change calls `automation_events.happened` in the same transaction. It saves
+  one run and one outbox job for each automation that is on and waiting for that event. The run's key is what happened, so
+  the same event reported again adds nothing. Appointments use their end time as part of the key: a moved one is a new event.
+- **Carrying it out.** The worker locks the run and acts only while it is waiting. What it makes, and marking the run done,
+  are one transaction, so a job that breaks or is repeated never makes a second task, email or document. A run whose reason
+  has gone (the quote was answered, the invoice paid, the appointment moved) is skipped with that reason.
+- **Loops.** What an automation does can set off another. Each run counts how many led to it; past three it is kept as
+  `stopped` and not queued. The database refuses a deeper one. A business is also limited to 200 finished runs in 24 hours.
+- **Schedules.** The worker looks every minute for automations whose `next_run_at` has passed. A time missed while nothing was
+  running happens once, late. A day a month doesn't have is its last day; clock changes keep the hour.
+- **Limits on what it may do.** Documents are always drafts at the prices stored that moment, and only for services with one
+  stored price. An email is a draft unless the owner chose "Send it without asking me", and then counts towards the same 20 an
+  hour as the appointment emails. Words in braces are filled in from stored records in one pass; if one is missing, the email
+  is held for the owner. The plan is checked at each run, not only when an automation is saved.
+
 ## 8. Security baseline
 
 | Area | Control |

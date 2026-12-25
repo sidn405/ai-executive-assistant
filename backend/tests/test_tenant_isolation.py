@@ -61,6 +61,8 @@ EXTRA_POLICIES = {
     ("calendar_event_links", "calendar_sweep", "SELECT", "vea_owner"),
     # For queue_briefings only: finds businesses whose briefing time has come.
     ("business_profiles", "briefing_sweep", "SELECT", "vea_owner"),
+    # For queue_automations only: finds scheduled ones whose time has come.
+    ("automations", "automation_sweep", "SELECT", "vea_owner"),
     # For platform_businesses only: the operator's list of businesses, with totals.
     ("tenants", "platform_admin", "SELECT", "vea_owner"),
     ("subscriptions", "platform_admin", "SELECT", "vea_owner"),  # and queue_billing_checks
@@ -70,6 +72,7 @@ EXTRA_POLICIES = {
 OWNER_FUNCTIONS = {
     "claim_outbox_events",
     "erase_expired_call_transcripts",
+    "queue_automations",
     "queue_missing_embeddings",
     "queue_briefings",
     "queue_billing_checks",
@@ -101,6 +104,7 @@ class Business:
     knowledge_id: UUID
     appointment_id: UUID
     connection_id: UUID
+    automation_id: UUID
 
 
 # One valid row per table. A new tenant table without an entry here fails the tests.
@@ -232,6 +236,20 @@ ROWS: dict[str, Callable[[Business], dict[str, Any]]] = {
         "body": "Hello.",
     },
     "email_rules": lambda b: {"category": "appointment_reminder", "mode": "send"},
+    "automations": lambda b: {
+        "id": b.automation_id,
+        "name": "Thank them",
+        "trigger": "customer_added",
+        "action": "add_task",
+        "settings": {"title": "Say hello"},
+    },
+    "automation_runs": lambda b: {
+        "automation_id": b.automation_id,
+        "event_key": "1",
+        "customer_id": b.customer_id,
+        "depth": 1,
+        "due_at": datetime(2027, 1, 1, tzinfo=UTC),
+    },
     "knowledge_documents": lambda b: {
         "id": b.knowledge_id,
         "title": "Handbook",
@@ -299,6 +317,7 @@ async def create_business(database: Database) -> Business:
         knowledge_id=uuid4(),
         appointment_id=uuid4(),
         connection_id=uuid4(),
+        automation_id=uuid4(),
     )
     async with database.tenant_session(business.tenant_id) as session:
         await session.execute(

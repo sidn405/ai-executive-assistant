@@ -30,6 +30,7 @@ from app.models import (
 )
 from app.models.appointments import HOLDING
 from app.services import audit, customer_emails
+from app.services.automation_events import finish_key, happened
 from app.services.customers import changeable
 
 STEP = timedelta(minutes=30)  # free times start on the hour and half hour
@@ -170,8 +171,23 @@ async def book(
     )
     if status == "confirmed":
         await customer_emails.appointment_event(access, appointment, "confirmed")
+        await _will_finish(access, appointment)
     await request_calendar_sync(access)
     return appointment
+
+
+async def _will_finish(access: Access, appointment: Appointment) -> None:
+    """For automations that follow up: noted ahead, for its end. If it is moved or cancelled
+    before then, that run finds it so and does nothing."""
+    if appointment.status == "confirmed" and appointment.ends_at > datetime.now(UTC):
+        await happened(
+            access.session,
+            access.tenant_id,
+            "appointment_finished",
+            appointment.id,
+            key=finish_key(appointment.id, appointment.ends_at),
+            at=appointment.ends_at,
+        )
 
 
 async def request_calendar_sync(access: Access) -> None:
@@ -264,6 +280,7 @@ async def decide(access: Access, appointment_id: UUID, decision: Decision) -> No
     await customer_emails.appointment_event(
         access, appointment, "confirmed" if decision == "approved" else "declined"
     )
+    await _will_finish(access, appointment)
     await request_calendar_sync(access)
 
 
@@ -299,6 +316,7 @@ async def update(access: Access, appointment_id: UUID, changes: dict[str, Any]) 
     audit.record(access, "appointment.update", target=appointment_id, changes={"fields": fields})
     if "starts_at" in changes and appointment.status == "confirmed":
         await customer_emails.appointment_event(access, appointment, "moved")
+        await _will_finish(access, appointment)
     await request_calendar_sync(access)
 
 
@@ -327,6 +345,7 @@ async def move_from_calendar(
         changes={"fields": ["starts_at"], "source": "calendar"},
         actor_type="system",
     )
+    await _will_finish(access, appointment)
     return True
 
 

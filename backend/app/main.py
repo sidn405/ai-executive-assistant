@@ -11,6 +11,7 @@ from app.api import (
     appointments,
     assistant,
     auth,
+    automations,
     business,
     calendars,
     catalog,
@@ -107,6 +108,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     v1.include_router(calendars.router)
     v1.include_router(documents.router)
     v1.include_router(emails.router)
+    v1.include_router(automations.router)
     v1.include_router(knowledge.router)
     v1.include_router(conversations.router)
     v1.include_router(dashboard.router)

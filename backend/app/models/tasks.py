@@ -19,7 +19,7 @@ class Task(Updated, TenantOwned, Base):
         ForeignKeyConstraint(["tenant_id", "customer_id"], ["customers.tenant_id", "customers.id"]),
         ForeignKeyConstraint(["tenant_id", "call_id"], ["calls.tenant_id", "calls.id"]),
         UniqueConstraint("tenant_id", "call_id"),  # one task from a call, however often summarised
-        one_of("source", "call", "manual"),
+        one_of("source", "call", "manual", "automation"),
         CheckConstraint("char_length(title) BETWEEN 1 AND 200", name="title_length"),
         CheckConstraint("char_length(notes) <= 2000", name="notes_length"),
         Index("ix_tasks_tenant_id_done_at", "tenant_id", "done_at"),

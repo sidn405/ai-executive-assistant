@@ -98,6 +98,7 @@ function TaskRow({ task, showCustomer }: { task: Task; showCustomer: boolean }) 
             {task.remind_at && <span>{task.reminded_at ? "Reminder sent" : <>Reminder <time dateTime={task.remind_at}>{when.format(new Date(task.remind_at))}</time></>}</span>}
             {showCustomer && task.customer_id && <Link to={`/customers/${task.customer_id}`} className="text-accent underline">{task.customer_name ?? "Customer"}</Link>}
             {task.call_id && <Link to={`/calls/${task.call_id}`} className="text-accent underline">From a call</Link>}
+            {task.source === "automation" && <span>Added by an automation</span>}
           </span>
         </span>
         {!editing && <button type="button" className={textButton} onClick={() => setEditing(true)}>Edit</button>}

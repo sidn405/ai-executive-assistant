@@ -109,6 +109,10 @@ Request bodies are limited to 4 MB, except an uploaded document (14 MB, a 10 MB 
 | `GET /documents/{id}/payments` | Admin | An invoice's payment link (null while it can't be paid online) and the card payments received |
 | `POST /pay/view` | Anyone with the link | `{"token", "check"}`. The business's name, and the invoice's number, amount, due date and state. The token is in the body so that no log of addresses holds it. `404 no_such_link` |
 | `POST /pay/start` | Anyone with the link | `{"token"}`. The address of the provider's page, or null when there is nothing to pay. An open page is reused, so there are never two |
+| `GET /automations` | Admin | The business's automations, whether its plan runs them (`included`), which plans do, and what a text may hold in braces for each trigger (`mentions`) |
+| `POST /automations`, `PUT /automations/{id}` | Owner | `name`, `enabled`, `trigger`, `wait_hours`, `schedule` and `customer_id` (only for the `schedule` trigger), and `do`: one of `add_task`, `email_customer`, `prepare_document`. `402 plan_no_automations`; `409 too_many` past 20; `422` `unknown_mention`, `price_needed`, `lines_needed`, `customer_needed`, `trigger_fixed` (a `PUT` can't change the trigger). One can be turned off on any plan |
+| `DELETE /automations/{id}` | Owner | With its history and anything still waiting. What it made stays |
+| `GET /automations/runs` | Admin | `?automation_id=`. The latest 100 runs: what each did, made, or why it did nothing |
 | `GET /platform-admin/lock`, `POST /platform-admin/unlock`, `/lock` | Operator | Whether the admin page is open, and until when. Unlocking takes `password` and `code`, for 30 minutes and this session only. `403 wrong_password_or_code`; `429` after 5 tries in 15 minutes. Anyone who isn't the operator gets `404` from every `/platform-admin` address |
 | `GET /platform-admin/businesses` | Operator, unlocked | Every business with its plan, usage this period and Claude's cost this month, the plans, and the site's spending today. Logged. `403 admin_locked` while locked, as for all below |
 | `POST /platform-admin/businesses/{id}/view` | Operator, unlocked | `{"reason"}` (5 to 200 characters). Owners, last four digits of numbers, usage, costs by month and the operator's changes. Logged with the reason. Never customers, calls, messages or emails |
@@ -156,4 +160,4 @@ Provider webhooks sit outside the browser routes: no cookie, no `Origin` check. 
 |---|---|
 | 2 | `/webhooks/twilio/status`, `/notifications` |
 | 3 | `/integrations/{provider}/connect` and `/callback`, and reading an inbox (P7) |
-| 4 | `/automations`, `/outbound-calls` |
+| 4 | `/outbound-calls` |

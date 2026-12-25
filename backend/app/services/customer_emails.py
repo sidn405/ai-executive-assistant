@@ -1,11 +1,12 @@
 """Emails to customers: drafts, approval, and the rules for those made from stored records.
 
 An email leaves only once it is `queued`, which takes one of two things: an owner or admin
-approving it, or a rule the business set for its category. Rules exist only for emails written
-here from stored appointments (confirmed, changed, a reminder the day before); what the assistant
-or a person wrote never goes without approval, and the database refuses an assistant's email
-that is queued with no one approving it. More than `AUTOMATIC_PER_HOUR` automatic emails in an
-hour wait as drafts, so a loop or a bad change can't flood the customers.
+approving it, or a rule of the owner's. There are rules for emails written here from stored
+appointments (confirmed, changed, a reminder the day before), and an automation may send the
+owner's own words. What the assistant or a person wrote never goes without approval, and the
+database refuses an assistant's email that is queued with no one approving it. More than
+`AUTOMATIC_PER_HOUR` automatic emails in an hour wait as drafts, so a loop or a bad change can't
+flood the customers.
 
 Each queued email is one outbox job, which sends it at most once: it locks the email, sends only
 while it is queued, and gives the mail provider a key that makes a repeat do nothing. It goes
@@ -51,6 +52,7 @@ Category = Literal[
     "appointment_changed",
     "appointment_reminder",
     "payment_link",
+    "automation",
 ]
 RuleCategory = Literal["appointment_confirmed", "appointment_changed", "appointment_reminder"]
 Mode = Literal["off", "draft", "send"]
@@ -151,6 +153,14 @@ async def waiting_count(access: Access) -> int:
     )
 
 
+async def live_customer(access: Access, customer_id: UUID) -> None:
+    """Refuses one that doesn't exist or was merged into another."""
+    if not await access.session.scalar(
+        select(Customer.id).where(Customer.id == customer_id, Customer.merged_into_id.is_(None))
+    ):
+        raise AppError(404, "not_found", "There is no such customer.")
+
+
 async def customer_email(access: Access, customer_id: UUID) -> str | None:
     return await access.session.scalar(
         select(CustomerContact.value)
@@ -174,11 +184,7 @@ async def write(
 ) -> UUID:
     """A new email from an owner or admin: kept as a draft, or sent now (their approval)."""
     if customer_id is not None:
-        customer = await access.session.scalar(
-            select(Customer).where(Customer.id == customer_id, Customer.merged_into_id.is_(None))
-        )
-        if customer is None:
-            raise AppError(404, "not_found", "There is no such customer.")
+        await live_customer(access, customer_id)
         if to is None:
             to = await customer_email(access, customer_id)
     if to is None:
@@ -418,10 +424,15 @@ async def _from_appointment(
         customer_id=appointment.customer_id,
         appointment_id=appointment.id,
     )
+    await add_automatic(access, message, mode)
+
+
+async def add_automatic(access: Access, message: EmailMessage, mode: str) -> None:
+    """A draft for the owner, or sent now if the owner chose that and the hour's limit allows."""
     if mode == "send":
         sent_lately = await access.session.scalar(
             select(func.count()).where(
-                EmailMessage.category.in_(RULE_CATEGORIES),
+                EmailMessage.category.in_((*RULE_CATEGORIES, "automation")),
                 EmailMessage.approved_by.is_(None),
                 EmailMessage.status.in_(("queued", "sent")),
                 EmailMessage.created_at > func.now() - timedelta(hours=1),
@@ -442,7 +453,7 @@ async def _from_appointment(
         access,
         "email.automatic",
         target=message.id,
-        changes={"category": category, "status": message.status},
+        changes={"category": message.category, "status": message.status},
         actor_type="system",
     )
 

@@ -11,6 +11,6 @@ export function Loading({ error, retry }: { error: Error | null; retry: () => un
   );
 }
 
-export function ReadOnlyNote() {
-  return <p className="mb-6 text-sm text-muted">Only an owner or admin can make changes here.</p>;
+export function ReadOnlyNote({ only = "Only an owner or admin can make changes here." }: { only?: string }) {
+  return <p className="mb-6 text-sm text-muted">{only}</p>;
 }

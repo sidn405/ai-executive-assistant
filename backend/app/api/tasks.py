@@ -19,7 +19,7 @@ class Task(BaseModel):
     customer_id: UUID | None
     customer_name: str | None
     call_id: UUID | None = Field(description="The call it came from, if any")
-    source: Literal["call", "manual"]
+    source: Literal["call", "manual", "automation"]
     due_at: datetime | None
     remind_at: datetime | None = Field(description="When one reminder email is sent")
     reminded_at: datetime | None = Field(description="When it was sent")

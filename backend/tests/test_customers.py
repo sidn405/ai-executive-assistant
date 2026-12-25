@@ -232,6 +232,8 @@ async def test_a_merge_moves_everything_and_later_calls_follow(
     [logged] = await audit(line, demo, "customer.merge")
     assert logged == {
         "merged": dana["id"],
+        "automations": 0,
+        "automation_runs": 0,
         "contacts": 1,
         "calls": 1,
         "requests": 1,

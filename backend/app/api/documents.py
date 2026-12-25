@@ -51,7 +51,7 @@ class Document(BaseModel):
     kind: Kind
     status: Status
     number: str | None = Field(description="Q-0001 or INV-0001, once issued")
-    source: Literal["manual", "assistant"]
+    source: Literal["manual", "assistant", "automation"]
     customer_id: UUID
     customer_name: str | None
     call_id: UUID | None = Field(description="The call that drafted it, if any")

@@ -25,6 +25,7 @@ from app.integrations.ports import (
 )
 from app.integrations.resend.mailer import ResendMailer
 from app.services import (
+    automations,
     briefing,
     calendar_sync,
     call_summaries,
@@ -40,6 +41,8 @@ from app.services.calls import erase_expired_transcripts
 from app.services.outbox import (
     ACCOUNT_EMAIL,
     APPOINTMENT_REMINDER,
+    AUTOMATION_DUE,
+    AUTOMATION_RUN,
     BILLING_CHECK,
     BILLING_EMAIL,
     BILLING_SYNC,
@@ -55,6 +58,7 @@ from app.services.outbox import (
     PAYMENT_EMAIL,
     PAYMENT_SYNC,
     TASK_REMINDER,
+    queue_automations,
     queue_billing_checks,
     queue_briefings,
     queue_calendar_syncs,
@@ -72,7 +76,7 @@ POLL_SECONDS = 1.0
 CLEANUP_SECONDS = 3600.0
 # Calendars have no reliable way to tell the app of changes, so each is asked this often.
 CALENDAR_SECONDS = 300.0
-BRIEFING_SECONDS = 60.0
+BRIEFING_SECONDS = 60.0  # and scheduled automations
 
 
 @dataclass(frozen=True)
@@ -129,6 +133,7 @@ class OutboxWorker:
                 if time.monotonic() >= next_briefings:
                     next_briefings = time.monotonic() + BRIEFING_SECONDS
                     await self.queue_briefings()
+                    await self.queue_automations()
                 handled = await self.run_once()
             except Exception as error:
                 log.error("worker_error", error_type=type(error).__name__)
@@ -156,6 +161,10 @@ class OutboxWorker:
     async def queue_briefings(self) -> None:
         async with self._database.system_session() as session:
             await queue_briefings(session, datetime.now(UTC))
+
+    async def queue_automations(self) -> None:
+        async with self._database.system_session() as session:
+            await queue_automations(session, datetime.now(UTC))
 
     async def run_once(self) -> int:
         events = await self._claim()
@@ -229,9 +238,7 @@ class OutboxWorker:
                 self._mailer,
                 event.tenant_id,
                 UUID(event.payload["send_id"]),
-                card_payments.PayLinks(self._origin, self._card_payments.mode)
-                if self._card_payments
-                else None,
+                self._pay_links(),
             )
         elif event.kind == CUSTOMER_EMAIL and event.tenant_id:
             await customer_emails.send(
@@ -243,6 +250,22 @@ class OutboxWorker:
                 event.tenant_id,
                 UUID(event.payload["appointment_id"]),
                 datetime.fromisoformat(event.payload["starts_at"]),
+            )
+        elif event.kind == AUTOMATION_DUE and event.tenant_id:
+            await automations.come_due(
+                self._database,
+                event.tenant_id,
+                UUID(event.payload["automation_id"]),
+                datetime.fromisoformat(event.payload["at"]),
+            )
+        elif event.kind == AUTOMATION_RUN and event.tenant_id:
+            await automations.carry_out(
+                self._database,
+                event.tenant_id,
+                UUID(event.payload["run_id"]),
+                self._pay_links(),
+                plans_on=self._billing is not None,
+                last_try=event.attempts >= MAX_ATTEMPTS,
             )
         elif event.kind == EMBED_DOCUMENT and event.tenant_id:
             if self._embedder is None:
@@ -301,6 +324,11 @@ class OutboxWorker:
                 )
         else:
             raise LookupError("no handler")
+
+    def _pay_links(self) -> card_payments.PayLinks | None:
+        if self._card_payments is None:
+            return None
+        return card_payments.PayLinks(self._origin, self._card_payments.mode)
 
     async def _claim(self) -> list[Event]:
         async with self._database.system_session() as session:

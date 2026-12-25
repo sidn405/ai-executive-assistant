@@ -7,6 +7,7 @@ import { RequireBusiness } from "./layouts/RequireBusiness";
 import { Tabs } from "./layouts/Tabs";
 import { allSections, isBuilt } from "./navigation";
 import { Admin } from "./pages/admin/Admin";
+import { Automations } from "./pages/automations/Automations";
 import { CreateBusiness } from "./pages/CreateBusiness";
 import { Dashboard } from "./pages/Dashboard";
 import { DevOutbox } from "./pages/DevOutbox";
@@ -91,6 +92,7 @@ export function App() {
         <Route path="/calls/:id" element={<CallDetail />} />
         <Route path="/messages" element={<Messages />} />
         <Route path="/email" element={<Email />} />
+        <Route path="/automations" element={<Automations />} />
         <Route path="/billing" element={<Subscription />} />
         <Route path="/customers" element={<Customers />} />
         <Route path="/customers/:id" element={<CustomerDetail />} />

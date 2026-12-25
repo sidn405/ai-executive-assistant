@@ -66,7 +66,7 @@ class BillingDocument(Updated, TenantOwned, Base):
             ["tenant_id", "quote_id"], ["billing_documents.tenant_id", "billing_documents.id"]
         ),
         one_of("kind", "quote", "invoice"),
-        one_of("source", "manual", "assistant"),
+        one_of("source", "manual", "assistant", "automation"),
         CheckConstraint(
             "(kind = 'quote' AND status IN ('draft', 'issued', 'accepted', 'declined')) OR "
             "(kind = 'invoice' AND status IN ('draft', 'issued', 'paid', 'void'))",
