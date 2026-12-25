@@ -36,6 +36,7 @@ class Plan(Updated, Base):
     daily_ai_limit_micros: Mapped[int] = mapped_column(BigInteger)  # a safety limit, not a promise
     # Whether its owner may add another business, which then needs a plan of its own.
     more_businesses: Mapped[bool] = mapped_column(server_default=false())
+    automations: Mapped[bool] = mapped_column(server_default=false())
 
 
 class Subscription(Updated, TenantOwned, Base):

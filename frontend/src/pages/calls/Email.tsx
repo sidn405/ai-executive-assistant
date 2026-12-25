@@ -29,6 +29,7 @@ const kinds: Record<CustomerEmail["category"], string> = {
   appointment_confirmed: "Appointment confirmed",
   appointment_changed: "Appointment changed",
   appointment_reminder: "Appointment reminder",
+  automation: "Written by an automation",
 };
 
 function useRefresh() {

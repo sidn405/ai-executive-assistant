@@ -19,6 +19,8 @@ from app.errors import AppError
 from app.models import (
     Appointment,
     ApprovalRequest,
+    Automation,
+    AutomationRun,
     BillingDocument,
     Call,
     Customer,
@@ -30,6 +32,7 @@ from app.models import (
     User,
 )
 from app.services import audit
+from app.services.automation_events import happened
 from app.services.calls import lock_phone
 
 LIMIT = 500
@@ -136,6 +139,7 @@ async def create(
         if value:
             await _add_contact(access, customer.id, kind, value)
     audit.record(access, "customer.create", target=customer.id)
+    await happened(access.session, access.tenant_id, "customer_added", customer.id)
     return customer.id
 
 
@@ -285,6 +289,8 @@ async def merge(access: Access, keep_id: UUID, other_id: UUID) -> dict[str, int]
         ("appointments", Appointment),
         ("documents", BillingDocument),  # quotes and invoices, issued ones too
         ("emails", EmailMessage),
+        ("automations", Automation),
+        ("automation_runs", AutomationRun),
     ):
         result = await access.session.execute(
             update(table)

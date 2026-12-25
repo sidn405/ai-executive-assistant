@@ -27,6 +27,8 @@ BILLING_EMAIL = "billing_email"
 EXTRA_MINUTES = "extra_minutes"
 PAYMENT_SYNC = "payment_sync"  # after a customer pays an invoice, or might have
 PAYMENT_EMAIL = "payment_email"
+AUTOMATION_DUE = "automation_due"  # a scheduled one's time has come, which makes a run:
+AUTOMATION_RUN = "automation_run"
 # The caller's last words can still be being stored when Twilio reports the end of the call.
 SUMMARY_DELAY = timedelta(seconds=15)
 AccountEmailPurpose = Literal["verify", "reset", "password_changed"]
@@ -129,6 +131,22 @@ async def enqueue_appointment_reminder(
     )
 
 
+async def enqueue_automation_run(
+    session: AsyncSession, tenant_id: UUID, run_id: UUID, due_at: datetime
+) -> None:
+    await session.execute(
+        pg_insert(OutboxEvent)
+        .values(
+            tenant_id=tenant_id,
+            kind=AUTOMATION_RUN,
+            payload={"run_id": str(run_id)},
+            dedupe_key=str(run_id),
+            available_at=due_at,
+        )
+        .on_conflict_do_nothing(index_elements=["tenant_id", "kind", "dedupe_key"])
+    )
+
+
 async def enqueue_embedding(
     session: AsyncSession, tenant_id: UUID, document_id: UUID, model: str
 ) -> None:
@@ -190,6 +208,11 @@ async def queue_billing_checks(session: AsyncSession) -> int:
 async def queue_briefings(session: AsyncSession, now: datetime) -> int:
     """Across businesses: today's briefing for each one whose chosen time has come."""
     return int(await session.scalar(select(func.queue_briefings(now))) or 0)
+
+
+async def queue_automations(session: AsyncSession, now: datetime) -> int:
+    """Across businesses: each scheduled automation whose time has come."""
+    return int(await session.scalar(select(func.queue_automations(now))) or 0)
 
 
 async def queue_missing_embeddings(session: AsyncSession, model: str) -> int:

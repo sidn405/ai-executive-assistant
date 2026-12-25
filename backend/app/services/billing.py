@@ -8,7 +8,7 @@ lock on the business's settings row, and never change after that except for thei
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, Literal
 from uuid import UUID
@@ -30,14 +30,21 @@ from app.models import (
     Service,
 )
 from app.services import audit, pricing
+from app.services.automation_events import happened
 from app.services.customers import changeable
 from app.services.names import names_differ
 
 Kind = Literal["quote", "invoice"]
+Source = Literal["manual", "assistant", "automation"]
 Outcome = Literal["accepted", "declined", "paid", "void"]
 OUTCOMES: dict[str, tuple[str, ...]] = {
     "quote": ("accepted", "declined"),
     "invoice": ("paid", "void"),
+}
+ACTORS: dict[Source, Literal["user", "assistant", "system"]] = {
+    "manual": "user",
+    "assistant": "assistant",
+    "automation": "system",
 }
 PREFIX = {"quote": "Q", "invoice": "INV"}
 MAX_LINES = 50
@@ -187,7 +194,7 @@ async def create(
     notes: str | None = None,
     tax_rate_bp: int | None = None,
     quote_id: UUID | None = None,
-    source: Literal["manual", "assistant"] = "manual",
+    source: Source = "manual",
     call_id: UUID | None = None,
 ) -> UUID:
     await changeable(access, customer_id)
@@ -214,7 +221,7 @@ async def create(
         access,
         f"{kind}.create",
         target=document.id,
-        actor_type="assistant" if source == "assistant" else "user",
+        actor_type=ACTORS[source],
     )
     return document.id
 
@@ -304,6 +311,12 @@ async def issue(access: Access, document_id: UUID, *, confirm_exceptions: bool) 
             "price_exceptions": exceptions or 0,
         },
     )
+    if document.kind == "quote":
+        await happened(access.session, access.tenant_id, "quote_unanswered", document_id)
+    elif document.due_on is not None:
+        zone = await access.session.scalar(select(BusinessProfile.timezone))
+        morning = datetime.combine(document.due_on, time(9), ZoneInfo(zone or "UTC"))
+        await happened(access.session, access.tenant_id, "invoice_unpaid", document_id, at=morning)
 
 
 async def close(access: Access, document_id: UUID, outcome: Outcome) -> None:
@@ -318,6 +331,10 @@ async def close(access: Access, document_id: UUID, outcome: Outcome) -> None:
     if outcome == "paid":
         document.paid_on = day
     audit.record(access, f"{document.kind}.{outcome}", target=document_id)
+    if outcome == "accepted":
+        await happened(access.session, access.tenant_id, "quote_accepted", document_id)
+    elif outcome == "paid":
+        await happened(access.session, access.tenant_id, "invoice_paid", document_id)
 
 
 async def paid_by_card(access: Access, document: BillingDocument) -> None:
@@ -334,9 +351,10 @@ async def paid_by_card(access: Access, document: BillingDocument) -> None:
         changes={"by": "card", "total_cents": document.total_cents},
         actor_type="system",
     )
+    await happened(access.session, access.tenant_id, "invoice_paid", document.id)
 
 
-async def invoice_from_quote(access: Access, quote_id: UUID) -> UUID:
+async def invoice_from_quote(access: Access, quote_id: UUID, *, source: Source = "manual") -> UUID:
     quote = await get_document(access, quote_id)
     if quote.document.kind != "quote" or quote.document.status not in ("issued", "accepted"):
         raise AppError(409, "not_issued", "Make an invoice from an issued or accepted quote.")
@@ -357,6 +375,7 @@ async def invoice_from_quote(access: Access, quote_id: UUID) -> UUID:
         notes=quote.document.notes,
         tax_rate_bp=quote.document.tax_rate_bp,
         quote_id=quote_id,
+        source=source,
     )
 
 

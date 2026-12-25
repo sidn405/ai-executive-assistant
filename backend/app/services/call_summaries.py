@@ -42,6 +42,7 @@ from app.models import (
     User,
 )
 from app.services import leads, spending, tasks
+from app.services.automation_events import happened
 from app.services.calls import CallerLine
 from app.services.document_pdf import money
 from app.services.outbox import CALL_EMAIL, enqueue_for_call
@@ -231,6 +232,8 @@ async def _save(line: CallerLine, call_id: UUID, summary: Summary, source: str) 
         requests = [(d.kind, d.details) for d in summary.owner_decisions]
         await leads.from_call(session, access.tenant_id, call, requests)
         await tasks.from_call(session, access.tenant_id, call, requests)
+        if summary.message:
+            await happened(session, access.tenant_id, "caller_message", call_id)
         if summary.caller_name and call.customer_id:
             # Only a name the customer did not have: one caller's words never replace another's.
             await session.execute(

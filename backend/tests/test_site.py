@@ -38,6 +38,7 @@ async def test_a_visitor_sees_every_plan_cheapest_first(visitor: AsyncClient) ->
         "chats",
         "extra_minute_cents",
         "more_businesses",
+        "automations",
     }
     assert [p["more_businesses"] for p in found["plans"]] == [False, False, True, True]
 

@@ -30,6 +30,7 @@ class Plan(FromService):
     more_businesses: bool = Field(
         description="Whether its owner may add another business, on a plan of its own"
     )
+    automations: bool = Field(description="Whether it includes automations")
 
 
 class Usage(FromService):

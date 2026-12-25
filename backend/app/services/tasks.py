@@ -24,6 +24,7 @@ from app.errors import AppError
 from app.integrations.ports import TransactionalMailer
 from app.models import BusinessProfile, Call, Customer, Membership, Task, User
 from app.services import audit
+from app.services.automation_events import happened
 from app.services.calls import CallerLine
 from app.services.customers import changeable
 from app.services.outbox import enqueue_reminder
@@ -88,6 +89,7 @@ async def create(
     remind_at: datetime | None,
     customer_id: UUID | None,
     now: datetime,
+    source: Literal["manual", "automation"] = "manual",
 ) -> UUID:
     _check_reminder(remind_at, now)
     if customer_id is not None:
@@ -99,14 +101,16 @@ async def create(
         due_at=due_at,
         remind_at=remind_at,
         customer_id=customer_id,
-        source="manual",
+        source=source,
         created_by=access.user_id,
     )
     access.session.add(task)
     await access.session.flush()
     if remind_at is not None:
         await enqueue_reminder(access.session, access.tenant_id, task.id, remind_at)
-    audit.record(access, "task.create", target=task.id)
+    actor: Literal["user", "system"] = "system" if source == "automation" else "user"
+    audit.record(access, "task.create", target=task.id, actor_type=actor)
+    await happened(access.session, access.tenant_id, "task_added", task.id)
     return task.id
 
 
@@ -129,6 +133,8 @@ async def update(access: Access, task_id: UUID, changes: dict[str, Any], now: da
             setattr(task, name, value)
     if changes:
         audit.record(access, "task.update", target=task_id, changes={"fields": sorted(changes)})
+    if changes.get("done"):
+        await happened(access.session, access.tenant_id, "task_done", task_id)
 
 
 async def delete(access: Access, task_id: UUID) -> None:
@@ -148,7 +154,7 @@ async def from_call(
         return
     who = " ".join((call.from_number or "the caller").split())
     notes = re.sub(r"\s+", " ", wanted[0]).strip()[:2000] or None
-    await session.execute(
+    added = await session.scalar(
         insert(Task)
         .values(
             tenant_id=tenant_id,
@@ -159,7 +165,10 @@ async def from_call(
             source="call",
         )
         .on_conflict_do_nothing(index_elements=["tenant_id", "call_id"])
+        .returning(Task.id)
     )
+    if added is not None:
+        await happened(session, tenant_id, "task_added", added)
 
 
 async def send_reminder(

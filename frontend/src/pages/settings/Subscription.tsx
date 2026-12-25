@@ -209,6 +209,7 @@ function Plans({ found, owner, keep }: { found: Found; owner: boolean; keep: (no
                 <li>{p.call_minutes ? `${number(p.call_minutes)} call minutes` : "No phone answering"}</li>
                 {p.extra_minute_cents !== null && <li>{formatCents(p.extra_minute_cents)} for each extra minute</li>}
                 <li>{number(p.chats)} chats with your assistant</li>
+                {p.automations && <li>Automations that email, add tasks and prepare documents for you</li>}
                 {p.more_businesses && <li>Add more businesses, each on its own plan</li>}
               </ul>
               {action && chosen !== p.key && <button type="button" className={`mt-auto ${pays && index < place ? outlined : main}`} onClick={() => setChosen(p.key)}>{action}</button>}

@@ -262,6 +262,38 @@ test("a customer pays an invoice from its link, and it is marked paid", async ({
   await expect(page.getByText("$85.50")).toBeVisible();
 });
 
+test("an owner sets up an automation, and what happens next is done and shown", async ({ page }) => {
+  await signUp(page);
+  await createBusiness(page, "Harbor Test Cleaning");
+  await subscribe(page, "Professional");
+  await page.goto("/automations");
+  await expect(page.getByText("Automations come with the Executive and Premier plans.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Start from nothing" })).toHaveCount(0);
+  await page.goto("/billing");
+  await page.getByRole("button", { name: "Upgrade to Executive" }).click();
+  await page.getByRole("button", { name: "Pay and upgrade" }).click();
+  await expect(page.getByRole("heading", { name: "Executive plan" })).toBeVisible();
+  await page.goto("/automations");
+  await page.getByRole("button", { name: "Start from nothing" }).click();
+  await page.getByLabel("Name").fill("Welcome call");
+  await page.getByLabel("When").selectOption({ label: "You add a customer" });
+  await page.getByLabel("Do this").selectOption({ label: "Add a task" });
+  await page.getByLabel("Task", { exact: true }).fill("Ring {customer_name}");
+  await page.getByRole("button", { name: "Add automation" }).click();
+  await expect(page.getByText("You add a customer. Adds the task “Ring {customer_name}”.")).toBeVisible();
+  await page.goto("/customers");
+  await page.getByRole("button", { name: "Add a customer" }).click();
+  await page.getByLabel("Name", { exact: true }).fill("Dana Whitfield");
+  await page.getByRole("button", { name: "Add customer" }).click();
+  await expect(async () => {
+    await page.goto("/tasks");
+    await expect(page.getByText("Ring Dana Whitfield")).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 20_000 });
+  await expect(page.getByText("Added by an automation")).toBeVisible();
+  await page.goto("/automations");
+  await expect(page.getByText("Done", { exact: true })).toBeVisible();
+});
+
 test("every page fits a phone, a tablet and a desktop in both themes", async ({ page }) => {
   test.slow();
   const problems: string[] = [];
@@ -272,7 +304,7 @@ test("every page fits a phone, a tablet and a desktop in both themes", async ({ 
   await page.goto("/assistant/chat");
   await ask(page, "Do you bring your own supplies, and could somebody come every second Thursday afternoon from January?");
   const pages = ["/", "/assistant", "/assistant/permissions", "/assistant/chat", "/knowledge", "/knowledge/faqs",
-    "/settings", "/settings/business", "/settings/hours", "/settings/payments", "/calls", "/pay", "/new-business"];
+    "/settings", "/settings/business", "/settings/hours", "/settings/payments", "/automations", "/calls", "/pay", "/new-business"];
   for (const theme of ["light", "dark"]) {
     await page.evaluate((value) => localStorage.setItem("vea-theme", value), theme);
     for (const path of pages) {

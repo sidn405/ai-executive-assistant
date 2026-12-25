@@ -18,6 +18,7 @@ from app.auth.tenancy import Access
 from app.errors import AppError
 from app.models import Call, Customer, Lead
 from app.services import audit
+from app.services.automation_events import happened
 from app.services.customers import changeable
 
 Stage = Literal["new", "contacted", "quoted", "won", "lost"]
@@ -85,6 +86,9 @@ async def create(
         target=lead.id,
         changes={"stage": stage, "estimated_value_cents": estimated_value_cents},
     )
+    await happened(access.session, access.tenant_id, "lead_added", lead.id)
+    if stage == "won":
+        await happened(access.session, access.tenant_id, "lead_won", lead.id)
     return lead.id
 
 
@@ -106,6 +110,8 @@ async def update(access: Access, lead_id: UUID, changes: dict[str, Any]) -> None
     logged: dict[str, Any] = {"fields": sorted(changes)}
     logged |= {k: changes[k] for k in ("stage", "estimated_value_cents") if k in changes}
     audit.record(access, "lead.update", target=lead_id, changes=logged)
+    if changes.get("stage") == "won":
+        await happened(access.session, access.tenant_id, "lead_won", lead_id)
 
 
 async def from_call(
@@ -116,7 +122,7 @@ async def from_call(
     if not wanted or call.customer_id is None:
         return
     title = re.sub(r"\s+", " ", wanted[0]).strip()[:200] or "Asked for work"
-    await session.execute(
+    added = await session.scalar(
         insert(Lead)
         .values(
             tenant_id=tenant_id,
@@ -126,4 +132,7 @@ async def from_call(
             source="call",
         )
         .on_conflict_do_nothing(index_elements=["tenant_id", "call_id"])
+        .returning(Lead.id)
     )
+    if added is not None:
+        await happened(session, tenant_id, "lead_added", added)

@@ -12,6 +12,7 @@ CATEGORIES = (
     "appointment_confirmed",
     "appointment_changed",
     "appointment_reminder",
+    "automation",  # an owner's automation wrote it, with the owner's words
     "payment_link",  # asked for on a call, written from the invoice: also always waits
 )
 # Made from stored records, so a business may let these go without asking.

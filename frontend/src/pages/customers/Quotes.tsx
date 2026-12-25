@@ -53,7 +53,7 @@ function Register() {
     queryFn: () => api.get<BillingDocument[]>(kind ? `/documents?kind=${kind}` : "/documents"),
     refetchInterval: ({ state }) => state.data?.some(maybePaid) && state.dataUpdateCount < LOOKS ? LOOK_EVERY : false,
   });
-  const toCheck = (documents.data ?? []).filter((d) => d.source === "assistant" && d.status === "draft");
+  const toCheck = (documents.data ?? []).filter((d) => d.source !== "manual" && d.status === "draft");
   return (
     <div className="space-y-8">
       <p className="text-muted">
@@ -63,7 +63,7 @@ function Register() {
       </p>
       {toCheck.length > 0 && (
         <section aria-labelledby="to-check">
-          <h2 id="to-check" className="mb-2 font-medium">Drafted by the assistant, for you to check</h2>
+          <h2 id="to-check" className="mb-2 font-medium">Prepared for you to check</h2>
           <DocumentList documents={toCheck} empty="" />
         </section>
       )}
@@ -98,7 +98,7 @@ export function DocumentList({ documents, empty, showCustomer = true }: { docume
         <li key={d.id} className="flex flex-wrap items-baseline gap-x-4 gap-y-1 border-b border-line py-3 last:border-0">
           <Link to={`/quotes/${d.id}`} className="w-40 shrink-0 font-medium text-accent underline">{title(d)}</Link>
           <span className="min-w-0 flex-1 break-words">{showCustomer ? (d.customer_name ?? "Customer") : null}</span>
-          <span className="text-sm text-muted">{statusOf(d)}{d.source === "assistant" ? ", by the assistant" : ""}</span>
+          <span className="text-sm text-muted">{statusOf(d)}{d.source === "assistant" ? ", by the assistant" : d.source === "automation" ? ", by an automation" : ""}</span>
           <span className="text-sm text-muted tabular-nums">{date.format(d.issued_on ? day(d.issued_on) : new Date(d.created_at))}</span>
           <span className="w-28 text-right font-medium tabular-nums">{formatMoney(d.total_cents, d.currency)}</span>
         </li>
@@ -265,6 +265,7 @@ function Document() {
             {d.source === "assistant" && (d.call_id
               ? <> (drafted by the assistant on <Link to={`/calls/${d.call_id}`} className="text-accent underline">a call</Link>)</>
               : " (drafted by the assistant on a call)")}
+            {d.source === "automation" && " (prepared by an automation)"}
           </dd>
           {d.issued_on && <><dt className="text-muted">Issued</dt><dd>{longDate.format(day(d.issued_on))}</dd></>}
           {d.valid_until && <><dt className="text-muted">Valid until</dt><dd>{longDate.format(day(d.valid_until))}</dd></>}

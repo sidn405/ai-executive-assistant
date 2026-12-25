@@ -637,7 +637,7 @@ test("a new quote takes stored prices and marks one that was changed", async () 
     "GET /documents/d2": () => Response.json({ ...aDraft, id: "d2", source: "manual" }),
   });
   open("/quotes");
-  expect(await screen.findByRole("heading", { name: "Drafted by the assistant, for you to check" })).toBeTruthy();
+  expect(await screen.findByRole("heading", { name: "Prepared for you to check" })).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "New quote" }));
   fireEvent.change(await screen.findByLabelText("Customer"), { target: { value: "dana" } });
   fireEvent.click(await screen.findByRole("button", { name: "Dana Reyes" }));
@@ -1706,4 +1706,88 @@ test("a card payment shows on the open invoice, and in the list, without a reloa
   } finally {
     vi.useRealTimers();
   }
+});
+
+const mentions = { appointment_finished: ["customer_name", "service"], quote_accepted: ["customer_name", "number"], schedule: ["customer_name"], invoice_unpaid: ["customer_name", "due_date"] };
+const thanks = {
+  id: "a1", name: "Thank them", enabled: true, trigger: "appointment_finished", wait_hours: 24, schedule: null, next_run_at: null,
+  customer_id: null, customer_name: null, created_at: "2027-01-01T00:00:00Z",
+  do: { action: "email_customer", subject: "Thanks", body: "Hello", mode: "send" },
+};
+const automated = (more: object = {}, runs: object[] = []) => ({
+  "GET /automations": () => Response.json({ included: true, plans: ["Executive", "Premier"], mentions, items: [], ...more }),
+  "GET /automations/runs": () => Response.json(runs),
+  "GET /services": () => Response.json([
+    { id: "s1", name: "Standard clean", active: true, price_type: "fixed", price_minor: 15000 },
+    { id: "s2", name: "Windows", active: true, price_type: "per_unit", price_minor: 500 },
+  ]),
+});
+const bodyOf = (fetch: ReturnType<typeof serve>, method: string) => {
+  const call = fetch.mock.calls.find(([, init]) => init?.method === method);
+  return JSON.parse(String(call?.[1]?.body)) as unknown;
+};
+
+test("an automation is added from a starter, and its email waits for the owner", async () => {
+  const fetch = serve({ ...automated(), "POST /automations": () => Response.json(thanks, { status: 201 }) });
+  open("/automations");
+  fireEvent.click(await screen.findByRole("button", { name: "Remind about an unpaid invoice" }));
+  expect(screen.getByText(/{due_date}/, { selector: "p" })).toBeTruthy();
+  await fill({ "Days after the due date": "5", Subject: "Invoice {number}" }, "Add automation");
+  await waitFor(() => expect(bodyOf(fetch, "POST")).toMatchObject({
+    trigger: "invoice_unpaid", wait_hours: 120, schedule: null, customer_id: null,
+    do: { action: "email_customer", subject: "Invoice {number}", mode: "draft" },
+  }));
+  expect(await screen.findByRole("button", { name: "Start from nothing" })).toBeTruthy(); // the form closed
+});
+
+test("a scheduled document needs a customer and a service with one stored price", async () => {
+  const fetch = serve({ ...automated(), "POST /automations": () => Response.json(thanks, { status: 201 }),
+    "GET /customers*": () => Response.json([{ id: "c1", display_name: "Dana", contacts: [] }]) });
+  open("/automations");
+  fireEvent.click(await screen.findByRole("button", { name: "A task every week" }));
+  await fill({ "How often": "month", "Day of the month": "31", "Do this": "prepare_document" }, "Add automation");
+  expect((await screen.findByText("Choose the customer it is for.")).closest("[role=alert]")).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("Customer"), { target: { value: "Dana" } });
+  fireEvent.click(await screen.findByRole("button", { name: "Dana" }));
+  fireEvent.click(screen.getByRole("button", { name: "Add automation" }));
+  expect(await screen.findByText("Add at least one service.")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Add a service" }));
+  expect(screen.queryByRole("option", { name: "Windows" })).toBeNull();
+  await fill({ "Quantity 1": "2" }, "Add automation");
+  await waitFor(() => expect(bodyOf(fetch, "POST")).toMatchObject({
+    trigger: "schedule", wait_hours: 0, customer_id: "c1", schedule: { every: "month", at: "09:00", weekday: null, month_day: 31 },
+    do: { action: "prepare_document", kind: "invoice", copy_quote: false, lines: [{ service_id: "s1", quantity: "2" }] },
+  }));
+});
+
+test("an automation says what it does without asking, and can be turned off", async () => {
+  const run = { id: "r1", automation_id: "a1", name: "Thank them", action: "email_customer", due_at: "2027-01-02T00:00:00Z", customer_id: null, customer_name: null };
+  const fetch = serve({
+    ...automated({ items: [thanks] }, [
+      { ...run, status: "stopped", note: "It went round in a circle.", finished_at: "2027-01-02T00:00:00Z", made_id: null },
+      { ...run, id: "r2", action: "prepare_document", status: "done", note: null, finished_at: "2027-01-02T00:00:00Z", made_id: "d1" },
+    ]),
+    "PUT /automations/a1": () => Response.json({ ...thanks, enabled: false }),
+  });
+  open("/automations");
+  expect(await screen.findByText(/then 1 day later. Emails the customer without asking you/)).toBeTruthy();
+  expect(await screen.findByText("It went round in a circle.")).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Open the draft" }).getAttribute("href")).toBe("/quotes/d1");
+  fireEvent.click(screen.getByRole("button", { name: "Turn off Thank them" }));
+  await waitFor(() => expect(bodyOf(fetch, "PUT")).toEqual({
+    name: "Thank them", enabled: false, trigger: "appointment_finished", wait_hours: 24, schedule: null, customer_id: null, do: thanks.do,
+  }));
+});
+
+test("a smaller plan is told which plans have automations, and an admin only looks", async () => {
+  serve(automated({ included: false, items: [thanks] }));
+  open("/automations");
+  expect(await screen.findByText(/come with the Executive and Premier plans/)).toBeTruthy();
+  expect(screen.getByRole("link", { name: "See plans" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Start from nothing" })).toBeNull();
+  cleanup();
+  serve({ ...automated({ items: [thanks] }), "GET /auth/me": () => Response.json({ ...account, businesses: [{ ...account.businesses[0], role: "admin" }] }) });
+  open("/automations");
+  expect(await screen.findByText("Only the owner can change automations.")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /Turn off/ })).toBeNull();
 });

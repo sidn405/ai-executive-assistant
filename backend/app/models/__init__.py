@@ -2,6 +2,7 @@ from app.models.accounts import EmailToken, Membership, Tenant, User, UserSessio
 from app.models.appointments import Appointment
 from app.models.assistant import Assistant, AssistantPermission
 from app.models.audit import AuditEntry
+from app.models.automations import Automation, AutomationRun
 from app.models.base import Base
 from app.models.billing import BillingDocument, DocumentLine, DocumentSend, DocumentSettings
 from app.models.business import (
@@ -45,6 +46,8 @@ __all__ = [
     "Assistant",
     "AssistantPermission",
     "AuditEntry",
+    "Automation",
+    "AutomationRun",
     "Base",
     "BillingAccount",
     "BillingDocument",

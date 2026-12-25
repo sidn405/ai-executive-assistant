@@ -22,7 +22,7 @@ from app.models import (
     Service,
     Tenant,
 )
-from app.services import audit
+from app.services import audit, automations
 from app.services.assistant import DEFAULT_NAME
 
 DAY = 24 * 60
@@ -160,8 +160,11 @@ async def update_profile(
     ):
         raise unknown_industry()
 
+    moved = "timezone" in details and details["timezone"] != profile.timezone
     for field, value in details.items():
         setattr(profile, field, value)
+    if moved:
+        await automations.time_zone_changed(access)
     if "display_name" in details:
         (await session.scalars(select(Tenant))).one().name = details["display_name"]
     if hours is not None:
