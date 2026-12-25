@@ -233,8 +233,11 @@ async def conversation_ended(
     status = params.get("SessionStatus", "")
     log.info("call_session_ended", status=status, error_code=params.get("ErrorCode"))
     dialled, call_sid = params.get("To", ""), params.get("CallSid", "")
-    if status != "failed" and handoff(params).get("kind") == "transfer":
-        number = await calls.transfer_target(database, dialled, call_sid)
+    passed = handoff(params)
+    if status != "failed" and passed.get("kind") == "transfer":
+        number = await calls.transfer_target(
+            database, dialled, call_sid, emergency=passed.get("reason") == "emergency"
+        )
         if number:
             log.info("call_transferring")
             return xml(

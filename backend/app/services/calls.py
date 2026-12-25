@@ -274,7 +274,9 @@ async def handed_over(line: OpensBusiness, call_id: str, kind: str, reason: str 
             )
 
 
-async def transfer_target(database: Database, dialled: str, call_id: str) -> str | None:
+async def transfer_target(
+    database: Database, dialled: str, call_id: str, *, emergency: bool
+) -> str | None:
     """The owner's number, if the assistant asked to transfer this call and the answering rules
     still allow it now. Checked again here: the rules may have changed during the call."""
     tenant_id = await owner_of(database, dialled)
@@ -287,7 +289,7 @@ async def transfer_target(database: Database, dialled: str, call_id: str) -> str
             )
         )
         rules = await answering.get_rules(access)
-        allowed = rules.transfers_now(await answering.open_now(access))
+        allowed = rules.transfers_now(await answering.open_now(access), emergency=emergency)
     return rules.transfer_number if asked and allowed else None
 
 

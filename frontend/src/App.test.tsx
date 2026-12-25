@@ -1370,6 +1370,19 @@ test("answering rules are saved as the owner set them", async () => {
   });
 });
 
+test("callers can be put through only for an emergency", async () => {
+  const fetch = serve({
+    ...callSettings,
+    "PATCH /answering-rules": () => Response.json({ ...rules, transfer_number: "+12025550123", transfer_when: "emergency", version: 1 }),
+  });
+  open("/settings/calls");
+  expect(await screen.findByRole("option", { name: "For an emergency, at any time" })).toBeTruthy();
+  await fill({ "Your phone number": "(202) 555-0123", "Put callers through": "emergency" }, "Save changes");
+  expect(await screen.findByText("Saved")).toBeTruthy();
+  expect(sent(fetch, "PATCH", "/answering-rules")?.body).toMatchObject({ transfer_when: "emergency" });
+  expect(screen.getByLabelText<HTMLSelectElement>("Put callers through").value).toBe("emergency");
+});
+
 test("the connected number is shown", async () => {
   serve({
     "GET /phone-numbers": () => Response.json([{ e164: "+13125550100", label: "Main line", connected_at: "2027-01-01T00:00:00Z" }]),
@@ -1378,6 +1391,7 @@ test("the connected number is shown", async () => {
   open("/settings/calls");
   expect(await screen.findByText("+13125550100")).toBeTruthy();
   expect(screen.queryByText(/No number is connected yet/)).toBeNull();
+  expect(screen.getByText(account.businesses[0]?.id ?? "none")).toBeTruthy();
 });
 
 const appNumber = [{ e164: "+13125550100", label: null, connected_at: "2027-01-01T00:00:00Z" }];

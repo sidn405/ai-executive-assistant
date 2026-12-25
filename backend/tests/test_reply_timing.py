@@ -3,6 +3,7 @@
 import asyncio
 import importlib.util
 from collections.abc import AsyncIterator, MutableMapping, Sequence
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -102,3 +103,15 @@ def test_the_script_sums_up_the_timings() -> None:
     assert "Replies after a lookup: 3 replies" in summary
     assert "Kinds: hold 1, reply 7" in summary
     assert script.summarise([]) == "No reply timings found."
+
+
+async def test_notes_written_before_a_lookup_are_never_spoken(
+    auth: Auth, line: Line, number: str
+) -> None:
+    lookup = uses("list_services")
+    notes = says("Not an emergency. Need service names.").content
+    use_model(auth, replace(lookup, content=[*notes, *lookup.content]), says("It is $120."))
+    socket = await line.call(number)
+    await socket.send(type="prompt", voicePrompt=PRICE, lang="en-US", last=True)
+    assert await socket.reply() == "It is $120."
+    await socket.hang_up()

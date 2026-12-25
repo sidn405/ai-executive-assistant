@@ -129,6 +129,7 @@ async def test_the_owner_sets_the_rules(demo: Shop, line: Line) -> None:
     ("changes", "status", "code"),
     [
         ({"transfer_when": "always"}, 422, "transfer_number_needed"),
+        ({"transfer_when": "emergency"}, 422, "transfer_number_needed"),
         ({"transfer_number": "12345"}, 422, "validation_failed"),
         ({"blocked_numbers": ["nope"]}, 422, "validation_failed"),
         ({"blocked_numbers": [f"+1312555{n:04d}" for n in range(201)]}, 422, "validation_failed"),
@@ -312,6 +313,97 @@ def test_only_a_number_forwarding_every_call_stops_transfers_to_it() -> None:
     assert replace(same, forwarding="unanswered").transfers_now(True)
     assert not replace(same, forwarding="all").transfers_now(True)
     assert replace(same, forwarding="all", transfer_number=OWNER_PHONE).transfers_now(True)
+
+
+# Only for an emergency
+
+
+@pytest.mark.parametrize("is_open", [True, False, None])
+async def test_an_emergency_is_put_through_at_any_hour(
+    auth: Auth,
+    line: Line,
+    demo: Shop,
+    number: str,
+    open_now: dict[str, bool | None],
+    is_open: bool | None,
+) -> None:
+    open_now["open"] = is_open
+    await set_rules(
+        demo, transfer_number=OWNER_PHONE, transfer_when="emergency", after_hours="message_only"
+    )
+    model = use_model(
+        auth, uses("transfer_call", emergency=True), says("Call 911 first. Putting you through.")
+    )
+    params = await ring(line, number)
+    socket = await talk(line, number, params["CallSid"], "Water is pouring through my ceiling!")
+    await socket.reply()
+    settings = model.requests[0].business_settings
+    assert '"transfers_available_now": "only_in_an_emergency"' in settings
+    assert ("An emergency can still be put through" in settings) == (is_open is False)
+    assert "contact the local emergency services" in model.last_result["content"]
+    end = await socket.receive()
+    assert json.loads(end["handoffData"]) == {"kind": "transfer", "reason": "emergency"}
+    await socket.hang_up()
+    over = line.params(number, CallSid=params["CallSid"], SessionStatus="ended")
+    response = await line.post(over | {"HandoffData": end["handoffData"]}, path=ACTION)
+    assert f">{OWNER_PHONE}</Dial>" in response.text
+
+
+async def test_without_an_emergency_the_caller_is_not_put_through(
+    auth: Auth, line: Line, demo: Shop, number: str, open_now: dict[str, bool | None]
+) -> None:
+    await set_rules(demo, transfer_number=OWNER_PHONE, transfer_when="emergency")
+    model = use_model(auth, uses("transfer_call"), says("I can take a message."))
+    params = await ring(line, number)
+    socket = await talk(line, number, params["CallSid"], "The owner, please.")
+    assert await socket.reply() == "I can take a message."
+    assert model.last_result["is_error"]
+    assert "only in an emergency" in model.last_result["content"]
+    assert (await the_call(line, demo)).transfer_status is None
+    await socket.hang_up()
+
+
+async def test_narrowing_to_emergencies_stops_an_ordinary_transfer_under_way(
+    auth: Auth, line: Line, demo: Shop, number: str, open_now: dict[str, bool | None]
+) -> None:
+    await set_rules(demo, transfer_number=OWNER_PHONE, transfer_when="always")
+    use_model(auth, uses("transfer_call"), says("Putting you through."))
+    params = await ring(line, number)
+    socket = await talk(line, number, params["CallSid"], "The owner, please.")
+    await socket.reply()
+    end = await socket.receive()
+    await socket.hang_up()
+    await set_rules(demo, transfer_when="emergency")
+    over = line.params(number, CallSid=params["CallSid"], SessionStatus="ended")
+    response = await line.post(over | {"HandoffData": end["handoffData"]}, path=ACTION)
+    assert "<Dial" not in response.text
+
+
+def test_calling_it_an_emergency_does_not_widen_the_other_choices() -> None:
+    rules = answering.Rules(transfer_number=OWNER_PHONE)
+    assert not rules.transfers_now(True, emergency=True)
+    assert not replace(rules, transfer_when="open_hours").transfers_now(False, emergency=True)
+
+
+# Numbers that would bring the call straight back
+
+
+async def test_the_assistants_own_number_is_never_rung(
+    auth: Auth, line: Line, demo: Shop, number: str
+) -> None:
+    # Harmless while nobody is put through, so other changes can still be saved.
+    saved = await set_rules(demo, transfer_number=number, screen_spam=False)
+    changes = {"version": saved["version"], "transfer_when": "emergency"}
+    refused(await demo.http.patch("answering-rules", json=changes), 422, "transfer_to_assistant")
+    # Saved some other way, or the number was connected later.
+    async with line.database.tenant_session(UUID(demo.id)) as session:
+        await session.execute(update(AnsweringRules).values(transfer_when="always"))
+    model = use_model(auth, uses("transfer_call"), says("I can take a message."))
+    params = await ring(line, number)
+    socket = await talk(line, number, params["CallSid"], "The owner, please.")
+    await socket.reply()
+    assert model.last_result["is_error"]
+    await socket.hang_up()
 
 
 async def test_a_transfer_never_rings_a_number_that_forwards_every_call_back(

@@ -162,7 +162,7 @@ class AnsweringRules(Updated, TenantOwned, Base):
         CheckConstraint(
             "forwarding = 'none' OR own_number IS NOT NULL", name="forwarding_needs_number"
         ),
-        one_of("transfer_when", "never", "open_hours", "always"),
+        one_of("transfer_when", "never", "emergency", "open_hours", "always"),
         one_of("after_hours", "answer", "message_only"),
         one_of("forwarding", "none", "all", "unanswered"),
     )

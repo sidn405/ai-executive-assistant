@@ -8,7 +8,7 @@ from sqlalchemy import select
 
 from app.auth.tenancy import Access
 from app.errors import AppError
-from app.models import AnsweringRules
+from app.models import AnsweringRules, PhoneNumber
 from app.services import audit, lookups
 
 
@@ -21,17 +21,24 @@ class Rules:
     blocked_numbers: tuple[str, ...] = ()
     own_number: str | None = None
     forwarding: str = "none"  # none, all, unanswered
+    assistant_numbers: tuple[str, ...] = ()  # the numbers that ring the assistant
     version: int = 0  # 0 until first saved
 
     @property
     def transfer_loops(self) -> bool:
-        """Transfers would ring the number whose every call comes straight back here."""
-        return self.forwarding == "all" and self.transfer_number == self.own_number
+        """Transfers would ring the assistant itself, or the number whose every call comes
+        straight back here."""
+        return self.transfer_number in self.assistant_numbers or (
+            self.forwarding == "all" and self.transfer_number == self.own_number
+        )
 
-    def transfers_now(self, open_now: bool | None) -> bool:
-        """Whether a caller may be put through to the owner at this moment."""
+    def transfers_now(self, open_now: bool | None, *, emergency: bool = False) -> bool:
+        """Whether a caller, with an emergency or without, may be put through to the owner at
+        this moment."""
         if self.transfer_number is None or self.transfer_when == "never" or self.transfer_loops:
             return False
+        if self.transfer_when == "emergency":
+            return emergency
         return self.transfer_when == "always" or open_now is True
 
 
@@ -47,8 +54,14 @@ async def get_rules(access: Access) -> Rules:
         blocked_numbers=tuple(found.blocked_numbers),
         own_number=found.own_number,
         forwarding=found.forwarding,
+        assistant_numbers=await _assistant_numbers(access),
         version=found.version,
     )
+
+
+async def _assistant_numbers(access: Access) -> tuple[str, ...]:
+    active = select(PhoneNumber.e164).where(PhoneNumber.status == "active")
+    return tuple(await access.session.scalars(active))
 
 
 async def update_rules(access: Access, *, version: int, values: dict[str, Any]) -> Rules:
@@ -79,6 +92,13 @@ async def update_rules(access: Access, *, version: int, values: dict[str, Any]) 
             422,
             "transfer_number_needed",
             "Add the number to transfer calls to, or turn off transfers.",
+        )
+    if found.transfer_when != "never" and found.transfer_number in await _assistant_numbers(access):
+        raise AppError(
+            422,
+            "transfer_to_assistant",
+            "Your phone number is set to your assistant's own number, so it would be calling "
+            "itself. Enter the phone you want to answer, such as your cell phone.",
         )
     if found.forwarding != "none" and not found.own_number:
         raise AppError(422, "own_number_needed", "Add the number you forward to the assistant.")

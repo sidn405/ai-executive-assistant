@@ -2471,7 +2471,7 @@ export interface components {
             /** Transfer Number */
             transfer_number?: string | null;
             /** Transfer When */
-            transfer_when?: ("never" | "open_hours" | "always") | null;
+            transfer_when?: ("never" | "emergency" | "open_hours" | "always") | null;
             /** After Hours */
             after_hours?: ("answer" | "message_only") | null;
             /** Screen Spam */
@@ -2492,9 +2492,10 @@ export interface components {
             transfer_number: string | null;
             /**
              * Transfer When
+             * @description emergency: at any hour, but only when the caller has an emergency
              * @enum {string}
              */
-            transfer_when: "never" | "open_hours" | "always";
+            transfer_when: "never" | "emergency" | "open_hours" | "always";
             /**
              * After Hours
              * @enum {string}
