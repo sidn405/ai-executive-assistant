@@ -1654,3 +1654,56 @@ test("a locked admin page asks for the code again", async () => {
   fireEvent.click(await screen.findByRole("button", { name: "Enter your password and code" }));
   expect(await screen.findByLabelText("6-digit code")).toBeTruthy();
 });
+
+test("moving between Messages and Call History never breaks either page", async () => {
+  serve({ "GET /calls": () => Response.json([]), "GET /approvals?status=pending": () => Response.json([]) });
+  open("/messages");
+  expect(await screen.findByText("No messages in your latest 50 calls.")).toBeTruthy();
+  fireEvent.click(screen.getByRole("link", { name: "Call History" }));
+  expect(await screen.findByText(/^No calls yet/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("link", { name: "Messages" }));
+  expect(await screen.findByText("No messages in your latest 50 calls.")).toBeTruthy();
+});
+
+test("a page that breaks says so and leaves the menu working", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => undefined); // React reports the error it caught
+  serve({ "GET /calls": () => Response.json({ not: "a list" }), "GET /approvals?status=pending": () => Response.json([]) });
+  open("/messages");
+  expect((await screen.findByRole("alert")).textContent).toContain("Something went wrong on this page");
+  fireEvent.click(screen.getByRole("link", { name: "Dashboard" }));
+  expect(await screen.findByText("Closed now")).toBeTruthy();
+  expect(screen.queryByText(/Something went wrong/)).toBeNull();
+  vi.mocked(console.error).mockRestore();
+});
+
+test("a card payment shows on the open invoice, and in the list, without a reload", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    let paid = false;
+    const invoice = () => ({ ...aDraft, kind: "invoice", number: "INV-0001", source: "manual", status: paid ? "paid" : "issued", paid_online: paid, issued_on: "2027-01-02", paid_on: paid ? "2027-01-02" : null });
+    const fetch = serve({
+      "GET /documents/d1": () => Response.json(invoice()),
+      "GET /documents/d1/payments": () => Response.json({ pay_url: null, payments: [] }),
+      "GET /documents": () => Response.json([invoice()]),
+      "GET /documents/settings": () => Response.json(options),
+    });
+    const asked = (path: string) => fetch.mock.calls.filter(([url]) => url === `/api/v1${path}`).length;
+    open("/quotes/d1");
+    expect(await screen.findByText("Issued", { selector: "dd" })).toBeTruthy();
+    paid = true;
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(await screen.findByText("Paid by card")).toBeTruthy();
+    const looks = asked("/documents/d1");
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(asked("/documents/d1")).toBe(looks); // nothing left to wait for
+    paid = false;
+    fireEvent.click(screen.getByRole("link", { name: "All quotes and invoices" }));
+    expect((await screen.findAllByText(/INV-0001/)).length).toBeGreaterThan(0);
+    await waitFor(() => expect(screen.queryByText(/Paid by card/)).toBeNull());
+    paid = true;
+    await vi.advanceTimersByTimeAsync(6000);
+    expect((await screen.findAllByText(/Paid by card/)).length).toBeGreaterThan(0);
+  } finally {
+    vi.useRealTimers();
+  }
+});
