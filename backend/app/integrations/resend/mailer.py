@@ -6,7 +6,7 @@ from email.utils import formataddr, parseaddr
 
 import resend
 
-from app.integrations.ports import Attachment
+from app.integrations.ports import Attachment, BulkEmail
 
 UNSAFE = re.compile(r"[\x00-\x1f\x7f<>\"\\]")
 
@@ -59,3 +59,37 @@ class ResendMailer:
         if idempotency_key:
             options["idempotency_key"] = idempotency_key
         await asyncio.to_thread(resend.Emails.send, params, options)
+
+    async def send_many(
+        self,
+        emails: Sequence[BulkEmail],
+        *,
+        idempotency_key: str,
+        sender_name: str,
+        reply_to: str | None,
+    ) -> set[int]:
+        params: list[resend.Emails.SendParams] = []
+        for email in emails:
+            one: resend.Emails.SendParams = {
+                "from": sender(self._sender, sender_name),
+                "to": [email.to],
+                "subject": email.subject,
+                "text": email.text,
+                "html": email.html,
+            }
+            if reply_to:
+                one["reply_to"] = reply_to
+            if email.unsubscribe_url:
+                # The mail program's own unsubscribe button (RFC 8058).
+                one["headers"] = {
+                    "List-Unsubscribe": f"<{email.unsubscribe_url}>",
+                    "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+                }
+            params.append(one)
+        # "permissive": one address it won't take doesn't stop the others.
+        options: resend.Batch.SendOptions = {
+            "idempotency_key": idempotency_key,
+            "batch_validation": "permissive",
+        }
+        answer = await asyncio.to_thread(resend.Batch.send, params, options)
+        return {error["index"] for error in answer.get("errors") or []}

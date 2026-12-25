@@ -21,7 +21,7 @@ from app.integrations.ports import (
     CardPayments,
     Embedder,
     LanguageModel,
-    TransactionalMailer,
+    Mailer,
 )
 from app.integrations.resend.mailer import ResendMailer
 from app.services import (
@@ -33,6 +33,7 @@ from app.services import (
     customer_emails,
     document_emails,
     knowledge_documents,
+    newsletters,
     payments,
     tasks,
 )
@@ -55,6 +56,8 @@ from app.services.outbox import (
     DOCUMENT_EMAIL,
     EMBED_DOCUMENT,
     EXTRA_MINUTES,
+    NEWSLETTER_BATCH,
+    NEWSLETTER_TEST,
     PAYMENT_EMAIL,
     PAYMENT_SYNC,
     TASK_REMINDER,
@@ -88,7 +91,7 @@ class Event:
     attempts: int
 
 
-def build_mailer(settings: Settings) -> TransactionalMailer:
+def build_mailer(settings: Settings) -> Mailer:
     if settings.mail_provider == "resend":
         assert settings.resend_api_key and settings.mail_from  # noqa: S101 - checked by Settings
         return ResendMailer(
@@ -101,7 +104,7 @@ class OutboxWorker:
     def __init__(
         self,
         database: Database,
-        mailer: TransactionalMailer,
+        mailer: Mailer,
         origin: str,
         model: Callable[[], LanguageModel],
         limits: Limits,
@@ -266,6 +269,26 @@ class OutboxWorker:
                 self._pay_links(),
                 plans_on=self._billing is not None,
                 last_try=event.attempts >= MAX_ATTEMPTS,
+            )
+        elif event.kind == NEWSLETTER_BATCH and event.tenant_id:
+            await newsletters.send_batch(
+                self._database,
+                self._mailer,
+                self._origin,
+                event.tenant_id,
+                UUID(event.payload["newsletter_id"]),
+                event.payload["batch"],
+                last_try=event.attempts >= MAX_ATTEMPTS,
+            )
+        elif event.kind == NEWSLETTER_TEST and event.tenant_id:
+            await newsletters.send_test(
+                self._database,
+                self._mailer,
+                self._origin,
+                event.tenant_id,
+                UUID(event.payload["newsletter_id"]),
+                UUID(event.payload["user_id"]),
+                event.id,
             )
         elif event.kind == EMBED_DOCUMENT and event.tenant_id:
             if self._embedder is None:

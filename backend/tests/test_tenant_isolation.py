@@ -49,6 +49,9 @@ EXTRA_POLICIES = {
     # For invoice_for_payment_link and tenant_for_payment_account only.
     ("payment_links", "link_lookup", "SELECT", "vea_owner"),
     ("payment_accounts", "account_lookup", "SELECT", "vea_owner"),
+    # For subscription_for_unsubscribe_link and newsletter_for_files only.
+    ("newsletter_subscriptions", "link_lookup", "SELECT", "vea_owner"),
+    ("newsletters", "files_lookup", "SELECT", "vea_owner"),
     # For erase_expired_call_transcripts only.
     ("calls", "transcript_retention", "ALL", "vea_owner"),
     ("conversations", "transcript_retention", "ALL", "vea_owner"),
@@ -84,6 +87,8 @@ OWNER_FUNCTIONS = {
     "tenant_for_number",
     "tenant_for_payment_account",
     "invoice_for_payment_link",
+    "newsletter_for_files",
+    "subscription_for_unsubscribe_link",
 }
 TENANT_TABLES = sorted(
     (t for t in Base.metadata.tables.values() if t.name not in GLOBAL_TABLES),
@@ -105,6 +110,8 @@ class Business:
     appointment_id: UUID
     connection_id: UUID
     automation_id: UUID
+    newsletter_id: UUID
+    subscription_id: UUID
 
 
 # One valid row per table. A new tenant table without an entry here fails the tests.
@@ -250,6 +257,26 @@ ROWS: dict[str, Callable[[Business], dict[str, Any]]] = {
         "depth": 1,
         "due_at": datetime(2027, 1, 1, tzinfo=UTC),
     },
+    "newsletter_subscriptions": lambda b: {
+        "id": b.subscription_id,
+        "email": "a@example.com",
+        "token": b.tenant_id.hex * 2,
+        "how": "In person",
+        "agreed_at": datetime(2027, 1, 1, tzinfo=UTC),
+    },
+    "newsletters": lambda b: {
+        "id": b.newsletter_id,
+        "kind": "newsletter",
+        "subject": "Spring news",
+        "heading": "Spring news",
+        "body": "Hello.",
+        "files_token": b.tenant_id.hex * 2,
+    },
+    "newsletter_sends": lambda b: {
+        "newsletter_id": b.newsletter_id,
+        "subscription_id": b.subscription_id,
+        "batch": 0,
+    },
     "knowledge_documents": lambda b: {
         "id": b.knowledge_id,
         "title": "Handbook",
@@ -318,6 +345,8 @@ async def create_business(database: Database) -> Business:
         appointment_id=uuid4(),
         connection_id=uuid4(),
         automation_id=uuid4(),
+        newsletter_id=uuid4(),
+        subscription_id=uuid4(),
     )
     async with database.tenant_session(business.tenant_id) as session:
         await session.execute(
@@ -644,6 +673,8 @@ async def test_application_role_has_only_the_expected_rights(database: Database)
     # Kept as the record of money received; a link never changes.
     expected |= {"payment_accounts": read_write, "invoice_payments": read_write}
     expected |= {"payment_links": {"SELECT", "INSERT"}}
+    # Who asked to stop is never forgotten, and what was sent counts towards the plan's limit.
+    expected |= {"newsletter_subscriptions": read_write, "newsletter_sends": read_write}
     expected |= {"platform_access_log": {"SELECT", "INSERT"}}
     expected |= {"messages": {"SELECT", "INSERT"}, "usage_events": {"SELECT", "INSERT"}}
     async with database._engine.connect() as connection:

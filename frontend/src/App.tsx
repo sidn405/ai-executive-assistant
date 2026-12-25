@@ -11,6 +11,9 @@ import { Automations } from "./pages/automations/Automations";
 import { CreateBusiness } from "./pages/CreateBusiness";
 import { Dashboard } from "./pages/Dashboard";
 import { DevOutbox } from "./pages/DevOutbox";
+import { Newsletters } from "./pages/newsletters/Newsletters";
+import { NewsletterPage } from "./pages/newsletters/NewsletterPage";
+import { Unsubscribe } from "./pages/Unsubscribe";
 import { NotBuiltYet } from "./pages/NotBuiltYet";
 import { Pay } from "./pages/Pay";
 import { Payments } from "./pages/settings/Payments";
@@ -68,6 +71,7 @@ export function App() {
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/reset-password" element={<ResetPassword />} />
         <Route path="/pay" element={<Pay />} />
+        <Route path="/unsubscribe" element={<Unsubscribe />} />
       </Route>
       {import.meta.env.DEV && <Route path="/dev/outbox" element={<DevOutbox />} />}
       <Route element={<RequireAccount />}>
@@ -92,6 +96,8 @@ export function App() {
         <Route path="/calls/:id" element={<CallDetail />} />
         <Route path="/messages" element={<Messages />} />
         <Route path="/email" element={<Email />} />
+        <Route path="/newsletters" element={<Newsletters />} />
+        <Route path="/newsletters/:id" element={<NewsletterPage />} />
         <Route path="/automations" element={<Automations />} />
         <Route path="/billing" element={<Subscription />} />
         <Route path="/customers" element={<Customers />} />

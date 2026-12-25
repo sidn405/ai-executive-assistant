@@ -24,6 +24,7 @@ class Plan(Updated, Base):
         CheckConstraint("(call_minutes = 0) = (extra_minute_cents IS NULL)", name="extra_minute"),
         CheckConstraint("extra_minute_cents > 0", name="extra_minute_price"),
         CheckConstraint("daily_ai_limit_micros > 0", name="daily_ai_limit"),
+        CheckConstraint("newsletter_emails >= 0", name="newsletter_emails"),
     )
 
     key: Mapped[str] = mapped_column(unique=True)
@@ -37,6 +38,8 @@ class Plan(Updated, Base):
     # Whether its owner may add another business, which then needs a plan of its own.
     more_businesses: Mapped[bool] = mapped_column(server_default=false())
     automations: Mapped[bool] = mapped_column(server_default=false())
+    # Emails of newsletters and flyers a month, one for each person. None at 0.
+    newsletter_emails: Mapped[int] = mapped_column(server_default="0")
 
 
 class Subscription(Updated, TenantOwned, Base):

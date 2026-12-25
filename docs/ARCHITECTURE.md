@@ -330,6 +330,26 @@ assistant can't see, make or change automations; no Claude is involved in runnin
   hour as the appointment emails. Words in braces are filled in from stored records in one pass; if one is missing, the email
   is held for the owner. The plan is checked at each run, not only when an automation is saved.
 
+## 7e. Newsletters and flyers (step 4.8)
+
+- **Consent.** It belongs to an email address, and is recorded by a member with how the person agreed. An address gets a
+  newsletter only while it is agreed and still a customer's. Someone who unsubscribes can't be put back by the business, and
+  their row can't be deleted.
+- **Approval.** Only an owner sends, naming the number of people; if the list has changed since, nothing is sent. Approvals
+  of one business take turns, and everyone it goes to gets a row in that transaction, so the month's limit always holds.
+- **Sending.** One job for each hundred people, five seconds apart. Just before a batch leaves, whoever has stopped is left
+  out. A repeated job sends nothing twice: rows already sent are skipped, and the provider gets a key made from the batch's
+  contents. If the provider took a batch without confirming it, and someone in it unsubscribes before the next try, the
+  contents differ and the others in it could get a second copy.
+- **Links.** The unsubscribe link's token opens one address's row and nothing else. The page changes nothing until its
+  button is pressed, because mail scanners open every link. A mail program's own button (RFC 8058) posts without our header,
+  so that one address is outside the cross-site check. Pictures are served by a long random token, without signing in.
+- **What is written is text.** Paragraphs, small headings and lists are the only layout; everything is escaped, and a button
+  opens only a web address. The preview is in a sandboxed frame. Pictures are decoded and saved again without their details.
+- **Drafting.** One request to Claude with one tool, `draft_newsletter`, whose answer only fills in the form. It gets the
+  stored services, hours and the prices that may be shared; the owner's request is data in the message. It says what to
+  check. The cost counts towards the day's limits.
+
 ## 8. Security baseline
 
 | Area | Control |

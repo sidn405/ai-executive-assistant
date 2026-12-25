@@ -1450,6 +1450,287 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/newsletters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Newsletters
+         * @description Drafts first, then the latest. Up to 100.
+         */
+        get: operations["list_newsletters_api_v1_newsletters_get"];
+        put?: never;
+        /**
+         * Create Newsletter
+         * @description A draft. `402 plan_no_newsletters` on a plan without them.
+         */
+        post: operations["create_newsletter_api_v1_newsletters_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/newsletters/suggest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Suggest
+         * @description The assistant's draft, from the business's records and what was asked. Not saved.
+         */
+        post: operations["suggest_api_v1_newsletters_suggest_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/newsletters/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List People
+         * @description Customers' email addresses, and whether they agreed. The first 1,000, by name: `q` finds
+         *     others by part of a name or address.
+         */
+        get: operations["list_people_api_v1_newsletters_people_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/newsletters/people/agreed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record Agreed
+         * @description `409 unsubscribed` if one of them unsubscribed: then none are added.
+         */
+        post: operations["record_agreed_api_v1_newsletters_people_agreed_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/newsletters/people/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Remove Person */
+        post: operations["remove_person_api_v1_newsletters_people_remove_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/newsletters/{newsletter_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Newsletter */
+        get: operations["get_newsletter_api_v1_newsletters__newsletter_id__get"];
+        /**
+         * Save Newsletter
+         * @description Drafts only: `409 not_a_draft` otherwise.
+         */
+        put: operations["save_newsletter_api_v1_newsletters__newsletter_id__put"];
+        post?: never;
+        /**
+         * Delete Newsletter
+         * @description Drafts only.
+         */
+        delete: operations["delete_newsletter_api_v1_newsletters__newsletter_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/newsletters/{newsletter_id}/picture": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Picture
+         * @description Saved again at most 1200 pixels a side, without what a phone notes about where it was
+         *     taken. `422 unusable_image` for anything but a PNG or JPEG.
+         */
+        put: operations["set_picture_api_v1_newsletters__newsletter_id__picture_put"];
+        post?: never;
+        /** Remove Picture */
+        delete: operations["remove_picture_api_v1_newsletters__newsletter_id__picture_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/newsletters/{newsletter_id}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Preview */
+        get: operations["preview_api_v1_newsletters__newsletter_id__preview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/newsletters/{newsletter_id}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Flyer Pdf
+         * @description A flyer to print. Opened as a plain link, so the business is named by `?business=`.
+         */
+        get: operations["flyer_pdf_api_v1_newsletters__newsletter_id__pdf_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/newsletters/{newsletter_id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send Test
+         * @description A copy to the person asking, at the address they sign in with. It doesn't count.
+         */
+        post: operations["send_test_api_v1_newsletters__newsletter_id__test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/newsletters/{newsletter_id}/send": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send Newsletter
+         * @description Owners only: the approval. `409 list_changed` if it would now go to another number of
+         *     people, `409 newsletter_limit` past the plan's, `409 address_needed` without an address.
+         */
+        post: operations["send_newsletter_api_v1_newsletters__newsletter_id__send_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/unsubscribe/view": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** View Subscription */
+        post: operations["view_subscription_api_v1_unsubscribe_view_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/unsubscribe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Change Subscription */
+        post: operations["change_subscription_api_v1_unsubscribe_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/newsletter-files/{token}/{which}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Newsletter File
+         * @description A picture in an email. Mail programs ask for it without signing in.
+         */
+        get: operations["newsletter_file_api_v1_newsletter_files__token___which__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/knowledge/documents": {
         parameters: {
             query?: never;
@@ -2147,10 +2428,31 @@ export interface components {
              */
             automations: boolean;
             /**
+             * Newsletter Emails
+             * @description Emails of newsletters and flyers each month, one for each person; 0 for none
+             */
+            newsletter_emails: number;
+            /**
              * Daily Ai Limit Micros
              * @description The most Claude may cost a business in a day
              */
             daily_ai_limit_micros: number;
+        };
+        /** Agreed */
+        Agreed: {
+            /** Emails */
+            emails: string[];
+            /**
+             * How
+             * @description How they agreed, such as in person or on a form
+             */
+            how: string;
+            /**
+             * Confirmed
+             * @description That each of them agreed to get newsletters
+             * @constant
+             */
+            confirmed: true;
         };
         /** Amount */
         Amount: {
@@ -3394,6 +3696,14 @@ export interface components {
              */
             closes_at: string;
         };
+        /** HowMany */
+        HowMany: {
+            /**
+             * People
+             * @description How many it was shown to go to
+             */
+            people: number;
+        };
         /** InvoicePayment */
         InvoicePayment: {
             /**
@@ -4053,6 +4363,123 @@ export interface components {
             /** Customer Id */
             customer_id?: string | null;
         };
+        /** Newsletter */
+        Newsletter: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "newsletter" | "flyer";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "draft" | "sending" | "sent";
+            /** Subject */
+            subject: string;
+            /** Heading */
+            heading: string;
+            /** Body */
+            body: string;
+            /** Button Label */
+            button_label: string | null;
+            /** Button Url */
+            button_url: string | null;
+            /**
+             * Picture Text
+             * @description What its picture shows. Null: no picture
+             */
+            picture_text: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Approved At */
+            approved_at: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /**
+             * People
+             * @description How many it was approved for
+             */
+            people: number;
+            /**
+             * Sent
+             * @description Accepted by the mail provider, which isn't proof of arrival
+             */
+            sent: number;
+            /**
+             * Skipped
+             * @description Left out: they stopped before it went
+             */
+            skipped: number;
+            /**
+             * Failed
+             * @description The mail provider wouldn't take them
+             */
+            failed: number;
+        };
+        /** NewsletterInput */
+        NewsletterInput: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "newsletter" | "flyer";
+            /** Subject */
+            subject: string;
+            /** Heading */
+            heading: string;
+            /**
+             * Body
+             * @description Plain text. A line starting with "## " is a heading and "- " a list item
+             */
+            body: string;
+            /** Button Label */
+            button_label?: string | null;
+            /** Button Url */
+            button_url?: string | null;
+        };
+        /** Newsletters */
+        Newsletters: {
+            /**
+             * Included
+             * @description Whether the business's plan sends newsletters now
+             */
+            included: boolean;
+            /**
+             * Plans
+             * @description Names of the plans that include them
+             */
+            plans: string[];
+            /**
+             * Monthly
+             * @description Emails a period; null while there is no limit
+             */
+            monthly: number | null;
+            /** Used */
+            used: number;
+            /** Renews At */
+            renews_at: string | null;
+            /**
+             * Audience
+             * @description How many people one sent now would go to
+             */
+            audience: number;
+            /**
+             * Has Address
+             * @description The full postal address that each email must show
+             */
+            has_address: boolean;
+            /** Items */
+            items: components["schemas"]["Newsletter"][];
+        };
         /** Note */
         Note: {
             /**
@@ -4166,6 +4593,30 @@ export interface components {
                 [key: string]: "allow" | "ask" | "deny";
             };
         };
+        /** Person */
+        Person: {
+            /**
+             * Customer Id
+             * Format: uuid
+             */
+            customer_id: string;
+            /** Name */
+            name: string | null;
+            /** Email */
+            email: string;
+            /**
+             * State
+             * @description unsubscribed: by themselves, so only they can undo it. removed: by the business
+             * @enum {string}
+             */
+            state: "not_asked" | "agreed" | "removed" | "unsubscribed";
+            /** How */
+            how: string | null;
+            /** Agreed At */
+            agreed_at: string | null;
+            /** Ended At */
+            ended_at: string | null;
+        };
         /** PhoneNumber */
         PhoneNumber: {
             /** E164 */
@@ -4177,6 +4628,19 @@ export interface components {
              * Format: date-time
              */
             connected_at: string;
+        };
+        /** Picture */
+        Picture: {
+            /**
+             * Data
+             * @description A PNG or JPEG, as base64
+             */
+            data: string;
+            /**
+             * Shows
+             * @description In words, for people who can't see it
+             */
+            shows: string;
         };
         /** Plan */
         Plan: {
@@ -4214,6 +4678,11 @@ export interface components {
              * @description Whether it includes automations
              */
             automations: boolean;
+            /**
+             * Newsletter Emails
+             * @description Emails of newsletters and flyers each month, one for each person; 0 for none
+             */
+            newsletter_emails: number;
         };
         /** PlanChoice */
         PlanChoice: {
@@ -4302,6 +4771,14 @@ export interface components {
             lines?: components["schemas"]["DocumentService-Output"][];
             /** Notes */
             notes?: string | null;
+        };
+        /** Preview */
+        Preview: {
+            /**
+             * Html
+             * @description The email, with its pictures inside. Show it only in a sandbox
+             */
+            html: string;
         };
         /** PriceTier */
         PriceTier: {
@@ -4446,6 +4923,11 @@ export interface components {
             password: string;
             /** Full Name */
             full_name: string;
+        };
+        /** Removal */
+        Removal: {
+            /** Email */
+            email: string;
         };
         /** RuleChange */
         RuleChange: {
@@ -4671,6 +5153,13 @@ export interface components {
             /** Limit Micros */
             limit_micros: number;
         };
+        /** Standing */
+        Standing: {
+            /** Business */
+            business: string;
+            /** Subscribed */
+            subscribed: boolean;
+        };
         /** Subscription */
         Subscription: {
             /** @description None: only the site's safety limits apply */
@@ -4731,6 +5220,20 @@ export interface components {
             name: string;
             /** Description */
             description: string;
+        };
+        /** Suggestion */
+        Suggestion: {
+            /** Subject */
+            subject: string;
+            /** Heading */
+            heading: string;
+            /** Body */
+            body: string;
+            /**
+             * To Check
+             * @description What the assistant asks the owner to confirm
+             */
+            to_check: string[];
         };
         /** Summary */
         Summary: {
@@ -4904,10 +5407,27 @@ export interface components {
             /** Context */
             ctx?: Record<string, never>;
         };
+        /** Wanted */
+        Wanted: {
+            /** Token */
+            token: string;
+            /** Subscribed */
+            subscribed: boolean;
+        };
         /** WhyView */
         WhyView: {
             /** Reason */
             reason: string;
+        };
+        /** Wish */
+        Wish: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "newsletter" | "flyer";
+            /** About */
+            about: string;
         };
         /** Decision */
         app__api__appointments__Decision: {
@@ -8293,6 +8813,607 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_newsletters_api_v1_newsletters_get: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Newsletters"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_newsletter_api_v1_newsletters_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewsletterInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Newsletter"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    suggest_api_v1_newsletters_suggest_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Wish"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Suggestion"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_people_api_v1_newsletters_people_get: {
+        parameters: {
+            query?: {
+                customer_id?: string | null;
+                q?: string | null;
+            };
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Person"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    record_agreed_api_v1_newsletters_people_agreed_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Agreed"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_person_api_v1_newsletters_people_remove_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Removal"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_newsletter_api_v1_newsletters__newsletter_id__get: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path: {
+                newsletter_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Newsletter"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_newsletter_api_v1_newsletters__newsletter_id__put: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path: {
+                newsletter_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewsletterInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Newsletter"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_newsletter_api_v1_newsletters__newsletter_id__delete: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path: {
+                newsletter_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_picture_api_v1_newsletters__newsletter_id__picture_put: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path: {
+                newsletter_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Picture"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Newsletter"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_picture_api_v1_newsletters__newsletter_id__picture_delete: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path: {
+                newsletter_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Newsletter"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_api_v1_newsletters__newsletter_id__preview_get: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path: {
+                newsletter_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Preview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    flyer_pdf_api_v1_newsletters__newsletter_id__pdf_get: {
+        parameters: {
+            query: {
+                /** @description The business, for links that can't send a header */
+                business: string;
+            };
+            header?: never;
+            path: {
+                newsletter_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    send_test_api_v1_newsletters__newsletter_id__test_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path: {
+                newsletter_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    send_newsletter_api_v1_newsletters__newsletter_id__send_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path: {
+                newsletter_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HowMany"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Newsletter"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    view_subscription_api_v1_unsubscribe_view_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Token"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Standing"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_subscription_api_v1_unsubscribe_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Wanted"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Standing"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    newsletter_file_api_v1_newsletter_files__token___which__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+                which: "picture" | "logo";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };

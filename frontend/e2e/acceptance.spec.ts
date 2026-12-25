@@ -294,6 +294,56 @@ test("an owner sets up an automation, and what happens next is done and shown", 
   await expect(page.getByText("Done", { exact: true })).toBeVisible();
 });
 
+test("an owner sends a newsletter to who agreed, and a reader unsubscribes", async ({ page, browser }) => {
+  await signUp(page);
+  await createBusiness(page, "Harbor Test Cleaning");
+  await subscribe(page, "Professional");
+  await page.goto("/settings/business");
+  for (const [label, value] of [["Street address", "1 Harbor Way"], ["City", "Chicago"], ["State or region", "IL"], ["Postal code", "60601"]] as const)
+    await page.getByLabel(label).fill(value);
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText("Saved")).toBeVisible();
+  const reader = `${randomUUID()}@example.com`;
+  await page.goto("/customers");
+  await page.getByRole("button", { name: "Add a customer" }).click();
+  await page.getByLabel("Name", { exact: true }).fill("Dana Whitfield");
+  await page.getByLabel(/^Email/).fill(reader);
+  await page.getByRole("button", { name: "Add customer" }).click();
+  await expect(page.getByText("Hasn’t agreed")).toBeVisible();
+  await page.getByLabel("How they agreed").fill("In person");
+  await page.getByLabel(/This person agreed/).check();
+  await page.getByRole("button", { name: "Add to the list" }).click();
+  await expect(page.getByText(/Agreed .*: In person/)).toBeVisible();
+
+  await page.goto("/newsletters");
+  await page.getByRole("button", { name: "Make a flyer" }).click();
+  await page.getByLabel("Let your assistant draft it").fill("Spring cleaning");
+  await page.getByRole("button", { name: "Draft it for me" }).click();
+  await expect(page.getByLabel("Message")).not.toHaveValue("");
+  await page.getByLabel("Email subject").fill("Spring news");
+  await page.getByLabel("Heading").fill("Spring is here");
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await page.getByLabel("Add a picture").setInputFiles({ name: "window.png", mimeType: "image/png", buffer: await page.screenshot() });
+  await page.getByLabel("What does it show?").fill("A clean window");
+  await page.getByRole("button", { name: "Use this picture" }).click();
+  await expect(page.getByText("It shows: A clean window")).toBeVisible();
+  await expect(page.frameLocator("iframe").getByText("Spring is here")).toBeVisible();
+  // The page's own security rules apply to the preview, and mustn't hide its picture.
+  const shown = page.frameLocator("iframe").getByAltText("A clean window");
+  await expect.poll(async () => (await shown.boundingBox())?.height ?? 0).toBeGreaterThan(100);
+  await page.getByRole("button", { name: "Send to 1 person" }).click();
+  await page.getByRole("button", { name: "Yes, send to 1 person" }).click();
+  await expect(page.getByText(/Sent to 1 person/)).toBeVisible({ timeout: 20_000 });
+
+  const other = await newPage(browser);
+  await openEmailedLink(other, reader, /Spring news/);
+  await other.getByRole("button", { name: "Unsubscribe" }).click();
+  await expect(other.getByRole("heading", { name: "You’re unsubscribed" })).toBeVisible();
+  await page.goto("/newsletters");
+  await expect(page.getByText("1 of 1,000 emails used this period")).toBeVisible();
+  await expect(page.getByText(/Unsubscribed .*Only they can undo this/)).toBeVisible();
+});
+
 test("every page fits a phone, a tablet and a desktop in both themes", async ({ page }) => {
   test.slow();
   const problems: string[] = [];
@@ -304,7 +354,7 @@ test("every page fits a phone, a tablet and a desktop in both themes", async ({ 
   await page.goto("/assistant/chat");
   await ask(page, "Do you bring your own supplies, and could somebody come every second Thursday afternoon from January?");
   const pages = ["/", "/assistant", "/assistant/permissions", "/assistant/chat", "/knowledge", "/knowledge/faqs",
-    "/settings", "/settings/business", "/settings/hours", "/settings/payments", "/automations", "/calls", "/pay", "/new-business"];
+    "/settings", "/settings/business", "/settings/hours", "/settings/payments", "/automations", "/newsletters", "/unsubscribe", "/calls", "/pay", "/new-business"];
   for (const theme of ["light", "dark"]) {
     await page.evaluate((value) => localStorage.setItem("vea-theme", value), theme);
     for (const path of pages) {

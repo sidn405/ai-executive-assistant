@@ -1520,8 +1520,8 @@ test("practice replies are announced as such", async () => {
   expect(await screen.findByText(/not from Claude/)).toBeTruthy();
 });
 
-test("has all 18 sections from the brief, each with its own path", () => {
-  expect(new Set(allSections.map((s) => s.path)).size).toBe(18);
+test("has every section, each with its own path", () => {
+  expect(new Set(allSections.map((s) => s.path)).size).toBe(19);
 });
 
 const handbook = {
@@ -1790,4 +1790,118 @@ test("a smaller plan is told which plans have automations, and an admin only loo
   open("/automations");
   expect(await screen.findByText("Only the owner can change automations.")).toBeTruthy();
   expect(screen.queryByRole("button", { name: /Turn off/ })).toBeNull();
+});
+
+const news = {
+  id: "n1", kind: "newsletter", status: "draft", subject: "Spring news", heading: "Spring is here", body: "Hello.", button_label: null, button_url: null,
+  picture_text: null, created_at: "2027-01-01T00:00:00Z", approved_at: null, finished_at: null, people: 0, sent: 0, skipped: 0, failed: 0,
+};
+const onList = [
+  { customer_id: "c1", name: "Dana", email: "dana@example.org", state: "agreed", how: "In person", agreed_at: "2027-01-01T00:00:00Z", ended_at: null },
+  { customer_id: "c2", name: "Lee", email: "lee@example.org", state: "not_asked", how: null, agreed_at: null, ended_at: null },
+  { customer_id: "c3", name: "Sam", email: "sam@example.org", state: "unsubscribed", how: "In person", agreed_at: "2027-01-01T00:00:00Z", ended_at: "2027-01-05T00:00:00Z" },
+];
+const newsletters = (more: object = {}, one: object = {}) => ({
+  "GET /newsletters": () => Response.json({ included: true, plans: ["Professional", "Executive", "Premier"], monthly: 1000, used: 200, renews_at: "2027-02-01T12:00:00Z", audience: 2, has_address: true, items: [news], ...more }),
+  "GET /newsletters/people*": () => Response.json(onList),
+  "GET /newsletters/n1": () => Response.json({ ...news, ...one }),
+  "GET /newsletters/n1/preview": () => Response.json({ html: "<p>Hello.</p>" }),
+});
+
+test("consent is recorded for the people chosen, and an unsubscriber can't be chosen", async () => {
+  const fetch = serve({ ...newsletters(), "POST /newsletters/people/agreed": () => new Response(null, { status: 204 }) });
+  open("/newsletters");
+  expect(await screen.findByText(/200 of 1,000 emails used/)).toBeTruthy();
+  expect(await screen.findByRole("heading", { name: "On the list (2)" })).toBeTruthy();
+  expect(screen.queryByRole("checkbox", { name: "Choose sam@example.org" })).toBeNull();
+  fireEvent.change(screen.getByLabelText("Search"), { target: { value: "le e" } });
+  await waitFor(() => expect(fetch.mock.calls.some(([url]) => String(url).endsWith("/newsletters/people?q=le%20e"))).toBe(true));
+  expect(screen.getByText(/Only they can undo this/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("checkbox", { name: "Choose lee@example.org" }));
+  expect((screen.getByRole("checkbox", { name: /agreed to get newsletters/ }) as HTMLInputElement).required).toBe(true);
+  fireEvent.click(screen.getByRole("checkbox", { name: /agreed to get newsletters/ }));
+  await fill({ "How they agreed": "By phone" }, "Add to the list");
+  await waitFor(() => expect(bodyOf(fetch, "POST")).toEqual({ emails: ["lee@example.org"], how: "By phone", confirmed: true }));
+});
+
+test("the assistant's draft fills in the form, and nothing is kept until it is saved", async () => {
+  const draft = { subject: "Windows", heading: "Clear views", body: "We do windows.", to_check: ["The date"] };
+  const fetch = serve({ ...newsletters(), "POST /newsletters/suggest": () => Response.json(draft), "POST /newsletters": () => Response.json(news, { status: 201 }) });
+  open("/newsletters");
+  fireEvent.click(await screen.findByRole("button", { name: "Make a flyer" }));
+  await fill({ "Let your assistant draft it (optional)": "Windows" }, "Draft it for me");
+  expect(await screen.findByText("The date")).toBeTruthy();
+  expect((screen.getByLabelText("Message") as HTMLTextAreaElement).value).toBe("We do windows.");
+  const posts = () => fetch.mock.calls.filter(([, init]) => init?.method === "POST").map(([, init]) => JSON.parse(String(init?.body)) as unknown);
+  expect(posts()).toEqual([{ kind: "flyer", about: "Windows" }]);
+  fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+  await waitFor(() => expect(posts()[1]).toEqual({ kind: "flyer", subject: "Windows", heading: "Clear views", body: "We do windows.", button_label: null, button_url: null }));
+});
+
+test("sending asks once more with the number of people, and not with unsaved changes", async () => {
+  const fetch = serve({ ...newsletters(), "POST /newsletters/n1/send": () => Response.json({ ...news, status: "sending", people: 2 }) });
+  open("/newsletters/n1");
+  const preview = await screen.findByTitle("Preview of the email");
+  expect(preview.getAttribute("sandbox")).toBe("");
+  fireEvent.click(await screen.findByRole("button", { name: "Send to 2 people" }));
+  expect(fetch.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
+  fireEvent.change(screen.getByLabelText("Heading"), { target: { value: "Changed" } });
+  expect(screen.queryByRole("button", { name: "Yes, send to 2 people" })).toBeNull();
+  expect(screen.getByText("Save your changes first.")).toBeTruthy();
+  cleanup();
+  const again = serve({ ...newsletters(), "POST /newsletters/n1/send": () => Response.json({ ...news, status: "sending", people: 2 }) });
+  open("/newsletters/n1");
+  fireEvent.click(await screen.findByRole("button", { name: "Send to 2 people" }));
+  fireEvent.click(screen.getByRole("button", { name: "Yes, send to 2 people" }));
+  await waitFor(() => expect(bodyOf(again, "POST")).toEqual({ people: 2 }));
+});
+
+test("what stands in the way of sending is said", async () => {
+  serve(newsletters({ has_address: false }));
+  open("/newsletters/n1");
+  expect(await screen.findByText(/The law asks for a postal address/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /^Send to/ })).toBeNull();
+  cleanup();
+  serve(newsletters({ used: 999 }));
+  open("/newsletters/n1");
+  expect(await screen.findByText(/Your plan has 1 emails? left/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /^Send to/ })).toBeNull();
+  cleanup();
+  serve({ ...newsletters(), "GET /auth/me": () => Response.json({ ...account, businesses: [{ ...account.businesses[0], role: "admin" }] }) });
+  open("/newsletters/n1");
+  expect(await screen.findByText("Only the owner can send it.")).toBeTruthy();
+  cleanup();
+  serve(newsletters({ included: false }));
+  open("/newsletters");
+  expect(await screen.findByText(/come with the Professional, Executive, Premier plans/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Write a newsletter" })).toBeNull();
+});
+
+test("what was sent can't be changed, and says who was left out", async () => {
+  serve(newsletters({}, { status: "sent", people: 5, sent: 3, skipped: 1, failed: 1, finished_at: "2027-01-02T00:00:00Z" }));
+  open("/newsletters/n1");
+  expect(await screen.findByText(/Sent to 3 people/)).toBeTruthy();
+  expect(screen.getByText(/1 left out/)).toBeTruthy();
+  expect(screen.getByText(/1 not sent/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Copy to a new draft" })).toBeTruthy();
+});
+
+test("unsubscribing takes one press, and opening the page changes nothing", async () => {
+  const token = "t".repeat(43);
+  const fetch = serve({
+    "POST /unsubscribe/view": () => Response.json({ business: "Example Co", subscribed: true }),
+    "POST /unsubscribe": () => Response.json({ business: "Example Co", subscribed: false }),
+  });
+  open(`/unsubscribe#${token}`);
+  const press = await screen.findByRole("button", { name: "Unsubscribe" });
+  const urls = () => fetch.mock.calls.map(([url]) => String(url)).filter((u) => u.endsWith("/unsubscribe"));
+  expect(urls()).toEqual([]);
+  fireEvent.click(press);
+  expect(await screen.findByRole("heading", { name: "You’re unsubscribed" })).toBeTruthy();
+  expect(urls()).toHaveLength(1);
+  expect(screen.getByRole("button", { name: "Get them again" })).toBeTruthy();
+  cleanup();
+  open("/unsubscribe");
+  expect(await screen.findByRole("heading", { name: "This was a test copy" })).toBeTruthy();
 });

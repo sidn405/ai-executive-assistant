@@ -31,6 +31,9 @@ class MockModel:
         if any(tool.name == SUMMARY_TOOL for tool in request.tools):
             yield ModelReply([practice_summary(request)], "tool_use")
             return
+        if any(tool.name == NEWSLETTER_TOOL for tool in request.tools):
+            yield ModelReply([practice_newsletter(request)], "tool_use")
+            return
         call = self._next_lookup(request)
         if call:
             name, arguments = call
@@ -95,6 +98,27 @@ def practice_summary(request: ModelRequest) -> Block:
         "urgent": False,
     }
     return {"type": "tool_use", "id": f"mock_{uuid4().hex}", "name": SUMMARY_TOOL, "input": summary}
+
+
+NEWSLETTER_TOOL = "draft_newsletter"
+
+
+def practice_newsletter(request: ModelRequest) -> Block:
+    asked = request.messages[-1]["content"][0]["text"]
+    found = re.search(r"<request>\n(.*)\n</request>", asked, re.S)
+    draft: Block = {
+        "subject": "[MOCK] Practice draft, not Claude",
+        "heading": "[MOCK] Practice draft",
+        "body": f"[MOCK] Claude would write this from your records. You asked for: "
+        f"{found.group(1)[:500] if found else ''}",
+        "to_check": ["This is a practice draft, not Claude."],
+    }
+    return {
+        "type": "tool_use",
+        "id": f"mock_{uuid4().hex}",
+        "name": NEWSLETTER_TOOL,
+        "input": draft,
+    }
 
 
 def words(text: str) -> set[str]:

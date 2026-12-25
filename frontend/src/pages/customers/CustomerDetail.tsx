@@ -11,6 +11,7 @@ import { button, contacts, name, quiet, useCustomers } from "./Customers";
 import { LeadList, NewLead } from "./Leads";
 import { NewTask, TaskList } from "./Tasks";
 import { AppointmentList, NewAppointment } from "./Calendar";
+import { CustomerNewsletters } from "../newsletters/People";
 import { DocumentList, NewDocument } from "./Quotes";
 
 export function CustomerDetail() {
@@ -21,7 +22,7 @@ export function CustomerDetail() {
 function useRefresh() {
   const { key } = useBusiness();
   const queryClient = useQueryClient();
-  return () => Promise.all(["customers", "calls", "approvals", "leads", "tasks", "appointments", "documents", "dashboard"].map((k) => queryClient.invalidateQueries({ queryKey: [...key, k] })));
+  return () => Promise.all(["customers", "calls", "approvals", "leads", "tasks", "appointments", "documents", "newsletters", "dashboard"].map((k) => queryClient.invalidateQueries({ queryKey: [...key, k] })));
 }
 
 function Customer() {
@@ -49,6 +50,7 @@ function Customer() {
       </header>
       <Details customer={c} />
       <Contacts customer={c} />
+      <CustomerNewsletters id={c.id} />
       <CustomerLeads customer={c} />
       <CustomerTasks customer={c} />
       <CustomerAppointments customer={c} />

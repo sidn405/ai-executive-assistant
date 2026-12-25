@@ -184,6 +184,19 @@ class Attachment:
     content_type: str
 
 
+@dataclass(frozen=True)
+class BulkEmail:
+    to: str
+    subject: str
+    text: str
+    html: str
+    # Where a mail program may tell us that someone wants no more. None: it offers no such button.
+    unsubscribe_url: str | None
+
+
+MOST_AT_ONCE = 100  # emails in one `send_many`
+
+
 class TransactionalMailer(Protocol):
     async def send(
         self,
@@ -198,6 +211,20 @@ class TransactionalMailer(Protocol):
     ) -> None:
         """Deliver one email, or raise so that the outbox retries it. `sender_name` replaces the
         name shown on the app's own sending address; the address itself never changes."""
+        ...
+
+
+class Mailer(TransactionalMailer, Protocol):
+    async def send_many(
+        self,
+        emails: Sequence[BulkEmail],
+        *,
+        idempotency_key: str,
+        sender_name: str,
+        reply_to: str | None,
+    ) -> set[int]:
+        """Deliver up to `MOST_AT_ONCE`, one to each person. Returns the positions of those the
+        provider refused, or raises when none were taken."""
         ...
 
 

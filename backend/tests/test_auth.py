@@ -433,6 +433,9 @@ class FlakyMailer:
             raise ConnectionError(f"could not reach {to}")
         self._succeed(to)
 
+    async def send_many(self, emails: Any, **extra: Any) -> set[int]:
+        raise NotImplementedError
+
 
 async def outbox_row(owner: AsyncConnection, email: str) -> tuple[str, int, str | None]:
     await owner.rollback()

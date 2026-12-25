@@ -41,6 +41,10 @@ BILLING = Limit("billing", 30, 10 * 60)
 PAY_PAGE = Limit("pay-page", 120, 10 * 60)
 PAY_START = Limit("pay-start", 20, 10 * 60)
 
+# Unsubscribing, per network. High: a mail provider's one-click requests share a few addresses.
+UNSUBSCRIBE = Limit("unsubscribe", 600, 10 * 60)
+NEWSLETTER_TEST = Limit("newsletter-test", 10, 60 * 60)
+
 
 def network(ip: str | None) -> str:
     """The /24 or /64 an address belongs to. One IPv6 customer usually controls a whole /64."""

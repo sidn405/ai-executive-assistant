@@ -29,6 +29,8 @@ PAYMENT_SYNC = "payment_sync"  # after a customer pays an invoice, or might have
 PAYMENT_EMAIL = "payment_email"
 AUTOMATION_DUE = "automation_due"  # a scheduled one's time has come, which makes a run:
 AUTOMATION_RUN = "automation_run"
+NEWSLETTER_BATCH = "newsletter_batch"
+NEWSLETTER_TEST = "newsletter_test"
 # The caller's last words can still be being stored when Twilio reports the end of the call.
 SUMMARY_DELAY = timedelta(seconds=15)
 AccountEmailPurpose = Literal["verify", "reset", "password_changed"]
@@ -144,6 +146,38 @@ async def enqueue_automation_run(
             available_at=due_at,
         )
         .on_conflict_do_nothing(index_elements=["tenant_id", "kind", "dedupe_key"])
+    )
+
+
+async def enqueue_newsletter_batch(
+    session: AsyncSession, tenant_id: UUID, newsletter_id: UUID, batch: int, delay: timedelta
+) -> None:
+    await session.execute(
+        pg_insert(OutboxEvent)
+        .values(
+            tenant_id=tenant_id,
+            kind=NEWSLETTER_BATCH,
+            payload={"newsletter_id": str(newsletter_id), "batch": batch},
+            dedupe_key=f"{newsletter_id}:{batch}",
+            available_at=func.now() + delay,
+        )
+        .on_conflict_do_nothing(index_elements=["tenant_id", "kind", "dedupe_key"])
+    )
+
+
+async def enqueue_newsletter_test(
+    session: AsyncSession, tenant_id: UUID, newsletter_id: UUID, user_id: UUID
+) -> None:
+    """A copy for the person who asked, each time they ask."""
+    await session.execute(
+        insert(OutboxEvent)
+        .inline()
+        .values(
+            tenant_id=tenant_id,
+            kind=NEWSLETTER_TEST,
+            payload={"newsletter_id": str(newsletter_id), "user_id": str(user_id)},
+            dedupe_key=str(uuid4()),
+        )
     )
 
 

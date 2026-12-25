@@ -188,6 +188,7 @@ function Prices() {
                   <li>{p.call_minutes ? `${number(p.call_minutes)} minutes of answered calls` : "No phone answering"}</li>
                   {p.extra_minute_cents !== null && <li>{formatCents(p.extra_minute_cents)} for each extra minute, with a limit you can set</li>}
                   <li>{number(p.chats)} chats with your assistant</li>
+                  {p.newsletter_emails > 0 && <li>Newsletters and flyers: {number(p.newsletter_emails)} emails a month</li>}
                   {p.automations && <li>Automations that email, add tasks and prepare documents for you</li>}
                   {p.more_businesses && <li>Add more businesses, each on its own plan</li>}
                 </ul>
