@@ -24,6 +24,7 @@ from app.api import (
     health,
     knowledge,
     leads,
+    newsletters,
     numbers,
     owner_line,
     payments,
@@ -109,6 +110,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     v1.include_router(documents.router)
     v1.include_router(emails.router)
     v1.include_router(automations.router)
+    v1.include_router(newsletters.router)
+    v1.include_router(newsletters.links)
     v1.include_router(knowledge.router)
     v1.include_router(conversations.router)
     v1.include_router(dashboard.router)
@@ -121,6 +124,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     webhooks = APIRouter(prefix="/api/v1")
     webhooks.include_router(twilio.router)
     webhooks.include_router(stripe.router)
+    webhooks.include_router(newsletters.one_click)
     app.include_router(webhooks)
     if settings.web_dir:
         serve_frontend(app, settings.web_dir, settings.product_name)

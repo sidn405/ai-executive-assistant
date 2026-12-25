@@ -1,5 +1,5 @@
 import {
-  Bot, BookOpen, Calendar, ChartColumn, CheckSquare, CreditCard, FileText, LayoutDashboard, Mail, MessageSquare, Phone,
+  Bot, BookOpen, Calendar, ChartColumn, CheckSquare, CreditCard, FileText, LayoutDashboard, Mail, MessageSquare, Newspaper, Phone,
   PhoneCall, Plug, Receipt, Settings, UserPlus, Users, Workflow, type LucideIcon,
 } from "lucide-react";
 
@@ -23,6 +23,7 @@ export const navigation: { group: string; sections: Section[] }[] = [
     { path: "/calls", label: "Call History", phase: 2, icon: Phone },
     { path: "/messages", label: "Messages", phase: 2, icon: MessageSquare },
     { path: "/email", label: "Email", phase: 3, icon: Mail, built: true },
+    { path: "/newsletters", label: "Newsletters and Flyers", phase: 4, icon: Newspaper, built: true },
   ] },
   { group: "Business", sections: [
     { path: "/calendar", label: "Calendar", phase: 3, icon: Calendar, built: true },

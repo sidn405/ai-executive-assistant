@@ -29,7 +29,7 @@ Actual cost is recorded in `usage_events` from Phase 1, and should replace these
 | Twilio recording | $0.0025 per minute, plus $0.0005 per minute per month stored |
 | Twilio SMS | $0.0083 per segment, plus about $0.0035 to $0.005 carrier fee |
 | 10DLC, sole proprietor | About $4 to $4.50 brand and $15 vetting once, then $2 per month |
-| Resend | Free to 3,000 emails per month (100 per day), then from $20 |
+| Resend | Free to 3,000 emails per month (100 per day), then $20 for 50,000 with no daily limit. Newsletters need a paid plan: one to 150 people is past the free day. Complaints must stay under 0.08% and bounces under 4% over the whole account ([policy](https://resend.com/legal/acceptable-use)), checked 25 December 2026 |
 | Railway | $20 per month Pro including $20 usage; RAM $10/GB, CPU $20/vCPU, volume $0.15/GB monthly |
 | Stripe | 2.9% + $0.30 per US card charge, plus 0.7% for Billing |
 | Voyage AI `voyage-4-lite` | $0.02 per million tokens; the first 200 million free |

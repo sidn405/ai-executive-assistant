@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-from app.integrations.ports import Attachment
+from app.integrations.ports import Attachment, BulkEmail
 
 
 class DevOutboxMailer:
@@ -26,6 +26,7 @@ class DevOutboxMailer:
         sender_name: str | None = None,
         reply_to: str | None = None,
         attachments: Sequence[Attachment] = (),
+        extra: dict[str, Any] | None = None,
     ) -> None:
         """Like Resend, a repeat with the same key is not sent again."""
         now = datetime.now(UTC)
@@ -45,8 +46,29 @@ class DevOutboxMailer:
                 {"filename": a.filename, "content_type": a.content_type, "size": len(a.content)}
                 for a in attachments
             ],
+            **(extra or {}),
         }
         await asyncio.to_thread(self._write, message)
+
+    async def send_many(
+        self,
+        emails: Sequence[BulkEmail],
+        *,
+        idempotency_key: str,
+        sender_name: str,
+        reply_to: str | None,
+    ) -> set[int]:
+        for i, email in enumerate(emails):
+            await self.send(
+                to=email.to,
+                subject=email.subject,
+                text=email.text,
+                idempotency_key=f"{idempotency_key}-{i}",
+                sender_name=sender_name,
+                reply_to=reply_to,
+                extra={"html": email.html, "unsubscribe_url": email.unsubscribe_url},
+            )
+        return set()
 
     def _write(self, message: dict[str, Any]) -> None:
         self._directory.mkdir(parents=True, exist_ok=True, mode=0o700)

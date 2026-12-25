@@ -63,6 +63,12 @@ DEFAULT_BODY_LIMIT = 4_000_000
 BODY_LIMITS = {("POST", "/api/v1/knowledge/documents"): 14_000_000}  # a 10 MB file, as base64
 
 
+def body_limit(method: str, path: str) -> int:
+    if path.startswith("/api/v1/newsletters/") and path.endswith("/picture"):
+        return 7_500_000  # a 5 MB photo, as base64
+    return BODY_LIMITS.get((method, path), DEFAULT_BODY_LIMIT)
+
+
 class BodyLimitMiddleware:
     """Refuses a request body over its limit with 413, before the app reads any of it. A body
     sent without a length is read up to the limit and passed on whole."""
@@ -74,7 +80,7 @@ class BodyLimitMiddleware:
         if scope["type"] != "http" or scope["method"] in ("GET", "HEAD", "OPTIONS"):
             await self.app(scope, receive, send)
             return
-        limit = BODY_LIMITS.get((scope["method"], scope["path"]), DEFAULT_BODY_LIMIT)
+        limit = body_limit(scope["method"], scope["path"])
         declared = dict(scope["headers"]).get(b"content-length")
         if declared is not None:
             if not declared.isdigit() or int(declared) > limit:

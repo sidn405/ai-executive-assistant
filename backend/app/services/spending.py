@@ -70,7 +70,13 @@ async def reserve(access: Access, most: int, limits: Limits) -> Hold:
 
 
 async def settle(
-    access: Access, hold: Hold, charges: Sequence[Charge], *, provider: str, source: UUID
+    access: Access,
+    hold: Hold,
+    charges: Sequence[Charge],
+    *,
+    provider: str,
+    source: UUID | None,
+    kind: str = "conversation",
 ) -> None:
     """Replace the held amount with the real cost and record what it was for."""
     if hold.micros == 0 and not charges:
@@ -92,7 +98,7 @@ async def settle(
             quantity=charge.quantity,
             unit_cost_micros=charge.unit_cost_micros,
             cost_micros=charge.cost_micros,
-            source_type="conversation",
+            source_type=kind,
             source_id=source,
         )
         for charge in charges
