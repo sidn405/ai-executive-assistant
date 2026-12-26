@@ -79,6 +79,7 @@ def test_routes_reach_business_data_only_through_the_membership_check() -> None:
     # services/payments.py checks a paid plan after a signed notice, and in background jobs for the
     # business the job row belongs to.
     # services/newsletter_delivery.py ends a pause for the operator, likewise unlocked and logged.
+    # services/zapier.py opens the business whose key was given, and no other.
     # services/platform.py opens one business for the operator, unlocked, with a reason, logged.
     assert users == {
         "auth/tenancy.py",
@@ -91,4 +92,5 @@ def test_routes_reach_business_data_only_through_the_membership_check() -> None:
         "services/payments.py",
         "services/plans.py",
         "services/platform.py",
+        "services/zapier.py",
     }

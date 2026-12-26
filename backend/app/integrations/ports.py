@@ -2,7 +2,7 @@
 
 from collections.abc import AsyncIterator, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime, tzinfo
+from datetime import date, datetime, tzinfo
 from decimal import ROUND_UP, Decimal
 from typing import Any, Literal, Protocol
 from uuid import UUID
@@ -560,3 +560,100 @@ class BillingProvider(Protocol):
         ...
 
     async def close(self) -> None: ...
+
+
+class BooksError(Exception):
+    """signed_out: the owner has to connect again. unavailable: worth trying again. refused: the
+    provider won't take it as it is; `code` is its own number for why."""
+
+    def __init__(
+        self, reason: Literal["signed_out", "unavailable", "refused"], code: str | None = None
+    ) -> None:
+        super().__init__(reason)
+        self.reason, self.code = reason, code
+
+
+@dataclass(frozen=True)
+class BooksCompany:
+    name: str
+    currency: str | None  # None when the provider doesn't say
+    charges_sales_tax: bool
+
+
+@dataclass(frozen=True)
+class BooksLine:
+    description: str
+    quantity: Decimal
+    unit_price_cents: int
+    total_cents: int
+
+
+@dataclass(frozen=True)
+class BooksInvoice:
+    number: str
+    customer_id: str
+    item_id: str
+    issued_on: date
+    due_on: date | None
+    lines: Sequence[BooksLine]
+    tax_cents: int
+    note: str  # only the business sees it; it holds our own id for the invoice
+
+
+@dataclass(frozen=True)
+class BooksState:
+    """An invoice as the provider has it now."""
+
+    id: str
+    total_cents: int
+    balance_cents: int
+    note: str
+
+
+class BooksClient(Protocol):
+    """One business's own accounts. Every method raises `BooksError`. A repeated `again` makes
+    nothing twice."""
+
+    def credentials(self) -> dict[str, Any]:
+        """To store after use: signing in again replaces them."""
+        ...
+
+    async def company(self) -> BooksCompany: ...
+
+    async def customer(self, *, name: str, email: str | None, phone: str | None, again: str) -> str:
+        """The id of the one with this name, unless its email address is another; else of one
+        made now."""
+        ...
+
+    async def item(self) -> str:
+        """What invoice lines are sold as: the usual service item, made if there is none."""
+        ...
+
+    async def find_invoice(self, number: str) -> BooksState | None: ...
+
+    async def invoice(self, invoice_id: str) -> BooksState | None: ...
+
+    async def add_invoice(self, invoice: BooksInvoice, *, again: str) -> BooksState: ...
+
+    async def pay(
+        self, *, invoice_id: str, customer_id: str, amount_cents: int, day: date, again: str
+    ) -> str: ...
+
+    async def void(self, invoice_id: str) -> None: ...
+
+    async def revoke(self) -> None:
+        """Ends the app's access."""
+        ...
+
+    async def close(self) -> None: ...
+
+
+class Books(Protocol):
+    @property
+    def mode(self) -> Literal["mock", "sandbox", "live"]: ...
+
+    def sign_in_url(self, *, redirect_uri: str, state: str, tenant_id: UUID) -> str: ...
+
+    async def sign_in(self, *, code: str, redirect_uri: str, company_id: str) -> BooksClient: ...
+
+    def client(self, company_id: str, stored: dict[str, Any]) -> BooksClient: ...

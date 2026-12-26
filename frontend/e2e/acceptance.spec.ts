@@ -343,6 +343,56 @@ test("an owner orders supplies by email and by phone, and nothing leaves before 
   await expect(page.getByText("Ordered", { exact: true })).toHaveCount(2);
 });
 
+test("an owner connects QuickBooks and Zapier, and the key opens that business until it is ended", async ({ browser, request }) => {
+  const page = await newPage(browser);
+  await signUp(page);
+  await createBusiness(page, "Harbor Test Cleaning");
+  await subscribe(page, "Executive");
+  await page.goto("/integrations");
+  const books = page.getByRole("region", { name: "QuickBooks Online" });
+  await expect(books.getByText(/practice QuickBooks, not a real one/)).toBeVisible();
+  await books.getByRole("button", { name: "Connect QuickBooks" }).click();
+  await expect(page.getByText(/QuickBooks is connected/)).toBeVisible();
+  await expect(books.getByText("Practice company (not real)")).toBeVisible();
+
+  const zapier = page.getByRole("region", { name: "Zapier" });
+  await zapier.getByRole("button", { name: "Connect Zapier" }).click();
+  const key = await zapier.locator("code").innerText();
+  const headers = { Authorization: `Bearer ${key}` };
+  expect((await (await request.get("/api/v1/zapier/me", { headers })).json() as { name: string }).name).toBe("Harbor Test Cleaning");
+  const added = await request.post("/api/v1/zapier/customers", { headers, data: { name: "Dana From Zapier", email: "dana@example.com" } });
+  expect(added.status()).toBe(201);
+  const { id } = await added.json() as { id: string };
+  await page.reload();
+  await expect(zapier.getByText("Connected", { exact: true })).toBeVisible();
+  await expect(page.getByText(key)).toHaveCount(0);
+
+  const made = await page.evaluate(async (customer) => {
+    const [business] = (await (await fetch("/api/v1/auth/me")).json() as { businesses: [{ id: string }] }).businesses;
+    const response = await fetch("/api/v1/documents", {
+      method: "POST", headers: { "Content-Type": "application/json", "X-Tenant-Id": business.id, "X-Requested-With": "vea" },
+      body: JSON.stringify({ kind: "invoice", customer_id: customer, lines: [{ description: "Windows", quantity: "1", unit_price_cents: 5000 }] }),
+    });
+    return (await response.json() as { id: string }).id;
+  }, id);
+  await page.goto(`/quotes/${made}`);
+  page.on("dialog", (dialog) => void dialog.accept());
+  await page.getByLabel(/I’ve checked the price/).check();
+  await page.getByRole("button", { name: "Issue invoice" }).click();
+  await expect(page.getByText("INV-0001").first()).toBeVisible();
+  await expect(async () => {
+    await page.goto("/integrations");
+    await expect(books.getByText(/Last sent/)).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 20_000 });
+  await expect(books.getByText(/need a look|needs a look/)).toHaveCount(0);
+
+  await books.getByRole("button", { name: "Disconnect QuickBooks" }).click();
+  await expect(books.getByText("Not connected")).toBeVisible();
+  await zapier.getByRole("button", { name: "Disconnect Zapier" }).click();
+  await expect(zapier.getByText("Not connected")).toBeVisible();
+  expect((await request.get("/api/v1/zapier/me", { headers })).status()).toBe(401);
+});
+
 /** Says what Resend would when this person's newsletter came back. The key is the one in backend/tests/serve.py. */
 async function reportBounce(page: Page, email: string) {
   const messages = await (await page.request.get("/api/v1/dev/outbox")).json() as { to: string; labels: Record<string, string> }[];
@@ -422,7 +472,7 @@ test("every page fits a phone, a tablet and a desktop in both themes", async ({ 
   await page.goto("/assistant/chat");
   await ask(page, "Do you bring your own supplies, and could somebody come every second Thursday afternoon from January?");
   const pages = ["/", "/assistant", "/assistant/permissions", "/assistant/chat", "/knowledge", "/knowledge/faqs",
-    "/settings", "/settings/business", "/settings/hours", "/settings/payments", "/automations", "/supplies", "/newsletters", "/unsubscribe", "/calls", "/pay", "/new-business"];
+    "/settings", "/settings/business", "/settings/hours", "/settings/payments", "/automations", "/supplies", "/integrations", "/newsletters", "/unsubscribe", "/calls", "/pay", "/new-business"];
   for (const theme of ["light", "dark"]) {
     await page.evaluate((value) => localStorage.setItem("vea-theme", value), theme);
     for (const path of pages) {

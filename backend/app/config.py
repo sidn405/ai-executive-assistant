@@ -39,8 +39,8 @@ class Settings(BaseSettings):
     embeddings_provider: Literal["off", "mock", "voyage"] = "off"
     voyage_api_key: SecretStr | None = None
     voyage_model: str = "voyage-4-lite"
-    # Seals calendar passwords and sign-ins: 32 random bytes in base64. Without it no calendar
-    # can be connected. Changing it disconnects every calendar.
+    # Seals calendar passwords and sign-ins, and QuickBooks': 32 random bytes in base64. Without it
+    # neither can be connected. Changing it disconnects every calendar and QuickBooks company.
     calendar_credentials_key: SecretStr | None = None
     # A labelled practice calendar, for trying sync without an account. Refused in production.
     calendar_mock: bool = False
@@ -79,6 +79,15 @@ class Settings(BaseSettings):
     stripe_connect_webhook_secret: SecretStr | None = None
     # Must be turned on together with a live key, so real money is never taken by accident.
     stripe_live: bool = False
+
+    # QuickBooks. sandbox: Intuit's practice companies, with the app's development keys. live: real
+    # books, with its production keys. mock: a labelled pretend one, refused in production.
+    quickbooks_mode: Literal["off", "mock", "sandbox", "live"] = "off"
+    quickbooks_client_id: str | None = None
+    quickbooks_client_secret: SecretStr | None = None
+    # Where owners add this site's Zapier app to their own account: its invite link, or its page in
+    # Zapier's directory. Without it Zapier can't be connected.
+    zapier_app_url: str | None = None
 
     # Fault switches, for proving a caller can still leave a message. Refused in production.
     fault_claude_off: bool = False  # every request to the model fails at once
@@ -124,6 +133,7 @@ class Settings(BaseSettings):
             "embeddings": self.embeddings_provider,
             "calendar": "mock" if self.calendar_mock else "real",
             "billing": self.billing_provider,
+            "quickbooks": self.quickbooks_mode,
         }
         return [name for name, value in providers.items() if value == "mock"]
 
@@ -163,6 +173,19 @@ class Settings(BaseSettings):
             problems.append("GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET go together")
         if bool(self.microsoft_client_id) != bool(self.microsoft_client_secret):
             problems.append("MICROSOFT_CLIENT_ID and MICROSOFT_CLIENT_SECRET go together")
+        if self.quickbooks_mode in ("sandbox", "live") and not (
+            self.quickbooks_client_id and self.quickbooks_client_secret
+        ):
+            problems.append(
+                f"QUICKBOOKS_MODE={self.quickbooks_mode} requires QUICKBOOKS_CLIENT_ID and "
+                "QUICKBOOKS_CLIENT_SECRET"
+            )
+        if self.quickbooks_mode != "off" and not self.calendar_credentials_key:
+            problems.append("QUICKBOOKS_MODE requires CALENDAR_CREDENTIALS_KEY")
+        if self.zapier_app_url and not re.fullmatch(
+            r"https://zapier\.com/[\w./?=&%-]+", self.zapier_app_url
+        ):
+            problems.append("ZAPIER_APP_URL must start with https://zapier.com/")
         if self.telephony_provider == "twilio" and not (
             self.twilio_account_sid and self.twilio_auth_token
         ):

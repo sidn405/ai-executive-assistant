@@ -68,6 +68,8 @@ EXTRA_POLICIES = {
     ("automations", "automation_sweep", "SELECT", "vea_owner"),
     # For queue_supplies only: finds supplies whose day has come.
     ("supplies", "supply_sweep", "SELECT", "vea_owner"),
+    # For tenant_for_zapier_key only: which business holds a key, by its hash.
+    ("zapier_connections", "key_lookup", "SELECT", "vea_owner"),
     # For platform_businesses only: the operator's list of businesses, with totals.
     ("tenants", "platform_admin", "SELECT", "vea_owner"),
     ("subscriptions", "platform_admin", "SELECT", "vea_owner"),  # and queue_billing_checks
@@ -90,6 +92,7 @@ OWNER_FUNCTIONS = {
     "platform_change_plan",
     "tenant_for_number",
     "tenant_for_payment_account",
+    "tenant_for_zapier_key",
     "invoice_for_payment_link",
     "newsletter_for_files",
     "subscription_for_unsubscribe_link",
@@ -118,6 +121,7 @@ class Business:
     supplier_id: UUID
     supply_id: UUID
     order_id: UUID
+    zapier_id: UUID
     subscription_id: UUID
 
 
@@ -309,6 +313,25 @@ ROWS: dict[str, Callable[[Business], dict[str, Any]]] = {
         "name": "Paper towels",
         "quantity": 1,
     },
+    "quickbooks_connections": lambda b: {
+        "mode": "mock",
+        "company_id": "1",
+        "company_name": "Example",
+        "credentials": b"sealed",
+        "connected_at": datetime(2027, 1, 1, tzinfo=UTC),
+    },
+    "quickbooks_customers": lambda b: {"customer_id": b.customer_id, "quickbooks_id": "1"},
+    "quickbooks_invoices": lambda b: {"document_id": b.document_id},
+    "zapier_connections": lambda b: {
+        "id": b.zapier_id,
+        "key_hash": b.tenant_id.hex * 2,
+        "key_ending": "abcd",
+    },
+    "zapier_hooks": lambda b: {
+        "connection_id": b.zapier_id,
+        "event": "lead_added",
+        "target_url": "https://hooks.zapier.com/hooks/standard/1/a",
+    },
     "knowledge_documents": lambda b: {
         "id": b.knowledge_id,
         "title": "Handbook",
@@ -381,6 +404,7 @@ async def create_business(database: Database) -> Business:
         supplier_id=uuid4(),
         supply_id=uuid4(),
         order_id=uuid4(),
+        zapier_id=uuid4(),
         subscription_id=uuid4(),
     )
     async with database.tenant_session(business.tenant_id) as session:

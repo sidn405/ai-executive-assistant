@@ -123,3 +123,15 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps --only-shell chromium
       - run: npm run e2e
+  zapier:
+    # The app Zapier runs. Its tests need nothing installed.
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: zapier
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm test

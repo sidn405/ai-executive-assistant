@@ -21,6 +21,7 @@ Quote and invoice PDFs use WeasyPrint, which needs Pango (`brew install pango` o
 | Backend checks (in `backend/`) | `uv run ruff format --check . && uv run ruff check . && uv run mypy && uv run pytest` |
 | Frontend checks (in `frontend/`) | `npm run lint && npm test && npm run build` |
 | Browser run-through (in `frontend/`) | `npm run e2e`. Shares the test database, so never alongside `pytest` |
+| The app Zapier runs (in `zapier/`) | `npm test`. Nothing to install |
 | Checks on the real Claude (in `backend/`) | `uv run pytest evals --max-cost-usd 1`. Costs money: ask the owner first |
 | Start PostgreSQL and Redis | `brew services run postgresql@18 && brew services run redis` |
 | Apply migrations (in `backend/`) | `uv run alembic upgrade head` |

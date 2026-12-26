@@ -212,6 +212,8 @@ function Plans({ found, owner, keep }: { found: Found; owner: boolean; keep: (no
                 {p.newsletter_emails > 0 && <li>Newsletters and flyers: {number(p.newsletter_emails)} emails a month</li>}
                 {p.automations && <li>Automations that email, add tasks and prepare documents for you</li>}
                 {p.supplies && <li>Supply lists and recurring orders, each approved by you</li>}
+                {p.quickbooks && <li>Invoices copied to your QuickBooks</li>}
+                {p.zapier && <li>Zapier, to connect other apps you use</li>}
                 {p.more_businesses && <li>Add more businesses, each on its own plan</li>}
               </ul>
               {action && chosen !== p.key && <button type="button" className={`mt-auto ${pays && index < place ? outlined : main}`} onClick={() => setChosen(p.key)}>{action}</button>}

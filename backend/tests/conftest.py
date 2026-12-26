@@ -84,7 +84,8 @@ async def auth(migrated: TestDatabaseSettings, tmp_path: Path) -> AsyncIterator[
                 "AND (kind LIKE 'automation\\_%' OR kind LIKE 'call\\_%' "
                 "OR kind LIKE 'billing\\_%' "
                 "OR kind LIKE 'payment\\_%' OR kind LIKE 'newsletter\\_%' "
-                "OR kind IN ('embed_document', 'calendar_sync', 'extra_minutes', 'example'))"
+                "OR kind IN ('embed_document', 'calendar_sync', 'extra_minutes', 'example', "
+                "'quickbooks_invoice', 'zapier_event'))"
             )
         )
     await engine.dispose()

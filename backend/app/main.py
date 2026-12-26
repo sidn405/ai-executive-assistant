@@ -22,6 +22,7 @@ from app.api import (
     documents,
     emails,
     health,
+    integrations,
     knowledge,
     leads,
     newsletters,
@@ -37,6 +38,7 @@ from app.api import (
     supplies,
     tasks,
     twilio,
+    zapier,
 )
 from app.auth.dependencies import require_same_origin
 from app.config import Settings, get_settings
@@ -68,6 +70,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 calendars=resources.calendars,
                 billing=resources.billing,
                 card_payments=resources.card_payments,
+                quickbooks=resources.quickbooks,
+                zapier=resources.zapier,
             )
             worker = asyncio.create_task(outbox.run())
         try:
@@ -113,6 +117,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     v1.include_router(emails.router)
     v1.include_router(automations.router)
     v1.include_router(supplies.router)
+    v1.include_router(integrations.router)
     v1.include_router(newsletters.router)
     v1.include_router(newsletters.links)
     v1.include_router(knowledge.router)
@@ -129,6 +134,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     webhooks.include_router(stripe.router)
     webhooks.include_router(resend.router)
     webhooks.include_router(newsletters.one_click)
+    webhooks.include_router(zapier.router)  # it checks the business's key
     app.include_router(webhooks)
     if settings.web_dir:
         serve_frontend(app, settings)

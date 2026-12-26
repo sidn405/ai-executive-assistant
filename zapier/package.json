@@ -1,0 +1,10 @@
+{
+  "name": "executive-assistant-zapier",
+  "version": "1.0.0",
+  "private": true,
+  "description": "The app Zapier runs, which talks to this product's /api/v1/zapier endpoints",
+  "main": "index.js",
+  "engines": { "node": ">=22" },
+  "scripts": { "test": "node --test" },
+  "dependencies": { "zapier-platform-core": "19.4.0" }
+}

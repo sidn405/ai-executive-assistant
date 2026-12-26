@@ -34,6 +34,9 @@ ADMIN_CODE = Limit("admin-code", 1, 5 * 60)  # longer than a code is accepted fo
 CHAT = Limit("chat", 40, 5 * 60)
 # Password tries and sign-ins to a calendar, per business.
 CALENDAR_CONNECT = Limit("calendar-connect", 10, 60 * 60)
+INTEGRATION_CONNECT = Limit("integration-connect", 10, 60 * 60)
+# What one business's Zapier account asks for. Also what ends a Zap that sets itself off.
+ZAPIER = Limit("zapier", 200, 10 * 60)
 
 # Requests that reach the payment provider, per person.
 BILLING = Limit("billing", 30, 10 * 60)

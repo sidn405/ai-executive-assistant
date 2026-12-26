@@ -341,6 +341,8 @@ async def test_changing_what_a_plan_includes(admin: Admin, shop: Shop) -> None:
             "more_businesses": False,
             "automations": False,
             "supplies": False,
+            "quickbooks": False,
+            "zapier": False,
             "newsletter_emails": 0,
         }  # logged, but not changed here
         assert entry["changes"]["from"] == before

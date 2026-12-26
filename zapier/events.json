@@ -1,0 +1,12 @@
+{
+  "customer_added": { "noun": "Customer", "label": "New Customer", "description": "Triggers when a customer is added." },
+  "lead_added": { "noun": "Lead", "label": "New Lead", "description": "Triggers when a lead is added, by you or from a call." },
+  "lead_won": { "noun": "Lead", "label": "Lead Won", "description": "Triggers when a lead is marked won." },
+  "appointment_confirmed": { "noun": "Appointment", "label": "Appointment Confirmed", "description": "Triggers when an appointment is confirmed." },
+  "quote_accepted": { "noun": "Quote", "label": "Quote Accepted", "description": "Triggers when a quote is marked accepted." },
+  "invoice_issued": { "noun": "Invoice", "label": "Invoice Issued", "description": "Triggers when an invoice is issued." },
+  "invoice_paid": { "noun": "Invoice", "label": "Invoice Paid", "description": "Triggers when an invoice is paid by card or marked paid." },
+  "caller_message": { "noun": "Message", "label": "New Message From a Caller", "description": "Triggers when a caller leaves a message with the receptionist." },
+  "task_added": { "noun": "Task", "label": "New Task", "description": "Triggers when a task is added." },
+  "task_done": { "noun": "Task", "label": "Task Finished", "description": "Triggers when a task is marked done." }
+}

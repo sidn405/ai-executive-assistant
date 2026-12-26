@@ -1628,6 +1628,124 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/integrations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Integrations */
+        get: operations["get_integrations_api_v1_integrations_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/quickbooks/sign-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Quickbooks
+         * @description The browser goes to `url`, and Intuit sends it back to the callback below. `402
+         *     plan_no_quickbooks`; `409 quickbooks_not_set_up`, `quickbooks_connected`.
+         */
+        post: operations["start_quickbooks_api_v1_integrations_quickbooks_sign_in_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/quickbooks/send": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send To Quickbooks
+         * @description Tries every invoice that isn't there yet again. `409 not_connected`.
+         */
+        post: operations["send_to_quickbooks_api_v1_integrations_quickbooks_send_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/quickbooks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Disconnect Quickbooks
+         * @description Works on any plan. What was sent stays in QuickBooks.
+         */
+        delete: operations["disconnect_quickbooks_api_v1_integrations_quickbooks_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/zapier/key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make Zapier Key
+         * @description Replaces any earlier key, whose Zaps stop. `402 plan_no_zapier`; `409 zapier_not_set_up`.
+         */
+        post: operations["make_zapier_key_api_v1_integrations_zapier_key_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/zapier": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Disconnect Zapier
+         * @description Works on any plan. The key stops at once, and so does every Zap.
+         */
+        delete: operations["disconnect_zapier_api_v1_integrations_zapier_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/newsletters": {
         parameters: {
             query?: never;
@@ -2533,6 +2651,131 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/zapier/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Me */
+        get: operations["me_api_v1_zapier_me_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/zapier/hooks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Hook
+         * @description When a Zap is turned on. `422 not_zapier` for an address anywhere else.
+         */
+        post: operations["add_hook_api_v1_zapier_hooks_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/zapier/hooks/{hook_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove Hook */
+        delete: operations["remove_hook_api_v1_zapier_hooks__hook_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/zapier/samples/{event}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Samples */
+        get: operations["samples_api_v1_zapier_samples__event__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/zapier/customers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Customer
+         * @description Whoever has the phone number or email already is returned as they are, with `new` false.
+         */
+        post: operations["add_customer_api_v1_zapier_customers_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/zapier/leads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add Lead */
+        post: operations["add_lead_api_v1_zapier_leads_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/zapier/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add Task */
+        post: operations["add_task_api_v1_zapier_tasks_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2632,6 +2875,16 @@ export interface components {
              * @description Whether it includes supply lists and orders
              */
             supplies: boolean;
+            /**
+             * Quickbooks
+             * @description Whether invoices can be copied to QuickBooks; false while this site can't
+             */
+            quickbooks: boolean;
+            /**
+             * Zapier
+             * @description Whether it can be connected to Zapier; false while this site can't
+             */
+            zapier: boolean;
             /**
              * Newsletter Emails
              * @description Emails of newsletters and flyers each month, one for each person; 0 for none
@@ -3536,6 +3789,17 @@ export interface components {
             /** Sent At */
             sent_at: string | null;
         };
+        /** CustomerInput */
+        CustomerInput: {
+            /** Name */
+            name: string;
+            /** Phone */
+            phone?: string | null;
+            /** Email */
+            email?: string | null;
+            /** Address */
+            address?: string | null;
+        };
         /** CustomerItem */
         CustomerItem: {
             /**
@@ -3864,6 +4128,26 @@ export interface components {
              */
             appointment_reminder: "off" | "draft" | "send";
         };
+        /** FailedInvoice */
+        FailedInvoice: {
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /** Number */
+            number: string | null;
+            /**
+             * Problem
+             * @enum {string}
+             */
+            problem: "currency" | "sales_tax_off" | "number_taken" | "name_taken" | "no_income_account" | "total_differs" | "deleted_there" | "paid_there" | "unavailable" | "refused";
+            /**
+             * Code
+             * @description QuickBooks' own number for it
+             */
+            code: string | null;
+        };
         /** Faq */
         Faq: {
             /**
@@ -3899,6 +4183,24 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** Hook */
+        Hook: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+        };
+        /** HookInput */
+        HookInput: {
+            /**
+             * Event
+             * @enum {string}
+             */
+            event: "customer_added" | "lead_added" | "lead_won" | "appointment_confirmed" | "quote_accepted" | "invoice_issued" | "invoice_paid" | "caller_message" | "task_added" | "task_done";
+            /** Target Url */
+            target_url: string;
+        };
         /**
          * Hours
          * @description Closing at or before opening means closing the next day. 00:00 to 00:00 is all day.
@@ -3927,6 +4229,20 @@ export interface components {
              * @description How many it was shown to go to
              */
             people: number;
+        };
+        /** Integrations */
+        Integrations: {
+            quickbooks: components["schemas"]["QuickBooks"];
+            zapier: components["schemas"]["Zapier"];
+            /**
+             * Calendars
+             * @description Calendar accounts connected
+             */
+            calendars: number;
+            /** Calendar Problems */
+            calendar_problems: number;
+            /** Phone Numbers */
+            phone_numbers: number;
         };
         /** InvoicePayment */
         InvoicePayment: {
@@ -4155,6 +4471,22 @@ export interface components {
             /** Estimated Value Cents */
             estimated_value_cents?: number | null;
         };
+        /** LeadInput */
+        LeadInput: {
+            /** Name */
+            name: string;
+            /** Phone */
+            phone?: string | null;
+            /** Email */
+            email?: string | null;
+            /** Address */
+            address?: string | null;
+            /**
+             * Title
+             * @description What they want
+             */
+            title: string;
+        };
         /** Leads */
         Leads: {
             /**
@@ -4208,11 +4540,6 @@ export interface components {
              * @description Not taken unchanged from a stored service price
              */
             price_exception: boolean;
-        };
-        /** Link */
-        Link: {
-            /** Url */
-            url: string;
         };
         /** ListedBusiness */
         ListedBusiness: {
@@ -4330,6 +4657,16 @@ export interface components {
              * @description Names of the plans that allow more than one business
              */
             plans: string[];
+        };
+        /** Me */
+        Me: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
         };
         /** Merge */
         Merge: {
@@ -5034,6 +5371,16 @@ export interface components {
              */
             supplies: boolean;
             /**
+             * Quickbooks
+             * @description Whether invoices can be copied to QuickBooks; false while this site can't
+             */
+            quickbooks: boolean;
+            /**
+             * Zapier
+             * @description Whether it can be connected to Zapier; false while this site can't
+             */
+            zapier: boolean;
+            /**
              * Newsletter Emails
              * @description Emails of newsletters and flyers each month, one for each person; 0 for none
              */
@@ -5247,6 +5594,47 @@ export interface components {
              * @description A practice calendar for local work; never in production
              */
             mock: boolean;
+        };
+        /** QuickBooks */
+        QuickBooks: {
+            /**
+             * Included
+             * @description Whether the business's plan has it
+             */
+            included: boolean;
+            /**
+             * Plans
+             * @description Names of the plans that do
+             */
+            plans: string[];
+            /**
+             * Mode
+             * @description off: not set up on this site. Only `live` reaches real books
+             * @enum {string}
+             */
+            mode: "off" | "mock" | "sandbox" | "live";
+            /** Connected */
+            connected: boolean;
+            /** Company Name */
+            company_name: string | null;
+            /** Connected At */
+            connected_at: string | null;
+            /** Last Sent At */
+            last_sent_at: string | null;
+            /** Problem */
+            problem: "signed_out" | null;
+            /**
+             * Waiting
+             * @description Invoices, or changes to them, not there yet
+             */
+            waiting: number;
+            /**
+             * Failed
+             * @description The latest 20
+             */
+            failed: components["schemas"]["FailedInvoice"][];
+            /** Failures */
+            failures: number;
         };
         /** Ready */
         Ready: {
@@ -5807,6 +6195,15 @@ export interface components {
             /** Done */
             done?: boolean | null;
         };
+        /** TaskInput */
+        TaskInput: {
+            /** Title */
+            title: string;
+            /** Notes */
+            notes?: string | null;
+            /** Due At */
+            due_at?: string | null;
+        };
         /** Tasks */
         Tasks: {
             /** Open */
@@ -5919,6 +6316,45 @@ export interface components {
             /** About */
             about: string;
         };
+        /** Zapier */
+        Zapier: {
+            /** Included */
+            included: boolean;
+            /** Plans */
+            plans: string[];
+            /**
+             * App Url
+             * @description Where to add the app in Zapier; null: not set up here
+             */
+            app_url: string | null;
+            /**
+             * Connected
+             * @description Whether there is a key
+             */
+            connected: boolean;
+            /** Key Ending */
+            key_ending: string | null;
+            /** Created At */
+            created_at: string | null;
+            /**
+             * Last Used At
+             * @description Null: made, but Zapier hasn't used it yet
+             */
+            last_used_at: string | null;
+            /**
+             * Events
+             * @description What it is told of: one for each Zap turned on
+             */
+            events: ("customer_added" | "lead_added" | "lead_won" | "appointment_confirmed" | "quote_accepted" | "invoice_issued" | "invoice_paid" | "caller_message" | "task_added" | "task_done")[];
+        };
+        /** ZapierKey */
+        ZapierKey: {
+            /**
+             * Key
+             * @description Shown this once: only its hash is kept
+             */
+            key: string;
+        };
         /** Decision */
         app__api__appointments__Decision: {
             /**
@@ -5947,6 +6383,19 @@ export interface components {
              */
             unit_price_cents?: number | null;
         };
+        /** Link */
+        app__api__integrations__Link: {
+            /**
+             * Url
+             * @description Send the browser here
+             */
+            url: string;
+        };
+        /** Link */
+        app__api__payments__Link: {
+            /** Url */
+            url: string;
+        };
         /** Decision */
         app__api__records__Decision: {
             /**
@@ -5954,6 +6403,11 @@ export interface components {
              * @enum {string}
              */
             decision: "approved" | "declined";
+        };
+        /** Link */
+        app__api__subscription__Link: {
+            /** Url */
+            url: string;
         };
         /** LineInput */
         app__api__supplies__LineInput: {
@@ -9763,6 +10217,188 @@ export interface operations {
             };
         };
     };
+    get_integrations_api_v1_integrations_get: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Integrations"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_quickbooks_api_v1_integrations_quickbooks_sign_in_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["app__api__integrations__Link"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    send_to_quickbooks_api_v1_integrations_quickbooks_send_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Integrations"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    disconnect_quickbooks_api_v1_integrations_quickbooks_delete: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    make_zapier_key_api_v1_integrations_zapier_key_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ZapierKey"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    disconnect_zapier_api_v1_integrations_zapier_delete: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_newsletters_api_v1_newsletters_get: {
         parameters: {
             query?: never;
@@ -10813,7 +11449,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Link"];
+                    "application/json": components["schemas"]["app__api__subscription__Link"];
                 };
             };
             /** @description Validation Error */
@@ -11007,7 +11643,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Link"];
+                    "application/json": components["schemas"]["app__api__subscription__Link"];
                 };
             };
             /** @description Validation Error */
@@ -11104,7 +11740,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Link"];
+                    "application/json": components["schemas"]["app__api__payments__Link"];
                 };
             };
             /** @description Validation Error */
@@ -11544,6 +12180,226 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DevMessage"][];
+                };
+            };
+        };
+    };
+    me_api_v1_zapier_me_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Me"];
+                };
+            };
+        };
+    };
+    add_hook_api_v1_zapier_hooks_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HookInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Hook"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_hook_api_v1_zapier_hooks__hook_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                hook_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    samples_api_v1_zapier_samples__event__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                event: "customer_added" | "lead_added" | "lead_won" | "appointment_confirmed" | "quote_accepted" | "invoice_issued" | "invoice_paid" | "caller_message" | "task_added" | "task_done";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    }[];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_customer_api_v1_zapier_customers_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomerInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_lead_api_v1_zapier_leads_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LeadInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_task_api_v1_zapier_tasks_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

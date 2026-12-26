@@ -143,6 +143,11 @@ rows. `0005` adds conversations, messages, usage and the daily spending totals. 
 | `supplies` | What it buys, services included: `supplier_id` (deleted with it), `name`, `quantity`, `unit`, `link`, and for one on a schedule `every` (week, month), `every_count`, `starts_on` (the day the owner chose, which the others are counted from) and `next_on`. `queue_supplies` reads `next_on` across businesses. Added in `0034` |
 | `supply_orders` | `supplier_id` (none once the supplier is deleted) and `supplier_name`, `source` (manual, schedule), `status` (draft, queued, ordered, failed, discarded), `note`, and, set only by approval, `order_by`, `contact`, `subject`, `body`, `approved_by`, `approved_at`, `ordered_at`. A check refuses any order past draft that no one approved. Added in `0034` |
 | `supply_order_lines` | `order_id`, `position`, `supply_id` (none if it isn't on the list, or no longer), `name`, `quantity`, `unit`, `link`: copies, so a later change to the list changes no order. Added in `0034` |
+| `quickbooks_connections` | One per tenant: `mode` (mock, sandbox, live), `company_id`, `company_name`, `credentials` (sealed; none once disconnected), `item_id`, `connected_at`, `connected_by`, `last_sent_at`, `problem`, `lease_until` (a job has it). Added in `0035` |
+| `quickbooks_customers` | `customer_id` and its `quickbooks_id`, so nobody is added twice. Emptied when another company is connected. Added in `0035` |
+| `quickbooks_invoices` | One for each invoice issued while connected: `document_id` (unique), `status` (waiting, sent, failed), `quickbooks_id`, `payment_id`, `problem`, `problem_code`, `refusals`. Added in `0035` |
+| `zapier_connections` | One per tenant: `key_hash` (unique), `key_ending`, `created_by`, `last_used_at`. `tenant_for_zapier_key` (`SECURITY DEFINER`) finds the tenant for a hash. Added in `0035` |
+| `zapier_hooks` | One for each Zap that is on: `connection_id` (deleted with it), `event`, `target_url`, `last_sent_at`. Added in `0035` |
 | `newsletter_subscriptions` | Who agreed: `email`, unique per tenant, `token` (in their unsubscribe link, unique), `status` (agreed, ended), `how`, `agreed_at`, `recorded_by` (none when they came back themselves), `ended_at`, `ended_by` (customer, business, bounce, complaint; the last two since `0033`). No DELETE grant. `subscription_for_unsubscribe_link` (`SECURITY DEFINER`) finds the tenant and row for a token. Added in `0031` |
 | `newsletters` | `kind` (newsletter, flyer), `status` (draft, sending, sent), `subject`, `heading`, `body`, `button_label`, `button_url`, `picture` (JPEG) and `picture_text`, `files_token` (in its pictures' addresses, unique), `created_by`, `approved_by`, `approved_at`, `finished_at`. A check refuses one that is sending or sent without an approval. `newsletter_for_files` (`SECURITY DEFINER`) finds it for a token. Added in `0031` |
 | `newsletter_sends` | One for each person a newsletter was approved for: `newsletter_id`, `subscription_id`, `batch`, `status` (queued, sent, skipped, failed, stopped), `sent_at`, `outcome` (bounced, blocked, complained; `0033`). Queued and sent ones count towards the plan's month. No DELETE grant. Added in `0031` |
@@ -162,7 +167,7 @@ rows. `0005` adds conversations, messages, usage and the daily spending totals. 
 | Phase | Tables |
 |---|---|
 | 2 | `consent_records`, `service_requests`, `notifications` |
-| 3 | `integrations`, `email_threads` (reading an inbox, P7), `knowledge_sources` (websites) |
+| 3 | `email_threads` (reading an inbox, P7), `knowledge_sources` (websites) |
 | 4 | `outbound_call_requests`, `opt_outs`, `promo_codes`, `feature_flags`, `support_requests` |
 
 Key future constraints:

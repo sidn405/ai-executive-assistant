@@ -5,7 +5,11 @@ from collections.abc import AsyncIterator
 import pytest
 from httpx import AsyncClient
 
+from app.auth.sealed import Sealer, decode_key, new_key
 from app.integrations.mock.billing import MockBilling
+from app.integrations.quickbooks import QuickBooks
+from app.integrations.zapier import Zapier
+from app.services.quickbooks import QuickBooksAccess
 from tests.browser import Auth
 
 SITE = "http://localhost/api/v1/site"
@@ -40,11 +44,30 @@ async def test_a_visitor_sees_every_plan_cheapest_first(visitor: AsyncClient) ->
         "more_businesses",
         "automations",
         "supplies",
+        "quickbooks",
+        "zapier",
         "newsletter_emails",
     }
     assert [p["newsletter_emails"] for p in found["plans"]] == [0, 1000, 5000, 10000]
     assert [p["supplies"] for p in found["plans"]] == [False, False, True, True]
     assert [p["more_businesses"] for p in found["plans"]] == [False, False, True, True]
+
+
+async def test_a_service_nobody_can_connect_here_yet_is_not_offered(
+    auth: Auth, visitor: AsyncClient
+) -> None:
+    async def offered() -> list[tuple[bool, bool]]:
+        plans = (await visitor.get(SITE)).json()["plans"]
+        return [(p["quickbooks"], p["zapier"]) for p in plans]
+
+    resources = auth.app.state.resources
+    assert await offered() == [(False, False)] * 4
+    sealer = Sealer(decode_key(new_key()))
+    resources.quickbooks = QuickBooksAccess(QuickBooks("a", "b", mode="sandbox"), sealer)
+    resources.zapier = Zapier("https://zapier.com/x")
+    assert await offered() == [(False, False), (False, False), (False, True), (False, True)]
+    resources.quickbooks = QuickBooksAccess(QuickBooks("a", "b", mode="live"), sealer)
+    assert await offered() == [(False, False), (False, False), (True, True), (True, True)]
 
 
 async def test_it_says_whether_real_cards_work(auth: Auth, visitor: AsyncClient) -> None:

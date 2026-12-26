@@ -34,6 +34,7 @@ export type NewsletterInput = components["schemas"]["NewsletterInput"];
 export type NewsletterPerson = components["schemas"]["Person"];
 export type NewsletterDraft = components["schemas"]["Suggestion"];
 export type Newsletters = components["schemas"]["Newsletters"];
+export type Integrations = components["schemas"]["Integrations"];
 export type Supplier = components["schemas"]["Supplier"];
 export type SupplierInput = components["schemas"]["SupplierInput"];
 export type Supply = components["schemas"]["Supply"];

@@ -120,6 +120,11 @@ Request bodies are limited to 4 MB, except an uploaded document (14 MB, a 10 MB 
 | `POST /supplies/orders`, `PUT /supplies/orders/{id}` | Admin | `lines` and `note`; `supplier_id` for a new one. A draft: nothing is sent. `409 already_decided` |
 | `POST /supplies/orders/{id}/approve` | Owner | `{"seen"}`. By email it is sent; by phone or online it records that the owner placed it. `409` `order_changed`, `already_decided`, `email_needed`; `429 too_many_orders` past 20 emailed in a day |
 | `POST /supplies/orders/{id}/discard` | Admin | It is never sent. Works on any plan |
+| `GET /integrations` | Admin | QuickBooks: `mode` (`off`, `mock`, `sandbox`, `live`), whether the plan has it, the company, `problem`, how many invoices wait, and those that failed and why. Zapier: `app_url`, the key's last four characters, when it was last used and what its Zaps are told of. Also counts of calendars and phone numbers |
+| `POST /integrations/quickbooks/sign-in` | Owner | `{"url"}`, where the browser goes; Intuit sends it back to `/integrations/quickbooks/callback`. `402 plan_no_quickbooks`; `409` `quickbooks_not_set_up`, `quickbooks_connected` |
+| `POST /integrations/quickbooks/send` | Admin | Tries again every invoice that isn't there. `409 not_connected` |
+| `DELETE /integrations/quickbooks`, `/zapier` | Owner | Works on any plan |
+| `POST /integrations/zapier/key` | Owner | `{"key"}`, this once. Ends any earlier key. `402 plan_no_zapier`; `409 zapier_not_set_up` |
 | `GET /newsletters` | Admin | The latest 100, whether the plan has them (`included`), the month's limit and use, how many people would get one (`audience`), why they are `paused` if they are, and whether the postal address is complete |
 | `POST /newsletters`, `GET`, `PUT`, `DELETE /newsletters/{id}` | Admin | `kind`, `subject`, `heading`, `body`, `button_label`, `button_url`. `402 plan_no_newsletters`; `409 not_a_draft` once sent; `409 too_many` past 50 drafts |
 | `PUT`, `DELETE /newsletters/{id}/picture` | Admin | `{"data", "shows"}`: a PNG or JPEG in base64, and what it shows. `422 unusable_image` |
@@ -175,10 +180,24 @@ Provider webhooks sit outside the browser routes: no cookie, no `Origin` check. 
 | `POST /webhooks/stripe/connect` | Stripe, signed | Something changed in a business's own account. Its own signing secret. As above, the notice only says what to ask Stripe about |
 | `POST /webhooks/resend` | Resend, signed | A newsletter bounced (`email.bounced`), was refused because of an earlier one (`email.suppressed`) or was marked as spam (`email.complained`). The signature is checked first; a wrong one, or one over five minutes old, gets `403`. The email is found by the labels we gave it; other emails' notices are ignored. A repeat changes nothing. `404` without `RESEND_WEBHOOK_SECRET`. At most 256 KB |
 
+## For Zapier
+
+`Authorization: Bearer <key>`, no cookie and no `Origin` check. The key decides the business. `401 key_refused`, `402 plan_no_zapier`, `429`
+past 200 requests in 10 minutes for one business.
+
+| Endpoint | Notes |
+|---|---|
+| `GET /zapier/me` | The business's name, to check a key |
+| `POST /zapier/hooks`, `DELETE /zapier/hooks/{id}` | `{"event", "target_url"}` when a Zap is turned on. `422 not_zapier` for any other address; `409 too_many` past 50 |
+| `GET /zapier/samples/{event}` | The latest three, with the same fields a Zap is told |
+| `POST /zapier/customers` | `name`, `phone`, `email`, `address`. Whoever has the number or address already is returned unchanged, with `new` false |
+| `POST /zapier/leads` | As above, with `title` |
+| `POST /zapier/tasks` | `title`, `notes`, `due_at` |
+
 ## Later phases
 
 | Phase | Resources |
 |---|---|
 | 2 | `/webhooks/twilio/status`, `/notifications` |
-| 3 | `/integrations/{provider}/connect` and `/callback`, and reading an inbox (P7) |
+| 3 | Reading an inbox (P7) |
 | 4 | `/outbound-calls` |

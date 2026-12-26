@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Automation, AutomationRun
 from app.services import outbox
+from app.services.integration_events import tell_zapier
 
 Trigger = Literal[
     "customer_added",
@@ -60,6 +61,7 @@ async def happened(
     at: datetime | None = None,
 ) -> None:
     """`at` is when the automation's wait starts from, if that isn't now."""
+    await tell_zapier(session, tenant_id, trigger, subject_id)
     waiting = (
         await session.scalars(
             select(Automation)

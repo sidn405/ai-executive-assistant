@@ -325,6 +325,10 @@ async def test_every_state_changing_route_checks_the_origin(auth: Auth) -> None:
             for method in methods.keys() & {"post", "put", "patch", "delete"}:
                 url = re.sub(r"\{\w+\}", str(uuid4()), path)
                 response = await outsider.request(method, url, json={})
+                if path.startswith("/api/v1/zapier/"):
+                    # Not for browsers: a cookie means nothing here, only a business's key does.
+                    assert response.json()["code"] == "key_refused", path
+                    continue
                 assert response.status_code == 403, path
                 assert response.json()["code"] == "cross_site_request"
                 checked += 1

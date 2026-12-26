@@ -28,6 +28,8 @@ and must finish before an `app` version that needs a new table serves requests.
 | `app` | `CLIENT_IP_HEADER` | `X-Real-IP`. Tested 2026-12-13: Railway replaces a value the visitor sends |
 | `app` | `MAIL_PROVIDER`, `MAIL_FROM`, `RESEND_API_KEY` | `resend`, the sender, the key |
 | `app` | `RESEND_WEBHOOK_SECRET` | the signing secret of the webhook endpoint at Resend ([PHASE_4.md](PHASE_4.md)) |
+| `app` | `QUICKBOOKS_MODE`, `QUICKBOOKS_CLIENT_ID`, `QUICKBOOKS_CLIENT_SECRET` | optional: `sandbox` or `live`, and the matching keys ([PHASE_4.md](PHASE_4.md)). Also needs `CALENDAR_CREDENTIALS_KEY` |
+| `app` | `ZAPIER_APP_URL` | optional: the invitation link of the app at Zapier |
 
 Health check path: `/api/v1/health/ready`.
 

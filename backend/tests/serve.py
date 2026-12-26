@@ -13,6 +13,7 @@ from tempfile import TemporaryDirectory
 import uvicorn
 from alembic import command
 
+from app.auth.sealed import new_key
 from app.config import REPO_ROOT, Settings
 from app.main import create_app
 from tests.database import TestDatabaseSettings, alembic_config, only_test_database
@@ -39,6 +40,9 @@ def main() -> None:
                 llm_provider="mock",
                 mail_provider="mock",
                 billing_provider="mock",
+                quickbooks_mode="mock",
+                calendar_credentials_key=new_key(),
+                zapier_app_url="https://zapier.com/developer/public-invite/example/",
                 resend_webhook_secret=MAIL_SECRET,
                 worker_in_api=True,
                 dev_outbox_dir=Path(outbox),

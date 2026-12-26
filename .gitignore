@@ -17,3 +17,5 @@ test-results/
 *.pem
 *.key
 *.tsbuildinfo
+zapier/build/
+zapier/.zapierapprc

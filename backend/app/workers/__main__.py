@@ -26,6 +26,8 @@ async def main() -> None:
             calendars=resources.calendars,
             billing=resources.billing,
             card_payments=resources.card_payments,
+            quickbooks=resources.quickbooks,
+            zapier=resources.zapier,
         ).run()
     finally:
         await resources.close()

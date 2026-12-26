@@ -32,6 +32,7 @@ from app.models.appointments import HOLDING
 from app.services import audit, customer_emails
 from app.services.automation_events import finish_key, happened
 from app.services.customers import changeable
+from app.services.integration_events import tell_zapier
 
 STEP = timedelta(minutes=30)  # free times start on the hour and half hour
 NOTICE = timedelta(hours=1)  # nothing is offered sooner than this
@@ -171,6 +172,7 @@ async def book(
     )
     if status == "confirmed":
         await customer_emails.appointment_event(access, appointment, "confirmed")
+        await tell_zapier(access.session, access.tenant_id, "appointment_confirmed", appointment.id)
         await _will_finish(access, appointment)
     await request_calendar_sync(access)
     return appointment
@@ -280,6 +282,8 @@ async def decide(access: Access, appointment_id: UUID, decision: Decision) -> No
     await customer_emails.appointment_event(
         access, appointment, "confirmed" if decision == "approved" else "declined"
     )
+    if decision == "approved":
+        await tell_zapier(access.session, access.tenant_id, "appointment_confirmed", appointment_id)
     await _will_finish(access, appointment)
     await request_calendar_sync(access)
 

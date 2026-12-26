@@ -33,6 +33,8 @@ SUPPLIES_DUE = "supplies_due"  # one a day per business with something to order
 SUPPLY_ORDER = "supply_order"
 NEWSLETTER_BATCH = "newsletter_batch"
 NEWSLETTER_TEST = "newsletter_test"
+QUICKBOOKS_INVOICE = "quickbooks_invoice"  # after an invoice is issued, paid or voided
+ZAPIER_EVENT = "zapier_event"
 # The caller's last words can still be being stored when Twilio reports the end of the call.
 SUMMARY_DELAY = timedelta(seconds=15)
 AccountEmailPurpose = Literal["verify", "reset", "password_changed"]
@@ -193,6 +195,37 @@ async def enqueue_newsletter_test(
             payload={"newsletter_id": str(newsletter_id), "user_id": str(user_id)},
             dedupe_key=str(uuid4()),
         )
+    )
+
+
+async def enqueue_quickbooks_invoice(
+    session: AsyncSession, tenant_id: UUID, document_id: UUID
+) -> None:
+    """Each time it is asked for: the job looks at what is left to do."""
+    await session.execute(
+        insert(OutboxEvent)
+        .inline()
+        .values(
+            tenant_id=tenant_id,
+            kind=QUICKBOOKS_INVOICE,
+            payload={"document_id": str(document_id)},
+            dedupe_key=str(uuid4()),
+        )
+    )
+
+
+async def enqueue_zapier_event(
+    session: AsyncSession, tenant_id: UUID, hook_id: UUID, event: str, subject_id: UUID
+) -> None:
+    await session.execute(
+        pg_insert(OutboxEvent)
+        .values(
+            tenant_id=tenant_id,
+            kind=ZAPIER_EVENT,
+            payload={"hook_id": str(hook_id), "event": event, "subject_id": str(subject_id)},
+            dedupe_key=f"{hook_id}:{subject_id}",
+        )
+        .on_conflict_do_nothing(index_elements=["tenant_id", "kind", "dedupe_key"])
     )
 
 
