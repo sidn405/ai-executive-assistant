@@ -10,6 +10,7 @@ from app.auth.dependencies import AppSettings, Limiter
 from app.auth.tenancy import CurrentBusiness
 from app.errors import AppError
 from app.integrations.ports import BillingError, BillingProvider
+from app.models import Plan as PlanModel
 from app.services import payments
 from app.services import plans as service
 
@@ -32,8 +33,27 @@ class Plan(FromService):
     )
     automations: bool = Field(description="Whether it includes automations")
     supplies: bool = Field(description="Whether it includes supply lists and orders")
+    quickbooks: bool = Field(
+        description="Whether invoices can be copied to QuickBooks; false while this site can't"
+    )
+    zapier: bool = Field(
+        description="Whether it can be connected to Zapier; false while this site can't"
+    )
     newsletter_emails: int = Field(
         description="Emails of newsletters and flyers each month, one for each person; 0 for none"
+    )
+
+
+def present_plan(plan: PlanModel, request: Request) -> Plan:
+    """What a plan offers on this site: never a service that nobody can connect here yet."""
+    resources = request.app.state.resources
+    books = resources.quickbooks
+    ready = books is not None and books.books.mode != "sandbox"  # test companies are no offer
+    return Plan.model_validate(plan).model_copy(
+        update={
+            "quickbooks": plan.quickbooks and ready,
+            "zapier": plan.zapier and resources.zapier is not None,
+        }
     )
 
 
@@ -105,9 +125,9 @@ async def _present(current: CurrentBusiness, request: Request) -> Subscription:
     provider: BillingProvider | None = request.app.state.resources.billing
     row = found.subscription
     return Subscription(
-        plan=Plan.model_validate(found.plan) if found.plan else None,
+        plan=present_plan(found.plan, request) if found.plan else None,
         usage=Usage.model_validate(found.usage),
-        plans=[Plan.model_validate(p) for p in found.plans],
+        plans=[present_plan(p, request) for p in found.plans],
         payments=provider.mode if provider else "off",
         standing=found.standing,
         pays=found.pays,

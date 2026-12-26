@@ -5,7 +5,7 @@ from typing import Literal
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field
 
-from app.api.subscription import Plan
+from app.api.subscription import Plan, present_plan
 from app.auth.dependencies import AppDatabase
 from app.integrations.ports import BillingProvider
 from app.services import plans
@@ -24,5 +24,5 @@ class Site(BaseModel):
 async def get_site(database: AppDatabase, request: Request) -> Site:
     provider: BillingProvider | None = request.app.state.resources.billing
     async with database.system_session() as session:
-        found = [Plan.model_validate(p) for p in await plans.every_plan(session)]
+        found = [present_plan(p, request) for p in await plans.every_plan(session)]
     return Site(plans=found, payments=provider.mode if provider else "off")

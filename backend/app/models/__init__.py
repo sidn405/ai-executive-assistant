@@ -24,6 +24,13 @@ from app.models.conversation import (
 )
 from app.models.customers import Customer, CustomerContact, CustomerNote, Lead
 from app.models.email import EmailMessage, EmailRule
+from app.models.integrations import (
+    QuickBooksConnection,
+    QuickBooksCustomer,
+    QuickBooksInvoice,
+    ZapierConnection,
+    ZapierHook,
+)
 from app.models.knowledge import KnowledgeChunk, KnowledgeDocument
 from app.models.newsletters import (
     Newsletter,
@@ -97,6 +104,9 @@ __all__ = [
     "Plan",
     "PlatformAccess",
     "PlatformSpend",
+    "QuickBooksConnection",
+    "QuickBooksCustomer",
+    "QuickBooksInvoice",
     "Service",
     "Subscription",
     "Supplier",
@@ -110,4 +120,6 @@ __all__ = [
     "User",
     "UserSession",
     "WebhookEvent",
+    "ZapierConnection",
+    "ZapierHook",
 ]

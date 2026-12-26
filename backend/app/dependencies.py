@@ -5,28 +5,34 @@ from dataclasses import dataclass, field
 
 from redis.asyncio import Redis
 
+from app.auth.sealed import Sealer, decode_key
 from app.config import Settings
 from app.database import Database
 from app.integrations.anthropic.model import ClaudeModel
 from app.integrations.calendars import CalendarProviders
 from app.integrations.mock.billing import MockBilling
+from app.integrations.mock.books import MockBooks
 from app.integrations.mock.broken import SwitchedOffModel
 from app.integrations.mock.card_payments import MockCardPayments
 from app.integrations.mock.embedder import MockEmbedder
 from app.integrations.mock.model import MockModel
 from app.integrations.ports import (
     BillingProvider,
+    Books,
     CallProvider,
     CardPayments,
     Embedder,
     LanguageModel,
     MailNotices,
 )
+from app.integrations.quickbooks import QuickBooks
 from app.integrations.resend.notices import ResendNotices
 from app.integrations.stripe.billing import StripeBilling
 from app.integrations.stripe.connect import StripeConnect
 from app.integrations.twilio.calls import TwilioCalls
 from app.integrations.voyage import VoyageEmbedder
+from app.integrations.zapier import Zapier
+from app.services.quickbooks import QuickBooksAccess
 
 # How long replies in progress may take to finish when the server stops.
 DRAIN_SECONDS = 8
@@ -102,6 +108,25 @@ def build_card_payments(settings: Settings) -> CardPayments | None:
     return None
 
 
+def build_quickbooks(settings: Settings) -> QuickBooksAccess | None:
+    """None when it isn't set up on this site."""
+    key, mode = settings.calendar_credentials_key, settings.quickbooks_mode
+    if mode == "off" or key is None:
+        return None
+    books: Books
+    if mode == "mock":
+        books = MockBooks()
+    else:
+        if not (settings.quickbooks_client_id and settings.quickbooks_client_secret):
+            raise ValueError("QUICKBOOKS_CLIENT_ID and QUICKBOOKS_CLIENT_SECRET are required")
+        books = QuickBooks(
+            settings.quickbooks_client_id,
+            settings.quickbooks_client_secret.get_secret_value(),
+            mode=mode,
+        )
+    return QuickBooksAccess(books, Sealer(decode_key(key.get_secret_value())))
+
+
 @dataclass
 class Resources:
     database: Database | None
@@ -113,6 +138,8 @@ class Resources:
     billing: BillingProvider | None = None
     card_payments: CardPayments | None = None
     mail_notices: MailNotices | None = None  # None: what became of emails isn't known
+    quickbooks: QuickBooksAccess | None = None
+    zapier: Zapier | None = None
     running: set[asyncio.Task[None]] = field(default_factory=set)  # replies being written
 
     @classmethod
@@ -136,6 +163,8 @@ class Resources:
             calendars=CalendarProviders.from_settings(settings),
             billing=build_billing(settings),
             card_payments=build_card_payments(settings),
+            quickbooks=build_quickbooks(settings),
+            zapier=Zapier(settings.zapier_app_url) if settings.zapier_app_url else None,
             mail_notices=(
                 ResendNotices(settings.resend_webhook_secret.get_secret_value())
                 if settings.resend_webhook_secret

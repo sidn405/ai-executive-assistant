@@ -32,6 +32,7 @@ from app.models import (
 from app.services import audit, pricing
 from app.services.automation_events import happened
 from app.services.customers import changeable
+from app.services.integration_events import invoice_closed, invoice_issued, tell_zapier
 from app.services.names import names_differ
 
 Kind = Literal["quote", "invoice"]
@@ -317,6 +318,9 @@ async def issue(access: Access, document_id: UUID, *, confirm_exceptions: bool) 
         zone = await access.session.scalar(select(BusinessProfile.timezone))
         morning = datetime.combine(document.due_on, time(9), ZoneInfo(zone or "UTC"))
         await happened(access.session, access.tenant_id, "invoice_unpaid", document_id, at=morning)
+    if document.kind == "invoice":
+        await invoice_issued(access.session, access.tenant_id, document_id)
+        await tell_zapier(access.session, access.tenant_id, "invoice_issued", document_id)
 
 
 async def close(access: Access, document_id: UUID, outcome: Outcome) -> None:
@@ -331,6 +335,8 @@ async def close(access: Access, document_id: UUID, outcome: Outcome) -> None:
     if outcome == "paid":
         document.paid_on = day
     audit.record(access, f"{document.kind}.{outcome}", target=document_id)
+    if document.kind == "invoice":
+        await invoice_closed(access.session, access.tenant_id, document_id)
     if outcome == "accepted":
         await happened(access.session, access.tenant_id, "quote_accepted", document_id)
     elif outcome == "paid":
@@ -351,6 +357,7 @@ async def paid_by_card(access: Access, document: BillingDocument) -> None:
         changes={"by": "card", "total_cents": document.total_cents},
         actor_type="system",
     )
+    await invoice_closed(access.session, access.tenant_id, document.id)
     await happened(access.session, access.tenant_id, "invoice_paid", document.id)
 
 

@@ -149,6 +149,26 @@ async def standing_of(session: AsyncSession, subscription: Subscription | None) 
     return "unpaid" if subscription.past_due_since + GRACE <= datetime.now(UTC) else "past_due"
 
 
+@dataclass(frozen=True)
+class Included:
+    allowed: bool
+    plans: list[str]  # names of the plans that have it
+
+
+async def includes(
+    session: AsyncSession, feature: Literal["quickbooks", "zapier"], *, plans_on: bool
+) -> Included:
+    """Only while a plan that has it is in force. While nobody can buy a plan, none is asked for."""
+    if not plans_on:
+        return Included(True, [])
+    names = [p.name for p in await every_plan(session) if getattr(p, feature)]
+    found = await current(session)
+    allowed = bool(
+        found and getattr(found[0], feature) and await standing_of(session, found[1]) in WORKING
+    )
+    return Included(allowed, names)
+
+
 async def daily_ai_limit(session: AsyncSession, otherwise: int) -> int:
     limit: int | None = await session.scalar(
         select(Plan.daily_ai_limit_micros).join(Subscription, Subscription.plan_key == Plan.key)

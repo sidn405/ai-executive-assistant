@@ -8,6 +8,7 @@ import { Tabs } from "./layouts/Tabs";
 import { allSections, isBuilt } from "./navigation";
 import { Admin } from "./pages/admin/Admin";
 import { Automations } from "./pages/automations/Automations";
+import { Integrations } from "./pages/integrations/Integrations";
 import { Supplies } from "./pages/supplies/Supplies";
 import { CreateBusiness } from "./pages/CreateBusiness";
 import { Dashboard } from "./pages/Dashboard";
@@ -108,6 +109,7 @@ export function App() {
         <Route path="/calendar" element={<Calendar />} />
         <Route path="/documents" element={<Documents />} />
         <Route path="/quotes" element={<Quotes />} />
+        <Route path="/integrations" element={<Integrations />} />
         <Route path="/supplies" element={<Supplies />} />
         <Route path="/quotes/:id" element={<DocumentPage />} />
         <Route path="/knowledge" element={<Tabs title="Knowledge Base" tabs={knowledgeTabs} />}>

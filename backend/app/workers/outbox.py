@@ -24,6 +24,7 @@ from app.integrations.ports import (
     Mailer,
 )
 from app.integrations.resend.mailer import ResendMailer
+from app.integrations.zapier import Zapier
 from app.services import (
     automations,
     briefing,
@@ -35,8 +36,10 @@ from app.services import (
     knowledge_documents,
     newsletters,
     payments,
+    quickbooks,
     supplies,
     tasks,
+    zapier,
 )
 from app.services.account_email import send_account_email
 from app.services.calls import erase_expired_transcripts
@@ -61,9 +64,11 @@ from app.services.outbox import (
     NEWSLETTER_TEST,
     PAYMENT_EMAIL,
     PAYMENT_SYNC,
+    QUICKBOOKS_INVOICE,
     SUPPLIES_DUE,
     SUPPLY_ORDER,
     TASK_REMINDER,
+    ZAPIER_EVENT,
     queue_automations,
     queue_billing_checks,
     queue_briefings,
@@ -71,6 +76,7 @@ from app.services.outbox import (
     queue_missing_embeddings,
     queue_supplies,
 )
+from app.services.quickbooks import QuickBooksAccess
 from app.services.spending import Limits
 
 log = structlog.get_logger()
@@ -117,6 +123,8 @@ class OutboxWorker:
         calendars: CalendarProviders | None = None,
         billing: BillingProvider | None = None,
         card_payments: CardPayments | None = None,
+        quickbooks: QuickBooksAccess | None = None,
+        zapier: Zapier | None = None,
     ) -> None:
         self._database, self._mailer, self._origin = database, mailer, origin
         self._model, self._limits = model, limits  # the model is looked up for each job
@@ -124,6 +132,7 @@ class OutboxWorker:
         self._calendars = calendars
         self._billing = billing
         self._card_payments = card_payments
+        self._quickbooks, self._zapier = quickbooks, zapier
 
     async def run(self) -> None:
         """Run until cancelled."""
@@ -353,6 +362,29 @@ class OutboxWorker:
                 event.tenant_id,
                 event.id,
                 event.payload,
+            )
+        elif event.kind == QUICKBOOKS_INVOICE and event.tenant_id:
+            if self._quickbooks is None:
+                raise LookupError("QuickBooks is not set up in this worker")
+            await quickbooks.send_invoice(
+                self._database,
+                self._quickbooks,
+                event.tenant_id,
+                UUID(event.payload["document_id"]),
+                plans_on=self._billing is not None,
+                last_try=event.attempts >= MAX_ATTEMPTS,
+            )
+        elif event.kind == ZAPIER_EVENT and event.tenant_id:
+            if self._zapier is None:
+                raise LookupError("Zapier is not set up in this worker")
+            await zapier.tell(
+                self._database,
+                self._zapier,
+                event.tenant_id,
+                hook_id=UUID(event.payload["hook_id"]),
+                event=event.payload["event"],
+                subject_id=UUID(event.payload["subject_id"]),
+                plans_on=self._billing is not None,
             )
         elif event.kind in (BILLING_SYNC, EXTRA_MINUTES) and event.tenant_id:
             if self._billing is None:

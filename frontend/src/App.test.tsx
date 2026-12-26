@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, expect, test, vi } from "vitest";
 import { App } from "./App";
@@ -117,9 +117,9 @@ test("says so when the API does not answer", async () => {
 
 test("unbuilt sections say so and show no figures", async () => {
   serve({});
-  open("/integrations");
-  expect(await screen.findByRole("heading", { level: 1, name: "Integrations" })).toBeTruthy();
-  expect(screen.getByText("Not built yet. Planned for phase 3.")).toBeTruthy();
+  open("/reports");
+  expect(await screen.findByRole("heading", { level: 1, name: "Reports and Analytics" })).toBeTruthy();
+  expect(screen.getByText("Not built yet. Planned for phase 4.")).toBeTruthy();
 });
 
 // The plan and its usage
@@ -2052,4 +2052,122 @@ test("unsubscribing takes one press, and opening the page changes nothing", asyn
   cleanup();
   open("/unsubscribe");
   expect(await screen.findByRole("heading", { name: "This was a test copy" })).toBeTruthy();
+});
+
+const books = {
+  included: true, plans: ["Executive", "Premier"], mode: "live", connected: true, company_name: "Bright Harbor Cleaning", connected_at: "2027-01-04T15:00:00Z",
+  last_sent_at: null, problem: null, waiting: 0, failed: [], failures: 0,
+};
+const noBooks = { ...books, connected: false, company_name: null, connected_at: null };
+const noZaps = {
+  included: true, plans: ["Executive", "Premier"], app_url: "https://zapier.com/invite", connected: false, key_ending: null, created_at: null, last_used_at: null, events: [],
+};
+const zaps = { ...noZaps, connected: true, key_ending: "wxyz", created_at: "2027-01-04T15:00:00Z", last_used_at: "2027-01-05T15:00:00Z", events: ["lead_added", "invoice_paid", "lead_added"] };
+const linked = (quickbooks: object, zapier: object = noZaps, more: object = {}) => ({
+  "GET /integrations": () => Response.json({ quickbooks, zapier, calendars: 1, calendar_problems: 0, phone_numbers: 0, ...more }),
+});
+const part = async (name: string) => within(await screen.findByRole("region", { name }));
+
+test("an owner connects QuickBooks at Intuit and is told how it went", async () => {
+  const assign = vi.fn();
+  vi.stubGlobal("location", { ...window.location, assign });
+  serve({ ...linked(noBooks), "POST /integrations/quickbooks/sign-in": () => Response.json({ url: "https://appcenter.intuit.com/x" }) });
+  open("/integrations?quickbooks_error=sign_in_cancelled");
+  const card = await part("QuickBooks Online");
+  expect(card.getByText("Not connected")).toBeTruthy();
+  expect(screen.getByText(/nothing was connected/)).toBeTruthy();
+  fireEvent.click(card.getByRole("button", { name: "Connect QuickBooks" }));
+  await waitFor(() => expect(assign).toHaveBeenCalledWith("https://appcenter.intuit.com/x"));
+  cleanup();
+  serve(linked(books));
+  open("/integrations?connected=quickbooks");
+  expect((await part("QuickBooks Online")).getByText("Connected")).toBeTruthy();
+  expect(screen.getByText(/QuickBooks is connected/)).toBeTruthy();
+  expect(screen.queryByText(/practice|Test mode/)).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+  expect(screen.queryByText(/QuickBooks is connected/)).toBeNull();
+});
+
+test("invoices QuickBooks didn’t take say why and can be tried again", async () => {
+  const failed = [
+    { document_id: "d1", number: "INV-0007", problem: "sales_tax_off", code: null },
+    { document_id: "d2", number: "INV-0006", problem: "refused", code: "2020" },
+  ];
+  const fetch = serve({ ...linked({ ...books, failures: 2, waiting: 1, failed }), "POST /integrations/quickbooks/send": () => Response.json({}, { status: 202 }) });
+  open("/integrations");
+  const card = await part("QuickBooks Online");
+  expect(card.getByText("2 invoices need a look")).toBeTruthy();
+  expect(card.getByText("1 invoice is waiting to be sent.")).toBeTruthy();
+  expect(card.getByText(/sales tax is turned off in QuickBooks/)).toBeTruthy();
+  expect(card.getByText(/Its number for this is 2020/)).toBeTruthy();
+  expect(card.getByRole("link", { name: "INV-0007" }).getAttribute("href")).toBe("/quotes/d1");
+  fireEvent.click(card.getByRole("button", { name: "Try them again" }));
+  await waitFor(() => expect(fetch.mock.calls.some(([, init]) => init?.method === "POST")).toBe(true));
+});
+
+test("a QuickBooks sign-in that ended is offered again, and can be disconnected", async () => {
+  vi.spyOn(window, "confirm").mockReturnValue(true);
+  const fetch = serve({ ...linked({ ...books, problem: "signed_out", waiting: 2 }), "DELETE /integrations/quickbooks": () => new Response(null, { status: 204 }) });
+  open("/integrations");
+  const card = await part("QuickBooks Online");
+  expect(card.getByText("Needs attention")).toBeTruthy();
+  expect(card.getByText(/no longer accepts the sign-in/)).toBeTruthy();
+  expect(card.getByRole("button", { name: "Connect again" })).toBeTruthy();
+  fireEvent.click(card.getByRole("button", { name: "Disconnect QuickBooks" }));
+  await waitFor(() => expect(fetch.mock.calls.some(([, init]) => init?.method === "DELETE")).toBe(true));
+});
+
+test("practice and test connections are labelled, and a site without them says so", async () => {
+  serve(linked({ ...books, mode: "mock" }));
+  open("/integrations");
+  expect(await screen.findByText(/not a real one: nothing leaves this site/)).toBeTruthy();
+  cleanup();
+  serve(linked({ ...noBooks, mode: "sandbox" }));
+  open("/integrations");
+  expect(await screen.findByText(/test companies only, not real books/)).toBeTruthy();
+  cleanup();
+  serve(linked({ ...noBooks, mode: "off" }, { ...noZaps, app_url: null }));
+  open("/integrations");
+  expect(await screen.findByText("QuickBooks isn’t set up on this site yet.")).toBeTruthy();
+  expect(screen.getByText("Zapier isn’t set up on this site yet.")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /^Connect/ })).toBeNull();
+});
+
+test("a Zapier key is shown once, and replacing it asks first", async () => {
+  let connected = false;
+  serve({
+    "GET /integrations": () => Response.json({ quickbooks: noBooks, zapier: connected ? { ...zaps, last_used_at: null, events: [] } : noZaps, calendars: 0, calendar_problems: 0, phone_numbers: 0 }),
+    "POST /integrations/zapier/key": () => { connected = true; return Response.json({ key: "zk_secret_wxyz" }, { status: 201 }); },
+  });
+  open("/integrations");
+  const card = await part("Zapier");
+  fireEvent.click(card.getByRole("button", { name: "Connect Zapier" }));
+  expect(await card.findByText("zk_secret_wxyz")).toBeTruthy();
+  expect(card.getByRole("link", { name: "Add our app in Zapier" }).getAttribute("href")).toBe("https://zapier.com/invite");
+  expect(await card.findByText("Waiting for Zapier")).toBeTruthy();
+  fireEvent.click(card.getByRole("button", { name: "I’ve saved it" }));
+  expect(screen.queryByText("zk_secret_wxyz")).toBeNull();
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+  fireEvent.click(card.getByRole("button", { name: "Make a new key" }));
+  expect(confirm).toHaveBeenCalled();
+  expect(screen.queryByText("zk_secret_wxyz")).toBeNull();
+});
+
+test("what Zaps hear of is listed, and a smaller plan or an admin can't connect", async () => {
+  serve(linked(books, zaps, { calendar_problems: 1, phone_numbers: 1 }));
+  open("/integrations");
+  expect(await screen.findByText(/3 Zaps are told of a new lead and a paid invoice\./)).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Your own calendar" }).closest("li")?.textContent).toContain("Needs attention");
+  cleanup();
+  serve(linked({ ...noBooks, included: false }, { ...zaps, included: false }));
+  open("/integrations");
+  expect(await screen.findByText(/QuickBooks comes with the Executive and Premier plans/)).toBeTruthy();
+  expect(screen.getByText(/Your Zaps are stopped/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /^Connect|new key/ })).toBeNull();
+  expect(screen.getByRole("button", { name: "Disconnect Zapier" })).toBeTruthy();
+  cleanup();
+  serve({ ...linked(books, zaps), ...asAdmin });
+  open("/integrations");
+  expect(await screen.findByText("Only the owner can connect or disconnect these.")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /onnect|new key/ })).toBeNull();
 });

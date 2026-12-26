@@ -39,6 +39,8 @@ class Plan(Updated, Base):
     more_businesses: Mapped[bool] = mapped_column(server_default=false())
     automations: Mapped[bool] = mapped_column(server_default=false())
     supplies: Mapped[bool] = mapped_column(server_default=false())
+    quickbooks: Mapped[bool] = mapped_column(server_default=false())
+    zapier: Mapped[bool] = mapped_column(server_default=false())
     # Emails of newsletters and flyers a month, one for each person. None at 0.
     newsletter_emails: Mapped[int] = mapped_column(server_default="0")
 

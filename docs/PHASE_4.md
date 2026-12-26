@@ -36,6 +36,7 @@ trials of Google and Outlook with real accounts, and the owner's real-call check
 | B19 | Newsletters and flyers | Only to customers recorded as having agreed, with the business's postal address and a working unsubscribe link in each one. The assistant may draft; the owner approves each send |
 | B20 | Supplies | There is no common way to order from every shop, and the app never holds a business's card for one. So: a list of supplies with a supplier and how often each is needed, then a prepared order for the owner to approve, emailed to the supplier. Recurring orders are prepared on time, never placed without a yes. **Decided 26 December 2026:** Executive and Premier only, and some suppliers take orders by phone: the owner gets the list and the number, calls, and marks it as placed. Suppliers with only a website work the same way, with links |
 | B21 | Integrations | **Decided 24 December 2026:** QuickBooks and Zapier, beside calendars, phone, email and Stripe. Each needs its own developer registration by the owner before it is built |
+| B22 | Which plans have QuickBooks and Zapier | **Decided 26 December 2026:** Executive and Premier only, both. Each is a setting on the plan |
 
 ## Steps
 
@@ -68,6 +69,7 @@ trials of Google and Outlook with real accounts, and the owner's real-call check
 | 4.7 | Built (25 December 2026), and tried in a browser with pretend payments and email; not yet on the live app. On the **Automations** page an owner on Executive or Premier chooses what sets one off (an appointment finishing, a quote unanswered or accepted, an invoice unpaid or paid, a new customer or lead, a lead won, a caller's message, a task added or done, or a schedule), how long to wait, and what to do: add a task, email the customer, or prepare a draft quote or invoice. Five ready-made ones can be changed before saving. The page lists what each did, or why it did nothing. Emails wait for approval unless the owner chooses otherwise. An event reported again runs once; one that sets itself off stops after three. Twenty-six deliberate faults were tried: twenty-two were caught at once and four after a test was added for each. **Not done:** the assistant can't set automations up or be asked about them, there are no text messages, and an automation doesn't apply to what happened before it was added. A scheduled email goes to one customer; writing to many is step 4.8 |
 | 4.8 | Built (25 December 2026), and tried in a browser with pretend payments, email and Claude; not yet on the live app. On **Newsletters and Flyers** an owner or admin records which customers agreed, and how; writes a newsletter or flyer, or has the assistant draft one; adds a picture; sees it as it will look; and sends themselves a test. Only an owner sends it, confirming the number of people. A flyer can also be printed on one Letter page. Each email has the business's name and postal address and an unsubscribe link, and mail programs can show their own unsubscribe button. Someone who unsubscribes is left out even of one already approved, and only they can undo it. Thirty-one deliberate faults were tried: thirty were caught, and the last after a test was tightened. **Added 25 December 2026, not yet on the live app:** Resend's signed notices of bounces and spam complaints are read. Such an address comes off the list for good, and a business with too many is paused until the operator lifts it with a reason (five bounces above 4%, or two complaints above 0.1%, in 30 days). It only works after the setup below; until then the admin page says so. **Not handled:** bounces of other emails, such as invoices and appointment emails, and notices sent while the app was unreachable for longer than Resend retries (about 27 hours). Gmail doesn't usually report complaints. **Not tried with Resend itself.** **Before real businesses use it:** a paid mail plan (see [COSTS.md](COSTS.md)). **Not checked on the real Claude:** the drafts it writes. A picture isn't copied to a new draft |
 | 4.9 | Built (26 December 2026), and tried in a browser with pretend payments and email; not yet on the live app. On **Supplies and Orders** an owner or admin keeps suppliers, what is bought from each (services too) and how often. On its day an order is prepared for each supplier and waits; the morning briefing counts those waiting. Only an owner approves: an email order is then sent, once, exactly as it was shown; one by phone or on a website is marked as placed by the owner, who places it. Twenty-two deliberate faults were tried: nineteen were caught at once and three after tests were tightened. **Not done:** prices and totals, marking an order as received, reading a supplier's reply (it goes to the business's own email), noticing an order email that comes back, and the assistant calling a supplier (outbound calls are step 4.11, and only for customers who agreed) |
+| 4.10 | Built (26 December 2026), and tried in a browser with a pretend QuickBooks; not yet on the live app, and **not yet tried with Intuit or Zapier themselves**: both need the owner's free developer accounts (steps below). On **Integrations** an owner connects and disconnects each, and sees its state. *QuickBooks:* each invoice issued while it is connected is copied there once, with its customer, then marked paid or void; the page lists each one QuickBooks didn't take, and why. *Zapier:* a key, shown once, lets the owner's own Zaps hear of ten kinds of events and add customers, leads and tasks. The app Zapier runs is in `zapier/`; it passes Zapier's own checks and worked against this server through Zapier's library. Until a site has them set up, the page says so and no plan mentions them. Twenty-four deliberate faults were tried: twenty-three were caught at once and one after a test was tightened. **To check in an Intuit test company:** that our tax total is kept, that a repeated request adds nothing, how line amounts are rounded, and that our invoice numbers are kept. **Not done:** sending invoices issued before connecting, refunds, quotes, partial payments, and reading anything back |
 
 ## Turning on the admin page
 
@@ -84,6 +86,34 @@ If the key is lost or seen by someone else, make a new one and replace it in bot
 2. In the hosting settings of the **app** service set `RESEND_WEBHOOK_SECRET` to that endpoint's signing secret. Never in chat or email.
 3. On the admin page, the note that bounces aren't being reported is gone.
 4. To try it, add a customer with Resend's test address `bounced@resend.dev`, record them as agreed, and send a newsletter. The address should come off the list within a minute.
+
+## Turning on QuickBooks in test mode
+
+Free. Test mode reaches Intuit's test companies only, never real books. Intuit may name its pages a little differently.
+
+1. Create an account at developer.intuit.com. Create an app for **QuickBooks Online**, with the **accounting** permission only.
+2. In the app's development settings, add this redirect address: `<the site's address>/api/v1/integrations/quickbooks/callback`. It must match exactly.
+3. In the hosting settings of the **app** service set `QUICKBOOKS_MODE` to `sandbox`, and `QUICKBOOKS_CLIENT_ID` and `QUICKBOOKS_CLIENT_SECRET` to the app's **development** keys, all together. Never in chat or email. `CALENDAR_CREDENTIALS_KEY` must be set too; the app refuses to start if one is missing.
+4. In the app: **Integrations, Connect QuickBooks**, and choose the test company Intuit made with the account.
+5. Issue one invoice without tax and one with, mark one paid and void the other. In the test company, compare the number, the lines, the tax and the total. An invoice with tax needs sales tax turned on there first.
+
+**For real books:** Intuit gives production keys after its questionnaire about the app, which asks for the addresses of the terms and the privacy policy. Then set `QUICKBOOKS_MODE` to `live` with the production keys, and add the same redirect address to the production settings. A company connected in test mode has to connect again.
+
+## Turning on Zapier
+
+Free, with a Zapier account. The app stays private: only people with the invitation link can add it. A link can't be taken back from someone who used it, but it opens nothing without a business's key.
+
+In a terminal, in this project's `zapier/` folder:
+
+1. `npm install`
+2. `npx -p zapier-platform-cli@19.4.0 zapier-platform login`
+3. `npx -p zapier-platform-cli@19.4.0 zapier-platform register "<the product's name>"`
+4. `npx -p zapier-platform-cli@19.4.0 zapier-platform push`
+5. `npx -p zapier-platform-cli@19.4.0 zapier-platform env:set 1.0.0 BASE_URL=<the site's address>`
+6. `npx -p zapier-platform-cli@19.4.0 zapier-platform users:links` prints the invitation link. In the hosting settings of the **app** service set `ZAPIER_APP_URL` to it.
+7. In the app: **Integrations, Connect Zapier**. Copy the key, open the invitation, make a Zap from **New Customer** to an email to yourself, then add a customer.
+
+After a change to anything in `zapier/`, push again.
 
 ## Turning on Stripe in test mode
 

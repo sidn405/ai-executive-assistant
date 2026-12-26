@@ -17,6 +17,8 @@ def record(
 
     Pass field names and prices, not free text: the log cannot be edited or deleted.
     """
+    if access.role == "zapier":
+        actor_type, changes = "system", {**(changes or {}), "by": "zapier"}
     access.session.add(
         AuditEntry(
             tenant_id=access.tenant_id,

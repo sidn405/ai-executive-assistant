@@ -28,14 +28,15 @@ class Access:
     """An open transaction limited to one business, and who is acting in it.
 
     A caller on the phone has no user id and only the "caller" role: enough for the
-    assistant's tools, and nothing that needs a member.
+    assistant's tools, and nothing that needs a member. The business's Zapier account has no user
+    either, and the "zapier" role.
     """
 
     session: AsyncSession
     tenant_id: UUID
     user_id: UUID | None
     request_id: str | None
-    role: Role | Literal["caller"]
+    role: Role | Literal["caller", "zapier"]
 
 
 class OpensBusiness(Protocol):

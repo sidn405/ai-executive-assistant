@@ -16,7 +16,7 @@ flowchart LR
   Worker[Worker service] --> PG
   Worker --> Redis
   Worker --> Claude
-  Worker --> Out[Resend, Twilio, Google, Microsoft, Stripe]
+  Worker --> Out[Resend, Twilio, Google, Microsoft, Stripe, QuickBooks, Zapier]
 ```
 
 A **modular monolith**: one Python codebase, deployed as two processes (API and worker). Separate services
@@ -373,6 +373,35 @@ assistant can't see, make or change automations; no Claude is involved in runnin
   ignored orders don't pile up. Days are counted from the one the owner chose, so the 31st comes back after a shorter month.
   The morning briefing counts the orders waiting. A plan without supplies prepares and sends nothing; the list is kept.
 - **The assistant** can't see or change any of it.
+
+## 7g. QuickBooks and Zapier (step 4.10)
+
+Whatever happens in the app only saves a job, in the same transaction (`services/integration_events.py`), so a job exists exactly when
+the change does. The work is done later by the worker, and a slow or broken service never holds up the app.
+
+**QuickBooks** (`services/quickbooks.py`; Intuit's API only in `integrations/quickbooks/`)
+
+- **One way.** Issued invoices go there, with their customer, and are then marked paid or void. Nothing is read back into the app.
+- **Once each.** The invoice is looked for by its number first, and our reference in its private note says whether it is ours: another
+  one with that number is left alone. Each request also has its own `requestid`, which QuickBooks answers once. A payment is only what
+  is still owed there.
+- **Never wrong on purpose.** Another currency, or tax while sales tax is off there, stops the invoice before anything is added. If
+  QuickBooks comes to another total, the page says so. An invoice with a payment there is never voided.
+- **One job at a time** for each business, by a lease on the connection: Intuit replaces the refresh token as it is used, and two jobs
+  would lose one. A job that outlives its lease, or whose company was disconnected, saves nothing.
+- **Signing in** uses the calendar's sealed state and a cookie, tied to one person, business and browser. Tokens are sealed for that
+  business. If Intuit refuses them nothing more is tried, and the owner is asked to connect again. The same company picks up what
+  waited; another company starts afresh.
+
+**Zapier** (`services/zapier.py`, `api/zapier.py`; the app Zapier runs is in `zapier/`)
+
+- **A key opens one business.** 32 random bytes, shown once, only the hash kept. It is found by `tenant_for_zapier_key`, and nothing in
+  a request can name another business. A new key, or disconnecting, ends the old one and its Zaps at once.
+- **What it can do:** hear of ten kinds of events, with the latest few as examples, and add a customer, a lead or a task. It can't send,
+  approve, price or delete anything, or read other records. What it adds is data, logged as done by Zapier.
+- **Only Zapier is told.** An address that isn't `https` at `zapier.com` is refused when a Zap is turned on and again before each send,
+  and redirects aren't followed, so a key can't make the server call anywhere else.
+- **No loops between the two.** What Zapier adds is never told to Zapier. A Zap that Zapier says is gone (`410`) is forgotten.
 
 ## 8. Security baseline
 
