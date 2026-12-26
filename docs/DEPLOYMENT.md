@@ -27,6 +27,7 @@ and must finish before an `app` version that needs a new table serves requests.
 | `app` | `WORKER_IN_API` | `true`, while there is one copy of `app` |
 | `app` | `CLIENT_IP_HEADER` | `X-Real-IP`. Tested 2026-12-13: Railway replaces a value the visitor sends |
 | `app` | `MAIL_PROVIDER`, `MAIL_FROM`, `RESEND_API_KEY` | `resend`, the sender, the key |
+| `app` | `RESEND_WEBHOOK_SECRET` | the signing secret of the webhook endpoint at Resend ([PHASE_4.md](PHASE_4.md)) |
 
 Health check path: `/api/v1/health/ready`.
 

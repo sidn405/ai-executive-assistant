@@ -5,7 +5,8 @@ it isn't sent. Everyone it goes to gets a row first, in the same transaction, so
 holds however many are approved at once. Then emails leave in batches, one job each, spaced out so
 that other work isn't kept waiting. Just before a batch leaves, whoever has unsubscribed since is
 left out. The mail provider's key names the batch's exact contents, so repeating a job sends
-nothing twice.
+nothing twice. A large one waits after its first batch, so that a list of dead addresses is noticed
+(`newsletter_delivery`) before the rest leaves.
 
 Bodies and addresses are never logged or audited.
 """
@@ -36,7 +37,15 @@ from app.models import (
     NewsletterSubscription,
     User,
 )
-from app.services import audit, billing, newsletter_layout, newsletter_list, outbox, plans
+from app.services import (
+    audit,
+    billing,
+    newsletter_delivery,
+    newsletter_layout,
+    newsletter_list,
+    outbox,
+    plans,
+)
 from app.services.calls import CallerLine
 from app.services.document_pdf import phone
 from app.services.newsletter_layout import Sender
@@ -47,6 +56,8 @@ Kind = Literal["newsletter", "flyer"]
 MOST_DRAFTS = 50
 SHOWN = 100
 BATCH_EVERY = timedelta(seconds=5)
+FIRST_WAIT = timedelta(minutes=3)  # most bounces are reported within seconds
+COUNTS = ("people", "sent", "skipped", "failed", "stopped", "undelivered", "complained")
 SEND_SECONDS = 30  # under the worker's own limit, so a slow provider is seen here
 
 
@@ -71,6 +82,9 @@ class Row:
     sent: int
     skipped: int
     failed: int
+    stopped: int
+    undelivered: int
+    complained: int
 
 
 async def allowance(access: Access, *, plans_on: bool) -> Allowance:
@@ -116,8 +130,12 @@ def _query() -> Any:
             func.count().label("people"),
             *(
                 func.count().filter(NewsletterSend.status == s).label(s)
-                for s in ("sent", "skipped", "failed")
+                for s in ("sent", "skipped", "failed", "stopped")
             ),
+            func.count()
+            .filter(NewsletterSend.outcome.in_(("bounced", "blocked")))
+            .label("undelivered"),
+            func.count().filter(NewsletterSend.outcome == "complained").label("complained"),
         )
         .group_by(NewsletterSend.newsletter_id)
         .subquery()
@@ -125,7 +143,7 @@ def _query() -> Any:
     return select(
         Newsletter,
         Newsletter.picture_text.is_not(None),
-        *(func.coalesce(counts.c[c], 0) for c in ("people", "sent", "skipped", "failed")),
+        *(func.coalesce(counts.c[c], 0) for c in COUNTS),
     ).outerjoin(counts, counts.c.newsletter_id == Newsletter.id)
 
 
@@ -304,13 +322,13 @@ async def approve(
 ) -> None:
     """An owner's approval of this newsletter, to this many people."""
     # One approval at a time for a business, so two can't both use the last of the month's emails.
-    await access.session.execute(
-        select(
-            func.pg_advisory_xact_lock(func.hashtextextended(f"newsletters:{access.tenant_id}", 0))
-        )
-    )
+    await newsletter_delivery.one_at_a_time(access.session, access.tenant_id)
     found = await _draft(access, newsletter_id)
     has = await check_plan(access, plans_on=plans_on)
+    if await newsletter_delivery.paused(access.session):
+        raise AppError(
+            409, "newsletters_paused", "Your newsletters are paused. The Newsletters page says why."
+        )
     if not has_address(await _profile(access)):
         raise AppError(
             409,
@@ -318,8 +336,11 @@ async def approve(
             "Add your business's full postal address in Settings first. The law asks for it in "
             "every newsletter.",
         )
+    # The newest first: they are the likeliest to be wrong, and the first batch is the trial.
     people: Sequence[UUID] = (
-        await access.session.scalars(newsletter_list.audience().order_by(NewsletterSubscription.id))
+        await access.session.scalars(
+            newsletter_list.audience().order_by(NewsletterSubscription.id.desc())
+        )
     ).all()
     if not people:
         raise AppError(409, "nobody", "Nobody on your list has agreed to newsletters yet.")
@@ -350,8 +371,9 @@ async def approve(
         for i, person in enumerate(people)
     )
     for batch in range((len(people) - 1) // MOST_AT_ONCE + 1):
+        wait = FIRST_WAIT + batch * BATCH_EVERY if batch else timedelta(0)
         await outbox.enqueue_newsletter_batch(
-            access.session, access.tenant_id, newsletter_id, batch, batch * BATCH_EVERY
+            access.session, access.tenant_id, newsletter_id, batch, wait
         )
     audit.record(
         access, "newsletter.approve", target=newsletter_id, changes={"people": len(people)}
@@ -371,7 +393,12 @@ def _files(origin: str, newsletter: Newsletter) -> str:
 
 
 def _email(
-    newsletter: Newsletter, business: Sender, origin: str, to: str, token: str | None
+    newsletter: Newsletter,
+    business: Sender,
+    origin: str,
+    to: str,
+    token: str | None,
+    labels: dict[str, str],
 ) -> BulkEmail:
     page = f"{origin}/unsubscribe"
     if token:  # after "#", so that browsers never send it to a server or in a Referer header
@@ -385,6 +412,7 @@ def _email(
             newsletter, business, picture_url=picture, unsubscribe_url=page
         ),
         unsubscribe_url=f"{origin}/api/v1/unsubscribe/one-click?t={token}" if token else None,
+        labels=labels,
     )
 
 
@@ -405,7 +433,7 @@ async def send_test(
         business = await _sender(access, f"{_files(origin, newsletter)}/logo")
         reply_to = (await _profile(access)).email
         await mailer.send_many(
-            [_email(newsletter, business, origin, to, None)],
+            [_email(newsletter, business, origin, to, None, {})],
             idempotency_key=f"newsletter-test-{job_id}",
             sender_name=business.name,
             reply_to=reply_to,
@@ -454,15 +482,25 @@ async def send_batch(
                 )
             )
         )
-        going = [(send, person) for send, person in rows if person.id in still]
+        stopped = await newsletter_delivery.paused(session) is not None
+        going = [(send, person) for send, person in rows if person.id in still and not stopped]
         for send, person in rows:
             if person.id not in still:
                 send.status = "skipped"
+            elif stopped:
+                send.status = "stopped"
         if going:
             business = await _sender(access, f"{_files(origin, newsletter)}/logo")
             emails = [
-                _email(newsletter, business, origin, person.email, person.token)
-                for _, person in going
+                _email(
+                    newsletter,
+                    business,
+                    origin,
+                    person.email,
+                    person.token,
+                    {"tenant_id": str(tenant_id), "newsletter_send": str(send.id)},
+                )
+                for send, person in going
             ]
             refused = await _send_many(
                 mailer,

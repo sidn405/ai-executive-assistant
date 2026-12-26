@@ -25,7 +25,7 @@ from app.auth.tenancy import Access, CurrentBusiness, LinkedBusiness
 from app.dependencies import Resources
 from app.errors import AppError
 from app.integrations.weasyprint import UnusableImage, clean_photo
-from app.services import newsletter_drafts, newsletter_list
+from app.services import newsletter_delivery, newsletter_drafts, newsletter_list
 from app.services import newsletters as service
 from app.services.spending import Limits
 
@@ -66,6 +66,17 @@ class Newsletter(BaseModel):
     sent: int = Field(description="Accepted by the mail provider, which isn't proof of arrival")
     skipped: int = Field(description="Left out: they stopped before it went")
     failed: int = Field(description="The mail provider wouldn't take them")
+    stopped: int = Field(description="Not sent: newsletters were paused before it went")
+    undelivered: int = Field(description="Of those sent, came back: the address doesn't work")
+    complained: int = Field(description="Of those sent, marked as spam. Not every mailbox says so")
+
+
+class Pause(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    reason: Literal["bounces", "complaints"]
+    emails: int = Field(description="How many were sent in the 30 days looked at")
+    harmed: int = Field(description="How many of them bounced, or were marked as spam")
+    created_at: datetime
 
 
 class Newsletters(BaseModel):
@@ -76,6 +87,7 @@ class Newsletters(BaseModel):
     renews_at: datetime | None
     audience: int = Field(description="How many people one sent now would go to")
     has_address: bool = Field(description="The full postal address that each email must show")
+    paused: Pause | None = Field(description="Nothing is sent until the site's operator lifts it")
     items: list[Newsletter]
 
 
@@ -112,7 +124,7 @@ class Person(BaseModel):
     email: str
     state: newsletter_list.State = Field(
         description="unsubscribed: by themselves, so only they can undo it. "
-        "removed: by the business"
+        "removed: by the business. undeliverable: emails to it came back"
     )
     how: str | None
     agreed_at: datetime | None
@@ -152,6 +164,9 @@ def newsletter(row: service.Row) -> Newsletter:
         sent=row.sent,
         skipped=row.skipped,
         failed=row.failed,
+        stopped=row.stopped,
+        undelivered=row.undelivered,
+        complained=row.complained,
     )
 
 
@@ -164,6 +179,7 @@ async def list_newsletters(request: Request, current: CurrentBusiness) -> Newsle
     """Drafts first, then the latest. Up to 100."""
     async with current.open("admin") as access:
         has = await service.allowance(access, plans_on=_plans_on(request))
+        pause = await newsletter_delivery.paused(access.session)
         return Newsletters(
             included=has.included,
             plans=has.plans,
@@ -172,6 +188,7 @@ async def list_newsletters(request: Request, current: CurrentBusiness) -> Newsle
             renews_at=has.renews_at,
             audience=await newsletter_list.audience_size(access),
             has_address=await service.address_known(access),
+            paused=Pause.model_validate(pause) if pause else None,
             items=[newsletter(r) for r in await service.list_newsletters(access)],
         )
 
@@ -219,7 +236,8 @@ async def list_people(
 
 @router.post("/people/agreed", status_code=204)
 async def record_agreed(body: Agreed, current: CurrentBusiness) -> None:
-    """`409 unsubscribed` if one of them unsubscribed: then none are added."""
+    """`409 unsubscribed` if one of them unsubscribed, `409 undeliverable` if emails to one came
+    back: then none are added."""
     async with current.open("admin") as access:
         await newsletter_list.record_agreed(access, body.emails, body.how)
 
@@ -305,7 +323,8 @@ async def send_newsletter(
     newsletter_id: UUID, body: HowMany, request: Request, current: CurrentBusiness
 ) -> Newsletter:
     """Owners only: the approval. `409 list_changed` if it would now go to another number of
-    people, `409 newsletter_limit` past the plan's, `409 address_needed` without an address."""
+    people, `409 newsletters_paused`, `409 newsletter_limit` past the plan's, `409 address_needed`
+    without an address."""
     async with current.open("owner") as access:
         await service.approve(access, newsletter_id, body.people, plans_on=_plans_on(request))
         return await _one(access, newsletter_id)

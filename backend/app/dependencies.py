@@ -20,7 +20,9 @@ from app.integrations.ports import (
     CardPayments,
     Embedder,
     LanguageModel,
+    MailNotices,
 )
+from app.integrations.resend.notices import ResendNotices
 from app.integrations.stripe.billing import StripeBilling
 from app.integrations.stripe.connect import StripeConnect
 from app.integrations.twilio.calls import TwilioCalls
@@ -110,6 +112,7 @@ class Resources:
     calendars: CalendarProviders = field(default_factory=lambda: CalendarProviders(None))
     billing: BillingProvider | None = None
     card_payments: CardPayments | None = None
+    mail_notices: MailNotices | None = None  # None: what became of emails isn't known
     running: set[asyncio.Task[None]] = field(default_factory=set)  # replies being written
 
     @classmethod
@@ -133,6 +136,11 @@ class Resources:
             calendars=CalendarProviders.from_settings(settings),
             billing=build_billing(settings),
             card_payments=build_card_payments(settings),
+            mail_notices=(
+                ResendNotices(settings.resend_webhook_secret.get_secret_value())
+                if settings.resend_webhook_secret
+                else None
+            ),
         )
 
     async def close(self) -> None:

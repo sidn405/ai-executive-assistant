@@ -294,6 +294,19 @@ test("an owner sets up an automation, and what happens next is done and shown", 
   await expect(page.getByText("Done", { exact: true })).toBeVisible();
 });
 
+/** Says what Resend would when this person's newsletter came back. The key is the one in backend/tests/serve.py. */
+async function reportBounce(page: Page, email: string) {
+  const messages = await (await page.request.get("/api/v1/dev/outbox")).json() as { to: string; labels: Record<string, string> }[];
+  const tags = messages.find((m) => m.to === email && m.labels.newsletter_send)?.labels;
+  const data = JSON.stringify({ type: "email.bounced", data: { tags, bounce: { type: "Permanent", subType: "General" } } });
+  const at = String(Math.floor(Date.now() / 1000));
+  const signature = createHmac("sha256", "only for browser tests").update(`msg_1.${at}.${data}`).digest("base64");
+  const response = await page.request.post("/api/v1/webhooks/resend", {
+    data, headers: { "content-type": "application/json", "svix-id": "msg_1", "svix-timestamp": at, "svix-signature": `v1,${signature}` },
+  });
+  expect(response.status()).toBe(204);
+}
+
 test("an owner sends a newsletter to who agreed, and a reader unsubscribes", async ({ page, browser }) => {
   await signUp(page);
   await createBusiness(page, "Harbor Test Cleaning");
@@ -342,6 +355,12 @@ test("an owner sends a newsletter to who agreed, and a reader unsubscribes", asy
   await page.goto("/newsletters");
   await expect(page.getByText("1 of 1,000 emails used this period")).toBeVisible();
   await expect(page.getByText(/Unsubscribed .*Only they can undo this/)).toBeVisible();
+
+  await other.getByRole("button", { name: "Get them again" }).click();
+  await expect(other.getByRole("button", { name: "Unsubscribe" })).toBeVisible();
+  await reportBounce(page, reader);
+  await page.reload();
+  await expect(page.getByText(/emails to this address come back/)).toBeVisible();
 });
 
 test("every page fits a phone, a tablet and a desktop in both themes", async ({ page }) => {

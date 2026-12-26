@@ -25,7 +25,12 @@ from app.models.conversation import (
 from app.models.customers import Customer, CustomerContact, CustomerNote, Lead
 from app.models.email import EmailMessage, EmailRule
 from app.models.knowledge import KnowledgeChunk, KnowledgeDocument
-from app.models.newsletters import Newsletter, NewsletterSend, NewsletterSubscription
+from app.models.newsletters import (
+    Newsletter,
+    NewsletterPause,
+    NewsletterSend,
+    NewsletterSubscription,
+)
 from app.models.outbox import OutboxEvent
 from app.models.plans import BillingAccount, ExtraMinuteCharge, Plan, Subscription
 from app.models.platform import PlatformAccess
@@ -80,6 +85,7 @@ __all__ = [
     "Membership",
     "Message",
     "Newsletter",
+    "NewsletterPause",
     "NewsletterSend",
     "NewsletterSubscription",
     "OutboxEvent",

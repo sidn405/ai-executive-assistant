@@ -51,6 +51,8 @@ class Settings(BaseSettings):
     microsoft_client_secret: SecretStr | None = None
     anthropic_api_key: SecretStr | None = None
     resend_api_key: SecretStr | None = None
+    # For notices of bounced and unwanted newsletters. Without it nobody is told of either.
+    resend_webhook_secret: SecretStr | None = None
     llm_model_chat: str = "claude-opus-5-5"
     llm_effort_chat: Literal["low", "medium", "high", "xhigh", "max"] = "low"
     # Per UTC day. Checked before every call to a paid model.
@@ -139,6 +141,9 @@ class Settings(BaseSettings):
             problems.append("MAIL_PROVIDER=resend requires RESEND_API_KEY")
         if self.mail_provider == "resend" and not self.mail_from:
             problems.append("MAIL_PROVIDER=resend requires MAIL_FROM")
+        webhook = self.resend_webhook_secret
+        if webhook and not webhook.get_secret_value().startswith("whsec_"):
+            problems.append("RESEND_WEBHOOK_SECRET must start with whsec_")
         if self.embeddings_provider == "voyage" and not self.voyage_api_key:
             problems.append("EMBEDDINGS_PROVIDER=voyage requires VOYAGE_API_KEY")
         if self.billing_provider == "stripe":

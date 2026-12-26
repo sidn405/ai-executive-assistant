@@ -403,7 +403,9 @@ async def test_resend_gets_the_unsubscribe_headers_and_may_refuse_one(
 
     monkeypatch.setattr(resend.Batch, "send", batch)
     mailer = ResendMailer(api_key="test", sender="App <mail@app.example>")
-    one = BulkEmail("a@example.org", "News", "text", "<p>html</p>", "https://app.example/u?t=1")
+    one = BulkEmail(
+        "a@example.org", "News", "text", "<p>html</p>", "https://app.example/u?t=1", {"a": "b"}
+    )
     test = BulkEmail("b@example.org", "News", "text", "<p>html</p>", None)
     found = await mailer.send_many(
         [one, test], idempotency_key="k", sender_name="Bright Harbor", reply_to="o@example.org"
@@ -422,8 +424,9 @@ async def test_resend_gets_the_unsubscribe_headers_and_may_refuse_one(
             "List-Unsubscribe": "<https://app.example/u?t=1>",
             "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
         },
+        "tags": [{"name": "a", "value": "b"}],
     }
-    assert "headers" not in params[1]
+    assert "headers" not in params[1] and "tags" not in params[1]
 
 
 # Approval

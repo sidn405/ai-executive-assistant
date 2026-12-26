@@ -337,10 +337,18 @@ assistant can't see, make or change automations; no Claude is involved in runnin
   their row can't be deleted.
 - **Approval.** Only an owner sends, naming the number of people; if the list has changed since, nothing is sent. Approvals
   of one business take turns, and everyone it goes to gets a row in that transaction, so the month's limit always holds.
-- **Sending.** One job for each hundred people, five seconds apart. Just before a batch leaves, whoever has stopped is left
+- **Sending.** One job for each hundred people, five seconds apart, with three minutes after the first hundred, which are the
+  newest on the list. Just before a batch leaves, whoever has stopped is left
   out. A repeated job sends nothing twice: rows already sent are skipped, and the provider gets a key made from the batch's
   contents. If the provider took a batch without confirming it, and someone in it unsubscribes before the next try, the
   contents differ and the others in it could get a second copy.
+- **What became of them.** Each email carries the ids of its business and row as provider tags, which come back in signed
+  notices. An address that bounces for good, or that the provider already blocks, comes off the list, and the business can't
+  put it back; a complaint counts as unsubscribing, and the page doesn't say who it was. A full mailbox changes nothing.
+  Over 30 days, five bounces above 4% or two complaints above 0.1% pause the business, because all of them send from
+  one domain: batches still waiting are not sent. Only the operator lifts it, with a reason, and what came before no longer
+  counts. A notice waits for its batch to be saved, so the first bounces are never compared with too few emails. The
+  provider's own block list covers the whole site: an address blocked by one business's newsletter gets nobody's email.
 - **Links.** The unsubscribe link's token opens one address's row and nothing else. The page changes nothing until its
   button is pressed, because mail scanners open every link. A mail program's own button (RFC 8058) posts without our header,
   so that one address is outside the cross-site check. Pictures are served by a long random token, without signing in.

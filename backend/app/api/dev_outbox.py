@@ -22,6 +22,7 @@ class DevMessage(BaseModel):
     text: str
     reply_to: str | None = None
     attachments: list[DevAttachment] = []
+    labels: dict[str, str] = {}
 
 
 @router.get("/outbox")

@@ -46,6 +46,7 @@ export function Businesses({ board }: { board: AdminBoard }) {
                     <th scope="row" className="px-4 font-medium">
                       <button type="button" className={`${textButton} text-left`} onClick={() => setChosen(b)}>{b.name}</button>
                       {b.is_demo && <span className="ml-2 text-xs text-warn">Demo</span>}
+                      {b.newsletters_paused && <span className="block pb-2 text-xs text-bad">Newsletters paused</span>}
                     </th>
                     <td className="px-4">{plan?.name ?? <span className="text-muted">No plan</span>}{b.plan_status && problems[b.plan_status] && <span className="block text-xs text-warn">{problems[b.plan_status]}</span>}</td>
                     <td className="px-4 tabular-nums">{of(b.call_minutes, plan?.call_minutes)}</td>
@@ -60,6 +61,7 @@ export function Businesses({ board }: { board: AdminBoard }) {
         </div>
       )}
       <p className="mt-3 text-sm text-muted">Minutes and chats are for each business’s current period. Costs are Claude’s for this calendar month; phone, email and hosting aren’t tracked here.</p>
+      {!board.newsletter_tracking && <p className="mt-3 text-sm text-warn">Bounced newsletters and spam complaints aren’t being reported to this site yet, so no business is ever paused for them. It needs RESEND_WEBHOOK_SECRET.</p>}
     </>
   );
 }
@@ -103,6 +105,7 @@ function Business({ listed, board, back }: { listed: Listed; board: AdminBoard; 
 
 const actions: Record<string, string> = {
   "subscription.set_plan": "Plan changed",
+  "newsletter.resume": "Newsletters turned back on",
   "phone_number.connect": "Phone number connected",
   "phone_number.release": "Phone number released",
 };
@@ -133,6 +136,7 @@ function Opened({ found, board, reason, reload, error }: { found: AdminBusiness;
         </dl>
         <p className="mt-4 text-sm text-muted">Customers, calls, messages and emails are never shown here.</p>
       </section>
+      {found.newsletter_pause && <Paused id={found.id} pause={found.newsletter_pause} reload={reload} />}
       <section aria-labelledby="change-plan" className="rounded-lg border border-line bg-surface p-5">
         <h3 id="change-plan" className="mb-4 font-medium">Change the plan</h3>
         {found.pays ? <p className="text-muted">This business pays for its {found.plan?.name} plan, so only its owner can change or cancel it.</p> : <form onSubmit={(event) => { event.preventDefault(); save.mutate(); }}>
@@ -164,6 +168,26 @@ function Opened({ found, board, reason, reload, error }: { found: AdminBusiness;
         )}
       </section>
     </div>
+  );
+}
+
+function Paused({ id, pause, reload }: { id: string; pause: NonNullable<AdminBusiness["newsletter_pause"]>; reload: () => void }) {
+  const client = useQueryClient();
+  const [why, setWhy] = useState("");
+  const resume = useMutation({
+    mutationFn: () => api.post(`/platform-admin/businesses/${id}/resume-newsletters`, { reason: why }),
+    onSuccess: () => { reload(); void client.invalidateQueries({ queryKey: ["admin"] }); },
+  });
+  return (
+    <section aria-labelledby="paused" className="rounded-lg border border-bad bg-surface p-5">
+      <h3 id="paused" className="mb-2 font-medium text-bad">Newsletters paused</h3>
+      <p className="mb-4">Since {utcDay.format(new Date(pause.created_at))}: {number(pause.harmed)} of {number(pause.emails)} emails {pause.reason === "bounces" ? "came back because the address doesn’t work" : "were marked as spam"}. Ask the owner how those people agreed before you turn them back on.</p>
+      <form onSubmit={(event) => { event.preventDefault(); resume.mutate(); }}>
+        <FormError error={resume.error} />
+        <Field label="Why it’s safe to turn them back on" name="resume-reason" minLength={5} maxLength={200} value={why} onChange={(e) => setWhy(e.target.value)} />
+        <button type="submit" disabled={resume.isPending} className="min-h-11 rounded-md bg-accent px-5 font-medium text-surface disabled:opacity-60">{resume.isPending ? "One moment…" : "Turn newsletters back on"}</button>
+      </form>
+    </section>
   );
 }
 

@@ -4,6 +4,7 @@ import { Link, useNavigate } from "react-router";
 import { Loading } from "../../components/Status";
 import { useBusiness } from "../../hooks/useBusiness";
 import type { Newsletter, Newsletters as Found } from "../../services/api";
+import { productName } from "../../services/site";
 import { OwnersOnly } from "../calls/OwnersOnly";
 import { when } from "../calls/parts";
 import { button, quiet } from "../customers/Customers";
@@ -27,8 +28,21 @@ export function useNewsletters() {
 /** Why one can't be sent yet, besides having nobody to send it to. */
 export function Notices({ found }: { found: Found }) {
   const { business } = useBusiness();
+  const { paused } = found;
   return (
     <>
+      {paused && (
+        <div className="space-y-2 rounded-lg border border-bad p-4">
+          <p className="font-medium text-bad">Your newsletters are paused</p>
+          <p>
+            {paused.reason === "bounces"
+              ? `${number(paused.harmed)} of the last ${number(paused.emails)} emails came back because the address doesn’t work.`
+              : `${number(paused.harmed)} of the last ${number(paused.emails)} emails were marked as spam by the people who got them.`}{" "}
+            Too many of these can stop everyone’s email from arriving, so nothing more is sent for now. Those people are already off your list. Your other emails, such as invoices, aren’t affected.
+          </p>
+          <p>Before newsletters are turned back on, take off anyone who didn’t ask for them or whose address is old. {productName} has to turn them back on.</p>
+        </div>
+      )}
       {!found.included && (
         <p className="rounded-lg border border-warn p-4">
           Newsletters and flyers come with the {found.plans.join(", ")} plans.{" "}
@@ -97,5 +111,6 @@ export function progress(n: Newsletter) {
   if (n.status === "draft") return "Draft";
   if (n.status === "sending") return `Sending: ${number(n.sent)} of ${number(n.people)} so far`;
   const at = n.finished_at ? `, ${when.format(new Date(n.finished_at))}` : "";
+  if (n.stopped > 0) return `Stopped after ${number(n.sent)} of ${number(n.people)}${at}`;
   return `Sent to ${number(n.sent)} ${n.sent === 1 ? "person" : "people"}${at}`;
 }
