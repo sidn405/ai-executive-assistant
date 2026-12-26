@@ -30,6 +30,7 @@ from app.models import (
     CallSummary,
     Customer,
     Membership,
+    SupplyOrder,
     Task,
     User,
 )
@@ -70,6 +71,7 @@ class Briefing:
     held: int
     requests: int
     quotes: int
+    orders: int  # to suppliers
 
 
 async def queue_emails(database: Database, tenant_id: UUID, day: date) -> None:
@@ -186,6 +188,7 @@ async def gather(access: Access, profile: BusinessProfile, local: datetime) -> B
             BillingDocument.source == "assistant",
         )
     )
+    orders = await session.scalar(select(func.count()).where(SupplyOrder.status == "draft"))
     return Briefing(
         business=profile.display_name,
         day=local.date(),
@@ -200,6 +203,7 @@ async def gather(access: Access, profile: BusinessProfile, local: datetime) -> B
         held=held or 0,
         requests=requests or 0,
         quotes=quotes or 0,
+        orders=orders or 0,
     )
 
 
@@ -256,6 +260,7 @@ def write(b: Briefing, origin: str) -> tuple[str, str]:
         ),
         (b.requests, "request from a call", "requests from calls", "messages"),
         (b.quotes, "quote the assistant drafted", "quotes the assistant drafted", "quotes"),
+        (b.orders, "supply order", "supply orders", "supplies"),
     ]
     if any(number for number, *_ in waiting):
         lines += ["", "Waiting for your decision:"]

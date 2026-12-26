@@ -294,6 +294,55 @@ test("an owner sets up an automation, and what happens next is done and shown", 
   await expect(page.getByText("Done", { exact: true })).toBeVisible();
 });
 
+test("an owner orders supplies by email and by phone, and nothing leaves before a yes", async ({ page }) => {
+  await signUp(page);
+  await createBusiness(page, "Harbor Test Cleaning");
+  await subscribe(page, "Executive");
+  await page.goto("/settings/business");
+  await page.getByLabel("Email", { exact: true }).fill("hello@example.com");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText("Saved")).toBeVisible();
+  const paper = `${randomUUID()}@example.com`;
+  await page.goto("/supplies");
+  await page.getByRole("button", { name: "Add a supplier" }).click();
+  await page.getByLabel("Supplier", { exact: true }).fill("Harbor Paper");
+  await page.getByLabel("Their email").fill(paper);
+  await page.getByRole("button", { name: "Add supplier" }).click();
+  await page.getByRole("button", { name: "Add something you buy from Harbor Paper" }).click();
+  await page.getByLabel("What you buy", { exact: true }).fill("Paper towels");
+  await page.getByLabel("Unit").fill("cases");
+  await page.getByLabel("Needed again").selectOption({ label: "Every so many months" });
+  await page.getByLabel("Prepare the next order on").fill("2099-01-31");
+  await page.getByRole("button", { name: "Add it" }).click();
+  await expect(page.getByText("1 cases, every month. Next: January 31, 2099")).toBeVisible();
+  await page.getByRole("button", { name: "Prepare an order to Harbor Paper" }).click();
+  await page.getByLabel("Quantity 1").fill("3");
+  await page.getByRole("button", { name: "Save the order" }).click();
+  await page.getByText("Read the email").click();
+  await expect(page.getByText("- Paper towels: 3 cases")).toBeVisible();
+  const sent = async () => (await (await page.request.get("/api/v1/dev/outbox")).json() as { to: string; text: string }[]).filter((m) => m.to === paper);
+  expect(await sent()).toHaveLength(0);
+  await page.goto("/");
+  await page.getByRole("link", { name: "1 supply order" }).click();
+  await page.getByRole("button", { name: "Approve and send" }).click();
+  await expect(page.getByText("Ordered", { exact: true })).toBeVisible({ timeout: 20_000 });
+  const [email, ...more] = await sent();
+  expect(more).toHaveLength(0);
+  expect(email?.text).toContain("- Paper towels: 3 cases");
+
+  await page.getByRole("button", { name: "Add a supplier" }).click();
+  await page.getByLabel("Supplier", { exact: true }).fill("Clear Windows");
+  await page.getByLabel("How you order").selectOption({ label: "By phone: you call them" });
+  await page.getByLabel("Their phone").fill("312 555 0177");
+  await page.getByRole("button", { name: "Add supplier" }).click();
+  await page.getByRole("button", { name: "Prepare an order to Clear Windows" }).click();
+  await page.getByLabel("Item 1").fill("Window cleaning");
+  await page.getByRole("button", { name: "Save the order" }).click();
+  await expect(page.getByRole("link", { name: "(312) 555-0177" })).toHaveCount(2);
+  await page.getByRole("button", { name: "I’ve placed this order" }).click();
+  await expect(page.getByText("Ordered", { exact: true })).toHaveCount(2);
+});
+
 /** Says what Resend would when this person's newsletter came back. The key is the one in backend/tests/serve.py. */
 async function reportBounce(page: Page, email: string) {
   const messages = await (await page.request.get("/api/v1/dev/outbox")).json() as { to: string; labels: Record<string, string> }[];
@@ -373,7 +422,7 @@ test("every page fits a phone, a tablet and a desktop in both themes", async ({ 
   await page.goto("/assistant/chat");
   await ask(page, "Do you bring your own supplies, and could somebody come every second Thursday afternoon from January?");
   const pages = ["/", "/assistant", "/assistant/permissions", "/assistant/chat", "/knowledge", "/knowledge/faqs",
-    "/settings", "/settings/business", "/settings/hours", "/settings/payments", "/automations", "/newsletters", "/unsubscribe", "/calls", "/pay", "/new-business"];
+    "/settings", "/settings/business", "/settings/hours", "/settings/payments", "/automations", "/supplies", "/newsletters", "/unsubscribe", "/calls", "/pay", "/new-business"];
   for (const theme of ["light", "dark"]) {
     await page.evaluate((value) => localStorage.setItem("vea-theme", value), theme);
     for (const path of pages) {

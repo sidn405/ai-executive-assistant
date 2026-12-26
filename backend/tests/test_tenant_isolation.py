@@ -66,6 +66,8 @@ EXTRA_POLICIES = {
     ("business_profiles", "briefing_sweep", "SELECT", "vea_owner"),
     # For queue_automations only: finds scheduled ones whose time has come.
     ("automations", "automation_sweep", "SELECT", "vea_owner"),
+    # For queue_supplies only: finds supplies whose day has come.
+    ("supplies", "supply_sweep", "SELECT", "vea_owner"),
     # For platform_businesses only: the operator's list of businesses, with totals.
     ("tenants", "platform_admin", "SELECT", "vea_owner"),
     ("subscriptions", "platform_admin", "SELECT", "vea_owner"),  # and queue_billing_checks
@@ -77,6 +79,7 @@ OWNER_FUNCTIONS = {
     "claim_outbox_events",
     "erase_expired_call_transcripts",
     "queue_automations",
+    "queue_supplies",
     "queue_missing_embeddings",
     "queue_briefings",
     "queue_billing_checks",
@@ -112,6 +115,9 @@ class Business:
     connection_id: UUID
     automation_id: UUID
     newsletter_id: UUID
+    supplier_id: UUID
+    supply_id: UUID
+    order_id: UUID
     subscription_id: UUID
 
 
@@ -279,6 +285,30 @@ ROWS: dict[str, Callable[[Business], dict[str, Any]]] = {
         "batch": 0,
     },
     "newsletter_pauses": lambda b: {"reason": "bounces", "emails": 100, "harmed": 5},
+    "suppliers": lambda b: {
+        "id": b.supplier_id,
+        "name": "Harbor Paper",
+        "order_by": "phone",
+        "phone": "+13125550100",
+    },
+    "supplies": lambda b: {
+        "id": b.supply_id,
+        "supplier_id": b.supplier_id,
+        "name": "Paper towels",
+        "quantity": 1,
+    },
+    "supply_orders": lambda b: {
+        "id": b.order_id,
+        "supplier_id": b.supplier_id,
+        "supplier_name": "Harbor Paper",
+    },
+    "supply_order_lines": lambda b: {
+        "order_id": b.order_id,
+        "supply_id": b.supply_id,
+        "position": 0,
+        "name": "Paper towels",
+        "quantity": 1,
+    },
     "knowledge_documents": lambda b: {
         "id": b.knowledge_id,
         "title": "Handbook",
@@ -348,6 +378,9 @@ async def create_business(database: Database) -> Business:
         connection_id=uuid4(),
         automation_id=uuid4(),
         newsletter_id=uuid4(),
+        supplier_id=uuid4(),
+        supply_id=uuid4(),
+        order_id=uuid4(),
         subscription_id=uuid4(),
     )
     async with database.tenant_session(business.tenant_id) as session:

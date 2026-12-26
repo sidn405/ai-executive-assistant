@@ -190,6 +190,7 @@ function Prices() {
                   <li>{number(p.chats)} chats with your assistant</li>
                   {p.newsletter_emails > 0 && <li>Newsletters and flyers: {number(p.newsletter_emails)} emails a month</li>}
                   {p.automations && <li>Automations that email, add tasks and prepare documents for you</li>}
+                  {p.supplies && <li>Supply lists and recurring orders, each approved by you</li>}
                   {p.more_businesses && <li>Add more businesses, each on its own plan</li>}
                 </ul>
               </li>

@@ -60,7 +60,9 @@ async def audit(line: Line, shop: Shop) -> list[AuditEntry]:
         return list(
             (
                 await session.scalars(
-                    select(AuditEntry).where(AuditEntry.target_type == "phone_number")
+                    select(AuditEntry)
+                    .where(AuditEntry.target_type == "phone_number")
+                    .order_by(AuditEntry.id)
                 )
             ).all()
         )

@@ -1209,7 +1209,7 @@ test("emails about silent calls are off unless the owner turns them on", async (
 const nothing = { entries: [], total: 0 };
 const quietDay = {
   day: "2027-01-06", appointments: nothing, overdue: nothing, due_today: nothing,
-  calls: 0, messages: 0, new_customers: 0, silent: 0, spam: 0, held: 0, requests: 0, quotes: 0,
+  calls: 0, messages: 0, new_customers: 0, silent: 0, spam: 0, held: 0, requests: 0, quotes: 0, orders: 0,
 };
 
 test("the dashboard opens with the morning briefing", async () => {
@@ -1535,7 +1535,7 @@ test("practice replies are announced as such", async () => {
 });
 
 test("has every section, each with its own path", () => {
-  expect(new Set(allSections.map((s) => s.path)).size).toBe(19);
+  expect(new Set(allSections.map((s) => s.path)).size).toBe(20);
 });
 
 const handbook = {
@@ -1827,6 +1827,93 @@ test("a smaller plan is told which plans have automations, and an admin only loo
   open("/automations");
   expect(await screen.findByText("Only the owner can change automations.")).toBeTruthy();
   expect(screen.queryByRole("button", { name: /Turn off/ })).toBeNull();
+});
+
+const paper = { id: "p1", name: "Harbor Paper", order_by: "email", email: "orders@example.com", phone: null, website: null, account_number: null, notes: null };
+const windows = { ...paper, id: "p2", name: "Clear Windows", order_by: "phone", email: null, phone: "+13125550177" };
+const towels = { id: "i1", supplier_id: "p1", name: "Towels", quantity: "2.00", unit: "cases", link: null, every: "week", every_count: 2, next_on: "2027-01-18" };
+const waitingOrder = {
+  id: "o1", supplier_id: "p1", supplier_name: "Harbor Paper", source: "schedule", status: "draft", order_by: "email", contact: "orders@example.com", account_number: null,
+  lines: [{ supply_id: "i1", name: "Towels", quantity: "2.00", unit: "cases", link: null }], note: null, email_subject: "Order from Us", email_text: "Hello Harbor Paper,",
+  seen: "abc", created_at: "2027-01-04T06:00:00Z", ordered_at: null,
+};
+const stocked = (orders: object[] = [], more: object = {}) => ({
+  "GET /supplies": () => Response.json({ included: true, plans: ["Executive", "Premier"], can_email: true, suppliers: [paper, windows], supplies: [towels], ...more }),
+  "GET /supplies/orders": () => Response.json(orders),
+});
+const asAdmin = { "GET /auth/me": () => Response.json({ ...account, businesses: [{ ...account.businesses[0], role: "admin" }] }) };
+
+test("an owner reads an order and approves exactly that one", async () => {
+  const fetch = serve({ ...stocked([waitingOrder]), "POST /supplies/orders/o1/approve": () => Response.json({ ...waitingOrder, status: "queued" }) });
+  open("/supplies");
+  expect(await screen.findByText("Hello Harbor Paper,")).toBeTruthy();
+  expect(screen.getByText(/Prepared on schedule/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Approve and send" }));
+  await waitFor(() => expect(bodyOf(fetch, "POST")).toEqual({ seen: "abc" }));
+});
+
+test("an order by phone shows the number, and the owner says it is placed", async () => {
+  serve(stocked([{ ...waitingOrder, supplier_name: "Clear Windows", order_by: "phone", contact: "+13125550177", email_subject: null, email_text: null }]));
+  open("/supplies");
+  expect(await screen.findByRole("button", { name: "I’ve placed this order" })).toBeTruthy();
+  expect(screen.getAllByRole("link", { name: "(312) 555-0177" })[0]?.getAttribute("href")).toBe("tel:+13125550177");
+  expect(screen.queryByText("Read the email")).toBeNull();
+});
+
+test("an admin prepares orders but can't approve one, and a smaller plan only looks", async () => {
+  serve({ ...stocked([waitingOrder]), ...asAdmin });
+  open("/supplies");
+  expect(await screen.findByText(/Only the owner can approve one/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Approve and send" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Prepare an order to Harbor Paper" })).toBeTruthy();
+  cleanup();
+  serve(stocked([waitingOrder], { included: false }));
+  open("/supplies");
+  expect(await screen.findByText(/come with the Executive and Premier plans/)).toBeTruthy();
+  for (const gone of [/Approve/, /Prepare an order/, "Add a supplier", /Change the order/]) expect(screen.queryByRole("button", { name: gone })).toBeNull();
+  expect(screen.getByRole("button", { name: "Discard the order to Harbor Paper" })).toBeTruthy();
+});
+
+test("an emailed order needs the business's own address first", async () => {
+  serve(stocked([waitingOrder], { can_email: false }));
+  open("/supplies");
+  expect((await screen.findByRole("button", { name: "Approve and send" }) as HTMLButtonElement).disabled).toBe(true);
+  expect(screen.getByText(/so the supplier can answer you/)).toBeTruthy();
+});
+
+test("a supplier and a supply on a schedule are added", async () => {
+  const fetch = serve({ ...stocked(), "POST /supplies/suppliers": () => Response.json(windows, { status: 201 }), "POST /supplies/items": () => Response.json(towels, { status: 201 }) });
+  open("/supplies");
+  expect(await screen.findByText(/2 cases, every 2 weeks. Next: January 18, 2027/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Add a supplier" }));
+  await fill({ Supplier: "Clear Windows", "How you order": "phone", "Their phone": "3125550177" }, "Add supplier");
+  await waitFor(() => expect(bodyOf(fetch, "POST")).toEqual({
+    name: "Clear Windows", order_by: "phone", email: null, phone: "3125550177", website: null, account_number: null, notes: null,
+  }));
+  fetch.mockClear();
+  fireEvent.click(await screen.findByRole("button", { name: "Add something you buy from Clear Windows" }));
+  await fill({ "What you buy": "Window cleaning", "Needed again": "month" }, "Add it");
+  await fill({ "How many months between orders": "3", "Prepare the next order on": "2099-01-31" }, "Add it");
+  await waitFor(() => expect(bodyOf(fetch, "POST")).toEqual({
+    supplier_id: "p2", name: "Window cleaning", quantity: "1", unit: null, link: null, every: "month", every_count: 3, next_on: "2099-01-31",
+  }));
+});
+
+test("an order starts from the list or from a past one, and can be changed", async () => {
+  const past = { ...waitingOrder, id: "o2", status: "failed", seen: null, lines: [{ ...waitingOrder.lines[0], quantity: "5.00" }] };
+  const fetch = serve({ ...stocked([past]), "POST /supplies/orders": () => Response.json(waitingOrder, { status: 201 }) });
+  open("/supplies");
+  expect(await screen.findByText("Couldn’t be sent")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Prepare an order to Harbor Paper" }));
+  expect((screen.getByLabelText("Quantity 1") as HTMLInputElement).value).toBe("2");
+  fireEvent.click(screen.getByRole("button", { name: "Order again from Harbor Paper" }));
+  expect((screen.getByLabelText("Quantity 1") as HTMLInputElement).value).toBe("5");
+  fireEvent.click(screen.getByRole("button", { name: "Add an item" }));
+  await fill({ "Item 2": "Soap", "Note (optional)": "Back door" }, "Save the order");
+  await waitFor(() => expect(bodyOf(fetch, "POST")).toEqual({
+    supplier_id: "p1", note: "Back door",
+    lines: [{ supply_id: "i1", name: "Towels", quantity: "5", unit: "cases", link: null }, { supply_id: null, name: "Soap", quantity: "1", unit: null, link: null }],
+  }));
 });
 
 const news = {

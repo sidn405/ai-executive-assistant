@@ -34,6 +34,7 @@ from app.models.newsletters import (
 from app.models.outbox import OutboxEvent
 from app.models.plans import BillingAccount, ExtraMinuteCharge, Plan, Subscription
 from app.models.platform import PlatformAccess
+from app.models.supplies import Supplier, Supply, SupplyOrder, SupplyOrderLine
 from app.models.tasks import Task
 from app.models.telephony import (
     AnsweringRules,
@@ -98,6 +99,10 @@ __all__ = [
     "PlatformSpend",
     "Service",
     "Subscription",
+    "Supplier",
+    "Supply",
+    "SupplyOrder",
+    "SupplyOrderLine",
     "Task",
     "Tenant",
     "TenantSpend",

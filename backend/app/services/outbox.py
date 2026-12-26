@@ -29,6 +29,8 @@ PAYMENT_SYNC = "payment_sync"  # after a customer pays an invoice, or might have
 PAYMENT_EMAIL = "payment_email"
 AUTOMATION_DUE = "automation_due"  # a scheduled one's time has come, which makes a run:
 AUTOMATION_RUN = "automation_run"
+SUPPLIES_DUE = "supplies_due"  # one a day per business with something to order
+SUPPLY_ORDER = "supply_order"
 NEWSLETTER_BATCH = "newsletter_batch"
 NEWSLETTER_TEST = "newsletter_test"
 # The caller's last words can still be being stored when Twilio reports the end of the call.
@@ -149,6 +151,19 @@ async def enqueue_automation_run(
     )
 
 
+async def enqueue_supply_order(session: AsyncSession, tenant_id: UUID, order_id: UUID) -> None:
+    await session.execute(
+        pg_insert(OutboxEvent)
+        .values(
+            tenant_id=tenant_id,
+            kind=SUPPLY_ORDER,
+            payload={"order_id": str(order_id)},
+            dedupe_key=str(order_id),
+        )
+        .on_conflict_do_nothing(index_elements=["tenant_id", "kind", "dedupe_key"])
+    )
+
+
 async def enqueue_newsletter_batch(
     session: AsyncSession, tenant_id: UUID, newsletter_id: UUID, batch: int, delay: timedelta
 ) -> None:
@@ -247,6 +262,11 @@ async def queue_briefings(session: AsyncSession, now: datetime) -> int:
 async def queue_automations(session: AsyncSession, now: datetime) -> int:
     """Across businesses: each scheduled automation whose time has come."""
     return int(await session.scalar(select(func.queue_automations(now))) or 0)
+
+
+async def queue_supplies(session: AsyncSession, now: datetime) -> int:
+    """Across businesses: today's orders to prepare, for each one with any due."""
+    return int(await session.scalar(select(func.queue_supplies(now))) or 0)
 
 
 async def queue_missing_embeddings(session: AsyncSession, model: str) -> int:

@@ -52,6 +52,7 @@ Steps in [PHASE_4.md](PHASE_4.md).
 
 - [x] Replayed triggers run once; a self-triggering automation stops at its depth limit (step 4.7)
 - [x] Nobody who hasn't agreed, or has unsubscribed, can be sent a newsletter (step 4.8)
+- [x] No order to a supplier leaves without the owner's approval (step 4.9)
 - [ ] No outbound call is possible without consent, within-hours and purpose checks
 - [x] Upgrade, downgrade, cancellation, failed payment and overage work in Stripe test mode (step 4.3; what was only tested with pretend payments is listed there)
 - [ ] Plans and allowances can be changed without a deployment

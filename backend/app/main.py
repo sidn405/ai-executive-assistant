@@ -34,6 +34,7 @@ from app.api import (
     site,
     stripe,
     subscription,
+    supplies,
     tasks,
     twilio,
 )
@@ -111,6 +112,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     v1.include_router(documents.router)
     v1.include_router(emails.router)
     v1.include_router(automations.router)
+    v1.include_router(supplies.router)
     v1.include_router(newsletters.router)
     v1.include_router(newsletters.links)
     v1.include_router(knowledge.router)

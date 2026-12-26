@@ -26,6 +26,7 @@ export function MorningBriefing({ briefing }: { briefing: Briefing }) {
     { n: briefing.held, text: count(briefing.held, "appointment time held for a caller", "appointment times held for callers"), to: "/calendar" },
     { n: briefing.requests, text: count(briefing.requests, "request from a call", "requests from calls"), to: "/messages" },
     { n: briefing.quotes, text: count(briefing.quotes, "quote the assistant drafted", "quotes the assistant drafted"), to: "/quotes" },
+    { n: briefing.orders, text: count(briefing.orders, "supply order"), to: "/supplies" },
   ].filter(({ n }) => n > 0);
   const calls = [
     briefing.messages && `${count(briefing.messages, "caller")} left a message`,
