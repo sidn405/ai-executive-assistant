@@ -36,6 +36,9 @@ function One() {
         <p className="mt-3 text-lg font-medium break-words">{n.subject}</p>
         <p role="status" className="text-sm text-muted">{kinds[n.kind]} · {progress(n)}</p>
         {n.skipped > 0 && <p className="text-sm text-muted">{n.skipped} left out: they unsubscribed, or their address was removed, before it went.</p>}
+        {n.undelivered > 0 && <p className="text-sm text-muted">{n.undelivered} came back: the address doesn’t work, so it’s off your list.</p>}
+        {n.complained > 0 && <p className="text-sm text-warn">{n.complained} marked as spam. {n.complained === 1 ? "That person is" : "Those people are"} off your list.</p>}
+        {n.stopped > 0 && <p className="text-sm text-bad">{n.stopped} not sent: your newsletters were paused first. <Link to="/newsletters" className="underline">See why</Link></p>}
         {n.failed > 0 && <p className="text-sm text-bad">{n.failed} not sent: the email service wouldn’t take them.</p>}
       </header>
       {draft && <Editor key={n.id} id={n.id} start={wordsOf(n)} changed={() => setUnsaved(true)} saved={() => setUnsaved(false)} />}
@@ -155,7 +158,7 @@ function Send({ newsletter: n, found, unsaved }: { newsletter: Newsletter; found
   const { audience, included, has_address, monthly, used } = found;
   const people = `${audience.toLocaleString("en-US")} ${audience === 1 ? "person" : "people"}`;
   const left = monthly === null ? null : Math.max(monthly - used, 0);
-  const possible = included && has_address && audience > 0 && (left === null || audience <= left);
+  const possible = included && !found.paused && has_address && audience > 0 && (left === null || audience <= left);
   return (
     <section aria-labelledby="send">
       <h2 id="send" className="mb-2 font-medium">Send it</h2>

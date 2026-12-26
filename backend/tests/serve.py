@@ -6,6 +6,7 @@ payments are the labelled mocks.
 """
 
 import os
+from base64 import b64encode
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -15,6 +16,9 @@ from alembic import command
 from app.config import REPO_ROOT, Settings
 from app.main import create_app
 from tests.database import TestDatabaseSettings, alembic_config, only_test_database
+
+# So that a browser test can say, as Resend would, that an email bounced. Not a real secret.
+MAIL_SECRET = "whsec_" + b64encode(b"only for browser tests").decode()
 
 
 def main() -> None:
@@ -35,6 +39,7 @@ def main() -> None:
                 llm_provider="mock",
                 mail_provider="mock",
                 billing_provider="mock",
+                resend_webhook_secret=MAIL_SECRET,
                 worker_in_api=True,
                 dev_outbox_dir=Path(outbox),
                 web_dir=REPO_ROOT / "frontend" / "dist",

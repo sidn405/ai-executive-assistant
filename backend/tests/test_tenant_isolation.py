@@ -70,6 +70,7 @@ EXTRA_POLICIES = {
     ("tenants", "platform_admin", "SELECT", "vea_owner"),
     ("subscriptions", "platform_admin", "SELECT", "vea_owner"),  # and queue_billing_checks
     ("tenant_spend", "platform_admin", "SELECT", "vea_owner"),
+    ("newsletter_pauses", "platform_admin", "SELECT", "vea_owner"),
 }
 # Functions that run with the owner's rights. Adding one here is a security decision.
 OWNER_FUNCTIONS = {
@@ -277,6 +278,7 @@ ROWS: dict[str, Callable[[Business], dict[str, Any]]] = {
         "subscription_id": b.subscription_id,
         "batch": 0,
     },
+    "newsletter_pauses": lambda b: {"reason": "bounces", "emails": 100, "harmed": 5},
     "knowledge_documents": lambda b: {
         "id": b.knowledge_id,
         "title": "Handbook",
@@ -675,6 +677,7 @@ async def test_application_role_has_only_the_expected_rights(database: Database)
     expected |= {"payment_links": {"SELECT", "INSERT"}}
     # Who asked to stop is never forgotten, and what was sent counts towards the plan's limit.
     expected |= {"newsletter_subscriptions": read_write, "newsletter_sends": read_write}
+    expected |= {"newsletter_pauses": read_write}  # lifted, never deleted
     expected |= {"platform_access_log": {"SELECT", "INSERT"}}
     expected |= {"messages": {"SELECT", "INSERT"}, "usage_events": {"SELECT", "INSERT"}}
     async with database._engine.connect() as connection:

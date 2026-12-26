@@ -15,7 +15,7 @@ class PlatformAccess(Base):
 
     __tablename__ = "platform_access_log"
     __table_args__ = (
-        one_of("action", "unlock", "list", "view", "set_plan", "change_plan"),
+        one_of("action", "unlock", "list", "view", "set_plan", "change_plan", "resume_newsletters"),
         CheckConstraint("action IN ('unlock', 'list') OR reason IS NOT NULL", name="reason"),
         Index(None, "created_at"),
     )

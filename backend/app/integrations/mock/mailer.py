@@ -66,7 +66,11 @@ class DevOutboxMailer:
                 idempotency_key=f"{idempotency_key}-{i}",
                 sender_name=sender_name,
                 reply_to=reply_to,
-                extra={"html": email.html, "unsubscribe_url": email.unsubscribe_url},
+                extra={
+                    "html": email.html,
+                    "unsubscribe_url": email.unsubscribe_url,
+                    "labels": email.labels,
+                },
             )
         return set()
 

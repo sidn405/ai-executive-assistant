@@ -8,11 +8,13 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field, StringConstraints
 
 from app.api.auth import Password
+from app.api.newsletters import Pause
 from app.api.subscription import FromService, Usage
 from app.api.subscription import Plan as PublicPlan
 from app.auth.dependencies import AppDatabase, AppSettings, CurrentUser, Limiter
 from app.errors import AppError
 from app.integrations.ports import BillingProvider
+from app.services import newsletter_delivery
 from app.services import plans as plan_service
 from app.services import platform as service
 from app.services.spending import Limits
@@ -72,6 +74,7 @@ class ListedBusiness(FromService):
     call_minutes: int
     chats: int
     month_cost_micros: int = Field(description="Claude's cost this calendar month (UTC)")
+    newsletters_paused: bool
 
 
 class Board(BaseModel):
@@ -81,6 +84,9 @@ class Board(BaseModel):
     daily_limit_micros: int = Field(description="The site's limit for every business together")
     payments: Literal["off", "mock", "test", "live"] = Field(
         description="Only `live` takes real money"
+    )
+    newsletter_tracking: bool = Field(
+        description="Whether bounces and spam complaints are being reported to the site"
     )
 
 
@@ -114,9 +120,10 @@ class BusinessDetails(FromService):
     numbers: list[str] = Field(description="Last four digits only")
     costs: list[MonthCost]
     changes: list[Change]
+    newsletter_pause: Pause | None
 
 
-class WhyView(BaseModel):
+class Why(BaseModel):
     reason: Reason
 
 
@@ -179,12 +186,13 @@ async def businesses(
         spent_today_micros=found.spent_today_micros,
         daily_limit_micros=Limits.from_settings(settings).platform_micros,
         payments=billing.mode if billing else "off",
+        newsletter_tracking=request.app.state.resources.mail_notices is not None,
     )
 
 
 @router.post("/businesses/{business_id}/view")
 async def view(
-    business_id: UUID, body: WhyView, operator: Unlocked, database: AppDatabase
+    business_id: UUID, body: Why, operator: Unlocked, database: AppDatabase
 ) -> BusinessDetails:
     """Not a GET: the reason is part of the request, and each look is recorded."""
     return BusinessDetails.model_validate(
@@ -204,6 +212,20 @@ async def set_plan(
         database,
         tenant_id=business_id,
         plan_key=body.plan,
+        reason=body.reason,
+        operator_id=operator.user_id,
+        request_id=getattr(request.state, "request_id", None),
+    )
+
+
+@router.post("/businesses/{business_id}/resume-newsletters", status_code=204)
+async def resume_newsletters(
+    business_id: UUID, body: Why, request: Request, operator: Unlocked, database: AppDatabase
+) -> None:
+    """Ends a pause. `409 not_paused` if there is none."""
+    await newsletter_delivery.resume(
+        database,
+        tenant_id=business_id,
         reason=body.reason,
         operator_id=operator.user_id,
         request_id=getattr(request.state, "request_id", None),

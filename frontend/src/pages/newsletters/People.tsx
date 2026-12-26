@@ -15,6 +15,7 @@ const MOST = 200; // the server takes this many at once
 function standing(p: NewsletterPerson) {
   if (p.state === "agreed") return `Agreed ${on(p.agreed_at)}: ${p.how}`;
   if (p.state === "unsubscribed") return `Unsubscribed ${on(p.ended_at)}. Only they can undo this, from an email they already have.`;
+  if (p.state === "undeliverable") return `Off the list since ${on(p.ended_at)}: emails to this address come back. Ask them for one that works.`;
   if (p.state === "removed") return `You took them off ${on(p.ended_at)}`;
   return "Hasn’t agreed";
 }
@@ -67,7 +68,8 @@ export function People({ audience }: { audience: number }) {
   if (!people.data) return <Loading error={people.error} retry={people.refetch} />;
   const agreed = people.data.filter((p) => p.state === "agreed");
   const others = people.data.filter((p) => p.state !== "agreed");
-  const picked = chosen.filter((e) => others.some((p) => p.email === e && p.state !== "unsubscribed"));
+  const fixed = (p: NewsletterPerson) => p.state === "unsubscribed" || p.state === "undeliverable";
+  const picked = chosen.filter((e) => others.some((p) => p.email === e && !fixed(p)));
   const toggle = (email: string) => setChosen((all) => (all.includes(email) ? all.filter((e) => e !== email) : [...all, email]));
   const list = "max-h-96 overflow-y-auto rounded-lg border border-line bg-surface px-5 py-1";
   return (
@@ -95,7 +97,7 @@ export function People({ audience }: { audience: number }) {
           <ul className={list}>
             {others.map((p) => (
               <li key={p.email} className="flex items-center gap-3 border-b border-line py-2 last:border-0">
-                {p.state === "unsubscribed" ? <span className="w-5 shrink-0" /> : (
+                {fixed(p) ? <span className="w-5 shrink-0" /> : (
                   <label className="flex min-h-11 shrink-0 items-center">
                     <input type="checkbox" className="size-5 accent-accent" checked={picked.includes(p.email)} onChange={() => toggle(p.email)} aria-label={`Choose ${p.email}`} />
                   </label>

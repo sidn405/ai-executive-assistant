@@ -24,6 +24,7 @@ from app.errors import AppError
 from app.models import (
     AuditEntry,
     Membership,
+    NewsletterPause,
     PhoneNumber,
     Plan,
     PlatformAccess,
@@ -33,7 +34,7 @@ from app.models import (
     User,
     UserSession,
 )
-from app.services import plans
+from app.services import newsletter_delivery, plans
 
 log = structlog.get_logger()
 
@@ -61,6 +62,7 @@ class Listed:
     call_minutes: int
     chats: int
     month_cost_micros: int
+    newsletters_paused: bool
 
 
 @dataclass(frozen=True)
@@ -104,6 +106,7 @@ class Details:
     numbers: list[str]
     costs: list[MonthCost]
     changes: list[Change]
+    newsletter_pause: NewsletterPause | None
 
 
 def is_operator(settings: Settings, email: str) -> bool:
@@ -251,6 +254,7 @@ async def details(
             [number[-4:] for number in numbers],
             [MonthCost(at.date(), int(cost)) for at, cost in costs],
             [Change(c.created_at, c.action, (c.changes or {}).get("reason")) for c in changes],
+            await newsletter_delivery.paused(session),
         )
 
 

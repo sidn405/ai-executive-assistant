@@ -195,6 +195,8 @@ class BulkEmail:
     html: str
     # Where a mail program may tell us that someone wants no more. None: it offers no such button.
     unsubscribe_url: str | None
+    # Ids the provider repeats in its notices about this email. Not shown to its reader.
+    labels: dict[str, str] = field(default_factory=dict)
 
 
 MOST_AT_ONCE = 100  # emails in one `send_many`
@@ -228,6 +230,27 @@ class Mailer(TransactionalMailer, Protocol):
     ) -> set[int]:
         """Deliver up to `MOST_AT_ONCE`, one to each person. Returns the positions of those the
         provider refused, or raises when none were taken."""
+        ...
+
+
+Outcome = Literal["bounced", "blocked", "complained"]
+
+
+@dataclass(frozen=True)
+class MailNotice:
+    """What the provider says became of one newsletter email, by the labels we gave it. bounced:
+    the address doesn't work. blocked: the provider refuses it because of an earlier email.
+    complained: the reader marked it as spam."""
+
+    outcome: Outcome
+    tenant_id: UUID
+    send_id: UUID
+
+
+class MailNotices(Protocol):
+    def read_notice(self, payload: bytes, headers: Mapping[str, str]) -> MailNotice | None:
+        """None for a notice of no interest here. Raises `InvalidSignature` before looking at
+        anything unsigned."""
         ...
 
 

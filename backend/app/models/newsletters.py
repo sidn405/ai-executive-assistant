@@ -9,6 +9,7 @@ from sqlalchemy import (
     LargeBinary,
     SmallInteger,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.orm import Mapped, deferred, mapped_column
 
@@ -28,7 +29,8 @@ class NewsletterSubscription(Updated, TenantOwned, Base):
         UniqueConstraint("tenant_id", "email"),
         UniqueConstraint("token"),
         one_of("status", "agreed", "ended"),
-        one_of("ended_by", "customer", "business"),
+        # bounce: the address doesn't work. complaint: its reader marked an email as spam.
+        one_of("ended_by", "customer", "business", "bounce", "complaint"),
         CheckConstraint(
             "(status = 'ended') = (ended_at IS NOT NULL) "
             "AND (ended_at IS NULL) = (ended_by IS NULL)",
@@ -101,7 +103,10 @@ class NewsletterSend(TenantOwned, Base):
         ),
         UniqueConstraint("tenant_id", "newsletter_id", "subscription_id"),
         # skipped: they stopped before it left. failed: the provider wouldn't take it.
-        one_of("status", "queued", "sent", "skipped", "failed"),
+        # stopped: the business was paused before it left.
+        one_of("status", "queued", "sent", "skipped", "failed", "stopped"),
+        # What the provider said later. blocked: it no longer writes to that address for anyone.
+        one_of("outcome", "bounced", "blocked", "complained"),
         CheckConstraint("(status = 'sent') = (sent_at IS NOT NULL)", name="sent_at"),
         Index("ix_newsletter_sends_tenant_id_created_at", "tenant_id", "created_at"),
     )
@@ -111,3 +116,24 @@ class NewsletterSend(TenantOwned, Base):
     batch: Mapped[int] = mapped_column(SmallInteger)  # emails go out this many at a time
     status: Mapped[str] = mapped_column(server_default="queued")
     sent_at: Mapped[datetime | None]
+    outcome: Mapped[str | None]
+
+
+class NewsletterPause(TenantOwned, Base):
+    """The business sends no newsletters until the site's operator lifts it."""
+
+    __tablename__ = "newsletter_pauses"
+    __table_args__ = (
+        one_of("reason", "bounces", "complaints"),
+        Index(
+            "uq_newsletter_pauses_in_force",
+            "tenant_id",
+            unique=True,
+            postgresql_where=text("lifted_at IS NULL"),
+        ),
+    )
+
+    reason: Mapped[str]
+    emails: Mapped[int]  # sent in the time looked at
+    harmed: Mapped[int]  # and how many of them bounced, or brought a complaint
+    lifted_at: Mapped[datetime | None]

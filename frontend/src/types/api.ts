@@ -1526,7 +1526,8 @@ export interface paths {
         put?: never;
         /**
          * Record Agreed
-         * @description `409 unsubscribed` if one of them unsubscribed: then none are added.
+         * @description `409 unsubscribed` if one of them unsubscribed, `409 undeliverable` if emails to one came
+         *     back: then none are added.
          */
         post: operations["record_agreed_api_v1_newsletters_people_agreed_post"];
         delete?: never;
@@ -1668,7 +1669,8 @@ export interface paths {
         /**
          * Send Newsletter
          * @description Owners only: the approval. `409 list_changed` if it would now go to another number of
-         *     people, `409 newsletter_limit` past the plan's, `409 address_needed` without an address.
+         *     people, `409 newsletters_paused`, `409 newsletter_limit` past the plan's, `409 address_needed`
+         *     without an address.
          */
         post: operations["send_newsletter_api_v1_newsletters__newsletter_id__send_post"];
         delete?: never;
@@ -2282,6 +2284,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/platform-admin/businesses/{business_id}/resume-newsletters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resume Newsletters
+         * @description Ends a pause. `409 not_paused` if there is none.
+         */
+        post: operations["resume_newsletters_api_v1_platform_admin_businesses__business_id__resume_newsletters_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/platform-admin/plans/{key}": {
         parameters: {
             query?: never;
@@ -2848,6 +2870,11 @@ export interface components {
              * @enum {string}
              */
             payments: "off" | "mock" | "test" | "live";
+            /**
+             * Newsletter Tracking
+             * @description Whether bounces and spam complaints are being reported to the site
+             */
+            newsletter_tracking: boolean;
         };
         /**
          * Briefing
@@ -2954,6 +2981,7 @@ export interface components {
             costs: components["schemas"]["MonthCost"][];
             /** Changes */
             changes: components["schemas"]["Change"][];
+            newsletter_pause: components["schemas"]["Pause"] | null;
         };
         /** BusinessSummary */
         BusinessSummary: {
@@ -3409,6 +3437,13 @@ export interface components {
              * @default []
              */
             attachments: components["schemas"]["DevAttachment"][];
+            /**
+             * Labels
+             * @default {}
+             */
+            labels: {
+                [key: string]: string;
+            };
         };
         /** Document */
         Document: {
@@ -4052,6 +4087,8 @@ export interface components {
              * @description Claude's cost this calendar month (UTC)
              */
             month_cost_micros: number;
+            /** Newsletters Paused */
+            newsletters_paused: boolean;
         };
         /** Live */
         Live: {
@@ -4425,6 +4462,21 @@ export interface components {
              * @description The mail provider wouldn't take them
              */
             failed: number;
+            /**
+             * Stopped
+             * @description Not sent: newsletters were paused before it went
+             */
+            stopped: number;
+            /**
+             * Undelivered
+             * @description Of those sent, came back: the address doesn't work
+             */
+            undelivered: number;
+            /**
+             * Complained
+             * @description Of those sent, marked as spam. Not every mailbox says so
+             */
+            complained: number;
         };
         /** NewsletterInput */
         NewsletterInput: {
@@ -4478,6 +4530,8 @@ export interface components {
              * @description The full postal address that each email must show
              */
             has_address: boolean;
+            /** @description Nothing is sent until the site's operator lifts it */
+            paused: components["schemas"]["Pause"] | null;
             /** Items */
             items: components["schemas"]["Newsletter"][];
         };
@@ -4557,6 +4611,29 @@ export interface components {
              */
             wrong_tries: number;
         };
+        /** Pause */
+        Pause: {
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "bounces" | "complaints";
+            /**
+             * Emails
+             * @description How many were sent in the 30 days looked at
+             */
+            emails: number;
+            /**
+             * Harmed
+             * @description How many of them bounced, or were marked as spam
+             */
+            harmed: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
         /** PayPage */
         PayPage: {
             /**
@@ -4607,10 +4684,10 @@ export interface components {
             email: string;
             /**
              * State
-             * @description unsubscribed: by themselves, so only they can undo it. removed: by the business
+             * @description unsubscribed: by themselves, so only they can undo it. removed: by the business. undeliverable: emails to it came back
              * @enum {string}
              */
-            state: "not_asked" | "agreed" | "removed" | "unsubscribed";
+            state: "not_asked" | "agreed" | "removed" | "unsubscribed" | "undeliverable";
             /** How */
             how: string | null;
             /** Agreed At */
@@ -5415,8 +5492,8 @@ export interface components {
             /** Subscribed */
             subscribed: boolean;
         };
-        /** WhyView */
-        WhyView: {
+        /** Why */
+        Why: {
             /** Reason */
             reason: string;
         };
@@ -10452,7 +10529,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["WhyView"];
+                "application/json": components["schemas"]["Why"];
             };
         };
         responses: {
@@ -10488,6 +10565,39 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["PlanChoice"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resume_newsletters_api_v1_platform_admin_businesses__business_id__resume_newsletters_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                business_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Why"];
             };
         };
         responses: {

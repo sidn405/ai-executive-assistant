@@ -29,7 +29,7 @@ from app.services.customers import ending
 
 log = structlog.get_logger()
 
-State = Literal["not_asked", "agreed", "removed", "unsubscribed"]
+State = Literal["not_asked", "agreed", "removed", "unsubscribed", "undeliverable"]
 SHOWN = 1000
 BY_THEMSELVES = "Asked for them again on the unsubscribe page"
 
@@ -50,7 +50,10 @@ def _state(status: str | None, ended_by: str | None) -> State:
         return "not_asked"
     if status == "agreed":
         return "agreed"
-    return "unsubscribed" if ended_by == "customer" else "removed"
+    if ended_by == "bounce":
+        return "undeliverable"
+    # Who marked an email as spam isn't shown: to the business they simply want no more.
+    return "removed" if ended_by == "business" else "unsubscribed"
 
 
 async def people(
@@ -151,12 +154,19 @@ async def record_agreed(access: Access, emails: Sequence[str], how: str) -> None
             .execution_options(populate_existing=True)
         )
     ).all()
-    if any(row.ended_by == "customer" for row in rows):
+    if any(row.ended_by in ("customer", "complaint") for row in rows):
         raise AppError(
             409,
             "unsubscribed",
             "Someone here unsubscribed, so you can't add them back. They can do it themselves, "
             "with the link in the last newsletter they got.",
+        )
+    if any(row.ended_by == "bounce" for row in rows):
+        raise AppError(
+            409,
+            "undeliverable",
+            "Emails to an address here came back, so it can't be added. Ask the customer for one "
+            "that works.",
         )
     for row in rows:
         if row.status == "ended":
@@ -224,7 +234,7 @@ async def by_link(
                 .with_for_update()
             )
         ).one()
-        if subscribed is False and row.ended_by != "customer":
+        if subscribed is False and row.ended_by not in ("customer", "complaint"):
             row.status, row.ended_at, row.ended_by = "ended", func.now(), "customer"
             audit.record(
                 access,

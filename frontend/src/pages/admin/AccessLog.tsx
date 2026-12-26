@@ -30,5 +30,6 @@ function describe({ action, business_id, changes }: AdminLogEntry, board: AdminB
   if (action === "list") return "Saw the list of businesses";
   if (action === "view") return `Opened ${business}`;
   if (action === "set_plan") return `Moved ${business} from ${plan(changes?.from)} to ${plan(changes?.to)}`;
+  if (action === "resume_newsletters") return `Turned ${business}’s newsletters back on`;
   return `Changed the ${plan(changes?.plan)} plan`;
 }

@@ -113,15 +113,15 @@ Request bodies are limited to 4 MB, except an uploaded document (14 MB, a 10 MB 
 | `POST /automations`, `PUT /automations/{id}` | Owner | `name`, `enabled`, `trigger`, `wait_hours`, `schedule` and `customer_id` (only for the `schedule` trigger), and `do`: one of `add_task`, `email_customer`, `prepare_document`. `402 plan_no_automations`; `409 too_many` past 20; `422` `unknown_mention`, `price_needed`, `lines_needed`, `customer_needed`, `trigger_fixed` (a `PUT` can't change the trigger). One can be turned off on any plan |
 | `DELETE /automations/{id}` | Owner | With its history and anything still waiting. What it made stays |
 | `GET /automations/runs` | Admin | `?automation_id=`. The latest 100 runs: what each did, made, or why it did nothing |
-| `GET /newsletters` | Admin | The latest 100, whether the plan has them (`included`), the month's limit and use, how many people would get one (`audience`), and whether the postal address is complete |
+| `GET /newsletters` | Admin | The latest 100, whether the plan has them (`included`), the month's limit and use, how many people would get one (`audience`), why they are `paused` if they are, and whether the postal address is complete |
 | `POST /newsletters`, `GET`, `PUT`, `DELETE /newsletters/{id}` | Admin | `kind`, `subject`, `heading`, `body`, `button_label`, `button_url`. `402 plan_no_newsletters`; `409 not_a_draft` once sent; `409 too_many` past 50 drafts |
 | `PUT`, `DELETE /newsletters/{id}/picture` | Admin | `{"data", "shows"}`: a PNG or JPEG in base64, and what it shows. `422 unusable_image` |
 | `POST /newsletters/suggest` | Admin | `{"kind", "about"}`. A draft by the assistant, not saved, with what to check |
 | `GET /newsletters/{id}/preview`, `/pdf` | Admin | The email as HTML; a flyer as one page to print |
 | `POST /newsletters/{id}/test` | Admin | A copy to the person asking. Doesn't count |
-| `POST /newsletters/{id}/send` | Owner | `{"people"}`, the number it goes to. `409` `list_changed`, `newsletter_limit`, `address_needed`, `nobody` |
+| `POST /newsletters/{id}/send` | Owner | `{"people"}`, the number it goes to. `409` `list_changed`, `newsletters_paused`, `newsletter_limit`, `address_needed`, `nobody` |
 | `GET /newsletters/people` | Admin | `?customer_id=`, `?q=`. Customers' addresses and what each agreed to, the first 1,000 |
-| `POST /newsletters/people/agreed`, `/remove` | Admin | `{"emails", "how", "confirmed": true}`, up to 200; `{"email"}`. `409 unsubscribed` if one of them unsubscribed, and then none are added; `422 not_a_customer` |
+| `POST /newsletters/people/agreed`, `/remove` | Admin | `{"emails", "how", "confirmed": true}`, up to 200; `{"email"}`. `409 unsubscribed` if one of them unsubscribed or marked one as spam, `409 undeliverable` if emails to one came back, and then none are added; `422 not_a_customer` |
 | `POST /unsubscribe/view`, `POST /unsubscribe` | Anyone with the link | `{"token"}`; `{"token", "subscribed"}`. `404 no_such_link` |
 | `POST /unsubscribe/one-click?t=` | Mail programs | Unsubscribes at once (RFC 8058). `GET` only opens the page |
 | `GET /newsletter-files/{token}/picture`, `/logo` | Anyone with the link | The pictures in an email |
@@ -129,6 +129,7 @@ Request bodies are limited to 4 MB, except an uploaded document (14 MB, a 10 MB 
 | `GET /platform-admin/businesses` | Operator, unlocked | Every business with its plan, usage this period and Claude's cost this month, the plans, and the site's spending today. Logged. `403 admin_locked` while locked, as for all below |
 | `POST /platform-admin/businesses/{id}/view` | Operator, unlocked | `{"reason"}` (5 to 200 characters). Owners, last four digits of numbers, usage, costs by month and the operator's changes. Logged with the reason. Never customers, calls, messages or emails |
 | `PUT /platform-admin/businesses/{id}/plan` | Operator, unlocked | `{"plan", "reason"}`; null takes the plan away. Logged, and audited in the business's own log |
+| `POST /platform-admin/businesses/{id}/resume-newsletters` | Operator, unlocked | `{"reason"}`. Ends a pause; `409 not_paused` if there is none. Logged, and audited in the business's own log |
 | `PUT /platform-admin/plans/{key}` | Operator, unlocked | `price_cents`, `call_minutes`, `chats`, `extra_minute_cents` (null exactly when there are no call minutes), `daily_ai_limit_micros`, `reason`. At once, for businesses already on it too. Logged with the old and new values |
 | `GET /platform-admin/log` | Operator, unlocked | The access log, newest first, up to 200 |
 | `GET`, `PATCH /answering-rules` | Owner | Transfers to the owner's phone, after-hours behaviour, spam screening and blocked numbers. `version` is 0 until the first save. Phone numbers are normalised to E.164; `transfer_when` other than `never` needs `transfer_number` (`422 transfer_number_needed`). `own_number` is the business's existing number and `forwarding` how its carrier sends calls to the assistant's number (`none`, `all`, `unanswered`; anything but none needs the number, `422 own_number_needed`). Forwarding every call while transfers ring that same number is refused (`422 transfer_loops`), as is ringing the assistant's own number (`422 transfer_to_assistant`), and a transfer is never placed to either at call time. `transfer_when: emergency` puts a caller through at any hour, but only for an emergency. Owner only, to read as well: the number is the owner's own phone |
@@ -165,6 +166,7 @@ Provider webhooks sit outside the browser routes: no cookie, no `Origin` check. 
 | `WSS /webhooks/twilio/relay` | Twilio, signed | The live conversation. The opening request's `X-Twilio-Signature` is checked before the connection is accepted: Twilio's documents do not say which form of the address it signs, so both the `wss://` and `https://` forms are accepted. **To confirm at step 2.7.** Then `setup` must name our account and a business's number, or the connection closes with 1008 |
 | `POST /webhooks/stripe` | Stripe, signed | A subscription was made, changed or ended. The signature is checked before anything is read; a wrong or old one gets `403`. The notice only says which business to ask Stripe about, once per notice, so its contents are never copied. At most 256 KB |
 | `POST /webhooks/stripe/connect` | Stripe, signed | Something changed in a business's own account. Its own signing secret. As above, the notice only says what to ask Stripe about |
+| `POST /webhooks/resend` | Resend, signed | A newsletter bounced (`email.bounced`), was refused because of an earlier one (`email.suppressed`) or was marked as spam (`email.complained`). The signature is checked first; a wrong one, or one over five minutes old, gets `403`. The email is found by the labels we gave it; other emails' notices are ignored. A repeat changes nothing. `404` without `RESEND_WEBHOOK_SECRET`. At most 256 KB |
 
 ## Later phases
 

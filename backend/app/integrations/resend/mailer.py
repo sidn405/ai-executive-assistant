@@ -85,6 +85,8 @@ class ResendMailer:
                     "List-Unsubscribe": f"<{email.unsubscribe_url}>",
                     "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
                 }
+            if email.labels:
+                one["tags"] = [{"name": n, "value": v} for n, v in email.labels.items()]
             params.append(one)
         # "permissive": one address it won't take doesn't stop the others.
         options: resend.Batch.SendOptions = {

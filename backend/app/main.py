@@ -30,6 +30,7 @@ from app.api import (
     payments,
     platform_admin,
     records,
+    resend,
     site,
     stripe,
     subscription,
@@ -124,6 +125,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     webhooks = APIRouter(prefix="/api/v1")
     webhooks.include_router(twilio.router)
     webhooks.include_router(stripe.router)
+    webhooks.include_router(resend.router)
     webhooks.include_router(newsletters.one_click)
     app.include_router(webhooks)
     if settings.web_dir:

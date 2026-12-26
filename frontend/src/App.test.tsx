@@ -1579,7 +1579,7 @@ const adminPlans = [
   { key: "professional", name: "Professional", price_cents: 5999, call_minutes: 100, chats: 200, extra_minute_cents: 35, daily_ai_limit_micros: 2_000_000 },
 ];
 const listed = { id: "b7", name: "Harbor Co", status: "active", is_demo: false, created_at: "2027-01-02T00:00:00Z", plan_key: "professional", plan_status: "active", pays: false, period_starts_at: "2027-01-02T00:00:00Z", call_minutes: 12, chats: 30, month_cost_micros: 1_500_000 };
-const board = { businesses: [listed, { ...listed, id: "b8", name: "Practice", is_demo: true, plan_key: null, plan_status: null }], payments: "off", plans: adminPlans, spent_today_micros: 0, daily_limit_micros: 5_000_000 };
+const board = { businesses: [listed, { ...listed, id: "b8", name: "Practice", is_demo: true, plan_key: null, plan_status: null }], payments: "off", plans: adminPlans, spent_today_micros: 0, daily_limit_micros: 5_000_000, newsletter_tracking: true };
 const unlocked = {
   "GET /auth/me": () => Response.json(operator),
   "GET /platform-admin/lock": () => Response.json({ unlocked_until: "2027-01-05T00:00:00Z" }),
@@ -1647,6 +1647,29 @@ test("the operator can't change a plan that is paid for", async () => {
   await fill({ "Why are you opening this business?": "Asked about a bill" }, "Open");
   expect(await screen.findByText(/pays for its Professional plan, so only its owner can change/)).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Change plan" })).toBeNull();
+});
+
+test("the operator sees a pause and lifts it with a reason", async () => {
+  const fetch = serve({
+    ...unlocked,
+    "GET /platform-admin/businesses": () => Response.json({ ...board, businesses: [{ ...listed, newsletters_paused: true }], newsletter_tracking: false }),
+    "POST /platform-admin/businesses/b7/view": () => Response.json({
+      ...listed, plan: adminPlans[1], usage: { starts_at: "2027-01-02T00:00:00Z", ends_at: "2027-02-02T00:00:00Z", call_minutes: 12, chats: 30 },
+      owners: [], numbers: [], costs: [], changes: [], newsletter_pause: { reason: "complaints", emails: 200, harmed: 3, created_at: "2027-01-03T00:00:00Z" },
+    }),
+    "POST /platform-admin/businesses/b7/resume-newsletters": () => new Response(null, { status: 204 }),
+  });
+  open("/admin");
+  expect(await screen.findByText("Newsletters paused")).toBeTruthy();
+  expect(screen.getByText(/aren’t being reported to this site yet/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Harbor Co" }));
+  await fill({ "Why are you opening this business?": "Asked about a pause" }, "Open");
+  expect(await screen.findByText(/3 of 200 emails were marked as spam/)).toBeTruthy();
+  await fill({ "Why it’s safe to turn them back on": "They removed the old list" }, "Turn newsletters back on");
+  await waitFor(() => {
+    const call = fetch.mock.calls.find(([url]) => url.endsWith("/resume-newsletters"));
+    expect(JSON.parse(String(call?.[1]?.body))).toEqual({ reason: "They removed the old list" });
+  });
 });
 
 test("editing a plan sends whole cents, and no extra-minute price without call minutes", async () => {
@@ -1899,6 +1922,30 @@ test("what was sent can't be changed, and says who was left out", async () => {
   expect(screen.getByText(/1 not sent/)).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
   expect(screen.getByRole("button", { name: "Copy to a new draft" })).toBeTruthy();
+});
+
+test("a pause says why, and nothing can be sent until it is lifted", async () => {
+  const paused = { reason: "bounces", emails: 100, harmed: 6, created_at: "2027-01-02T00:00:00Z" };
+  serve(newsletters({ paused }));
+  open("/newsletters/n1");
+  expect(await screen.findByText(/6 of the last 100 emails came back because the address doesn’t work/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /^Send to/ })).toBeNull();
+  cleanup();
+  serve(newsletters({ paused: { ...paused, reason: "complaints" } }, { status: "sent", people: 151, sent: 100, stopped: 51, undelivered: 6, complained: 1, finished_at: "2027-01-02T00:00:00Z" }));
+  open("/newsletters/n1");
+  expect(await screen.findByText(/Stopped after 100 of 151/)).toBeTruthy();
+  expect(screen.getByText(/^51 not sent/)).toBeTruthy();
+  expect(screen.getByText(/^6 came back/)).toBeTruthy();
+  expect(screen.getByText(/^1 marked as spam\. That person is off your list/)).toBeTruthy();
+});
+
+test("an address that doesn't work can't be chosen again", async () => {
+  const gone = { customer_id: "c4", name: "Kim", email: "kim@example.org", state: "undeliverable", how: "In person", agreed_at: "2027-01-01T12:00:00Z", ended_at: "2027-01-05T12:00:00Z" };
+  serve({ ...newsletters(), "GET /newsletters/people*": () => Response.json([...onList, gone]) });
+  open("/newsletters");
+  expect(await screen.findByText(/^Off the list since Jan 5, 2027: emails to this address come back/)).toBeTruthy();
+  expect(screen.queryByRole("checkbox", { name: "Choose kim@example.org" })).toBeNull();
+  expect(screen.getByRole("checkbox", { name: "Choose lee@example.org" })).toBeTruthy();
 });
 
 test("unsubscribing takes one press, and opening the page changes nothing", async () => {
