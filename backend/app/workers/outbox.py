@@ -35,6 +35,7 @@ from app.services import (
     knowledge_documents,
     newsletters,
     payments,
+    supplies,
     tasks,
 )
 from app.services.account_email import send_account_email
@@ -60,12 +61,15 @@ from app.services.outbox import (
     NEWSLETTER_TEST,
     PAYMENT_EMAIL,
     PAYMENT_SYNC,
+    SUPPLIES_DUE,
+    SUPPLY_ORDER,
     TASK_REMINDER,
     queue_automations,
     queue_billing_checks,
     queue_briefings,
     queue_calendar_syncs,
     queue_missing_embeddings,
+    queue_supplies,
 )
 from app.services.spending import Limits
 
@@ -79,7 +83,7 @@ POLL_SECONDS = 1.0
 CLEANUP_SECONDS = 3600.0
 # Calendars have no reliable way to tell the app of changes, so each is asked this often.
 CALENDAR_SECONDS = 300.0
-BRIEFING_SECONDS = 60.0  # and scheduled automations
+BRIEFING_SECONDS = 60.0  # and scheduled automations and supplies
 
 
 @dataclass(frozen=True)
@@ -137,6 +141,7 @@ class OutboxWorker:
                     next_briefings = time.monotonic() + BRIEFING_SECONDS
                     await self.queue_briefings()
                     await self.queue_automations()
+                    await self.queue_supplies()
                 handled = await self.run_once()
             except Exception as error:
                 log.error("worker_error", error_type=type(error).__name__)
@@ -168,6 +173,10 @@ class OutboxWorker:
     async def queue_automations(self) -> None:
         async with self._database.system_session() as session:
             await queue_automations(session, datetime.now(UTC))
+
+    async def queue_supplies(self) -> None:
+        async with self._database.system_session() as session:
+            await queue_supplies(session, datetime.now(UTC))
 
     async def run_once(self) -> int:
         events = await self._claim()
@@ -268,6 +277,18 @@ class OutboxWorker:
                 UUID(event.payload["run_id"]),
                 self._pay_links(),
                 plans_on=self._billing is not None,
+                last_try=event.attempts >= MAX_ATTEMPTS,
+            )
+        elif event.kind == SUPPLIES_DUE and event.tenant_id:
+            await supplies.prepare_due(
+                self._database, event.tenant_id, plans_on=self._billing is not None
+            )
+        elif event.kind == SUPPLY_ORDER and event.tenant_id:
+            await supplies.send(
+                self._database,
+                self._mailer,
+                event.tenant_id,
+                UUID(event.payload["order_id"]),
                 last_try=event.attempts >= MAX_ATTEMPTS,
             )
         elif event.kind == NEWSLETTER_BATCH and event.tenant_id:

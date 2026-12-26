@@ -358,6 +358,22 @@ assistant can't see, make or change automations; no Claude is involved in runnin
   stored services, hours and the prices that may be shared; the owner's request is data in the message. It says what to
   check. The cost counts towards the day's limits.
 
+## 7f. Supplies and orders (step 4.9)
+
+- **Three ways to order.** The app emails the supplier, or the owner phones them, or buys on the supplier's own site. For the
+  last two the app only prepares the list; the owner places the order and says so. It never pays and holds no card.
+- **Approval.** Only an owner approves. The page sends back `seen`, a fingerprint of the way to order, the contact, the email
+  and the links; if any of it changed since, approving is refused. The email's text is stored at approval and the job sends
+  that text to that address, so nothing changed later can go out. The database refuses any order past draft with no approver.
+- **Sending.** One job for each order, which sends only while it is queued, with a key that makes a repeat do nothing. After
+  its last try the order is `failed`, and the page says to check with the supplier before ordering again. A business can email
+  20 orders a day. An order that the supplier's mail server sends back isn't noticed.
+- **On a schedule.** Each minute the worker looks for businesses with something due by their own calendar, and queues one job a
+  day for each. The job makes one draft for each supplier. A supply already on an order that waits isn't added again, so
+  ignored orders don't pile up. Days are counted from the one the owner chose, so the 31st comes back after a shorter month.
+  The morning briefing counts the orders waiting. A plan without supplies prepares and sends nothing; the list is kept.
+- **The assistant** can't see or change any of it.
+
 ## 8. Security baseline
 
 | Area | Control |

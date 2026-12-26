@@ -31,6 +31,7 @@ class Plan(FromService):
         description="Whether its owner may add another business, on a plan of its own"
     )
     automations: bool = Field(description="Whether it includes automations")
+    supplies: bool = Field(description="Whether it includes supply lists and orders")
     newsletter_emails: int = Field(
         description="Emails of newsletters and flyers each month, one for each person; 0 for none"
     )

@@ -1450,6 +1450,184 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/supplies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Supplies */
+        get: operations["list_supplies_api_v1_supplies_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplies/suppliers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Supplier
+         * @description `402 plan_no_supplies` on a plan without them; `409 too_many` past 50.
+         */
+        post: operations["add_supplier_api_v1_supplies_suppliers_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplies/suppliers/{supplier_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Change Supplier */
+        put: operations["change_supplier_api_v1_supplies_suppliers__supplier_id__put"];
+        post?: never;
+        /**
+         * Delete Supplier
+         * @description With what is bought from them; past orders stay. `409 order_waiting` while one waits.
+         */
+        delete: operations["delete_supplier_api_v1_supplies_suppliers__supplier_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplies/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Supply
+         * @description `422 day_passed` unless `next_on` is after today.
+         */
+        post: operations["add_supply_api_v1_supplies_items_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplies/items/{supply_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Change Supply */
+        put: operations["change_supply_api_v1_supplies_items__supply_id__put"];
+        post?: never;
+        /** Delete Supply */
+        delete: operations["delete_supply_api_v1_supplies_items__supply_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplies/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Orders
+         * @description Those waiting for approval first, then the latest 100 others.
+         */
+        get: operations["list_orders_api_v1_supplies_orders_get"];
+        put?: never;
+        /**
+         * Create Order
+         * @description A draft. Nothing is sent.
+         */
+        post: operations["create_order_api_v1_supplies_orders_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplies/orders/{order_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change Order
+         * @description Only while it waits, else `409 already_decided`.
+         */
+        put: operations["change_order_api_v1_supplies_orders__order_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplies/orders/{order_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve Order
+         * @description Owners only. By email it is sent; by phone or online it records that you placed it.
+         *     `409 order_changed` if it isn't what `seen` came from.
+         */
+        post: operations["approve_order_api_v1_supplies_orders__order_id__approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplies/orders/{order_id}/discard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Discard Order */
+        post: operations["discard_order_api_v1_supplies_orders__order_id__discard_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/newsletters": {
         parameters: {
             query?: never;
@@ -2450,6 +2628,11 @@ export interface components {
              */
             automations: boolean;
             /**
+             * Supplies
+             * @description Whether it includes supply lists and orders
+             */
+            supplies: boolean;
+            /**
              * Newsletter Emails
              * @description Emails of newsletters and flyers each month, one for each person; 0 for none
              */
@@ -2920,6 +3103,11 @@ export interface components {
              * @description Drafted by the assistant, still drafts
              */
             quotes: number;
+            /**
+             * Orders
+             * @description Orders to suppliers waiting for approval
+             */
+            orders: number;
         };
         /** BriefingEntry */
         BriefingEntry: {
@@ -3539,7 +3727,7 @@ export interface components {
             /** Customer Id */
             customer_id?: string | null;
             /** Lines */
-            lines?: components["schemas"]["LineInput"][] | null;
+            lines?: components["schemas"]["app__api__documents__LineInput"][] | null;
             /** Notes */
             notes?: string | null;
             /** Tax Rate Bp */
@@ -4001,26 +4189,6 @@ export interface components {
             /** Cut Short */
             cut_short: boolean;
         };
-        /** LineInput */
-        LineInput: {
-            /** Service Id */
-            service_id?: string | null;
-            /**
-             * Description
-             * @description The service's name if left out
-             */
-            description?: string | null;
-            /**
-             * Quantity
-             * @default 1
-             */
-            quantity: number | string;
-            /**
-             * Unit Price Cents
-             * @description The service's stored price if left out
-             */
-            unit_price_cents?: number | null;
-        };
         /** LineItem */
         LineItem: {
             /** Position */
@@ -4261,7 +4429,7 @@ export interface components {
              */
             customer_id: string;
             /** Lines */
-            lines: components["schemas"]["LineInput"][];
+            lines: components["schemas"]["app__api__documents__LineInput"][];
             /** Notes */
             notes?: string | null;
             /**
@@ -4577,6 +4745,110 @@ export interface components {
              */
             fee_bp: number;
         };
+        /** Order */
+        Order: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Supplier Id
+             * @description Null once the supplier is deleted
+             */
+            supplier_id: string | null;
+            /** Supplier Name */
+            supplier_name: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "manual" | "schedule";
+            /**
+             * Status
+             * @description `queued`: approved, the email is on its way. `ordered`: sent, or you said you placed it. `failed`: it couldn't be sent
+             * @enum {string}
+             */
+            status: "draft" | "queued" | "ordered" | "failed" | "discarded";
+            /** Order By */
+            order_by: ("email" | "phone" | "online") | null;
+            /**
+             * Contact
+             * @description The address, number or site for `order_by`
+             */
+            contact: string | null;
+            /** Account Number */
+            account_number: string | null;
+            /** Lines */
+            lines: components["schemas"]["OrderLine"][];
+            /** Note */
+            note: string | null;
+            /** Email Subject */
+            email_subject: string | null;
+            /**
+             * Email Text
+             * @description By email: exactly what is or was sent
+             */
+            email_text: string | null;
+            /**
+             * Seen
+             * @description While it waits: send it back to approve this version
+             */
+            seen: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Ordered At */
+            ordered_at: string | null;
+        };
+        /** OrderApproval */
+        OrderApproval: {
+            /**
+             * Seen
+             * @description The order's `seen`, from when you looked at it
+             */
+            seen: string;
+        };
+        /** OrderChange */
+        OrderChange: {
+            /** Lines */
+            lines: components["schemas"]["app__api__supplies__LineInput"][];
+            /**
+             * Note
+             * @description To the supplier
+             */
+            note?: string | null;
+        };
+        /** OrderInput */
+        OrderInput: {
+            /** Lines */
+            lines: components["schemas"]["app__api__supplies__LineInput"][];
+            /**
+             * Note
+             * @description To the supplier
+             */
+            note?: string | null;
+            /**
+             * Supplier Id
+             * Format: uuid
+             */
+            supplier_id: string;
+        };
+        /** OrderLine */
+        OrderLine: {
+            /** Supply Id */
+            supply_id: string | null;
+            /** Name */
+            name: string;
+            /** Quantity */
+            quantity: string;
+            /** Unit */
+            unit: string | null;
+            /** Link */
+            link: string | null;
+        };
         /** Owner */
         Owner: {
             /** Full Name */
@@ -4756,6 +5028,11 @@ export interface components {
              * @description Whether it includes automations
              */
             automations: boolean;
+            /**
+             * Supplies
+             * @description Whether it includes supply lists and orders
+             */
+            supplies: boolean;
             /**
              * Newsletter Emails
              * @description Emails of newsletters and flyers each month, one for each person; 0 for none
@@ -5332,6 +5609,141 @@ export interface components {
             /** Urgent */
             urgent: boolean;
         };
+        /** Supplier */
+        Supplier: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Order By
+             * @enum {string}
+             */
+            order_by: "email" | "phone" | "online";
+            /** Email */
+            email: string | null;
+            /** Phone */
+            phone: string | null;
+            /** Website */
+            website: string | null;
+            /** Account Number */
+            account_number: string | null;
+            /** Notes */
+            notes: string | null;
+        };
+        /** SupplierInput */
+        SupplierInput: {
+            /** Name */
+            name: string;
+            /**
+             * Order By
+             * @description `email`: the app sends an approved order. `phone`, `online`: you place it
+             * @enum {string}
+             */
+            order_by: "email" | "phone" | "online";
+            /** Email */
+            email?: string | null;
+            /** Phone */
+            phone?: string | null;
+            /** Website */
+            website?: string | null;
+            /**
+             * Account Number
+             * @description Yours with them; it goes on orders
+             */
+            account_number?: string | null;
+            /**
+             * Notes
+             * @description Only for you
+             */
+            notes?: string | null;
+        };
+        /** Supplies */
+        Supplies: {
+            /**
+             * Included
+             * @description Whether the business's plan has them
+             */
+            included: boolean;
+            /**
+             * Plans
+             * @description Names of the plans that do
+             */
+            plans: string[];
+            /**
+             * Can Email
+             * @description False until the business has an email address
+             */
+            can_email: boolean;
+            /** Suppliers */
+            suppliers: components["schemas"]["Supplier"][];
+            /** Supplies */
+            supplies: components["schemas"]["Supply"][];
+        };
+        /** Supply */
+        Supply: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Supplier Id
+             * Format: uuid
+             */
+            supplier_id: string;
+            /** Name */
+            name: string;
+            /** Quantity */
+            quantity: string;
+            /** Unit */
+            unit: string | null;
+            /** Link */
+            link: string | null;
+            /** Every */
+            every: ("week" | "month") | null;
+            /** Every Count */
+            every_count: number | null;
+            /** Next On */
+            next_on: string | null;
+        };
+        /** SupplyInput */
+        SupplyInput: {
+            /**
+             * Supplier Id
+             * Format: uuid
+             */
+            supplier_id: string;
+            /** Name */
+            name: string;
+            /**
+             * Quantity
+             * @default 1
+             */
+            quantity: number | string;
+            /** Unit */
+            unit?: string | null;
+            /** Link */
+            link?: string | null;
+            /**
+             * Every
+             * @description Null: only ordered when you say so
+             */
+            every?: ("week" | "month") | null;
+            /**
+             * Every Count
+             * @description 2 with `week` is every two weeks
+             */
+            every_count?: number | null;
+            /**
+             * Next On
+             * @description The day its next order is prepared, in the business's time zone
+             */
+            next_on?: string | null;
+        };
         /** Switch */
         Switch: {
             /** Enabled */
@@ -5515,6 +5927,26 @@ export interface components {
              */
             decision: "approved" | "declined";
         };
+        /** LineInput */
+        app__api__documents__LineInput: {
+            /** Service Id */
+            service_id?: string | null;
+            /**
+             * Description
+             * @description The service's name if left out
+             */
+            description?: string | null;
+            /**
+             * Quantity
+             * @default 1
+             */
+            quantity: number | string;
+            /**
+             * Unit Price Cents
+             * @description The service's stored price if left out
+             */
+            unit_price_cents?: number | null;
+        };
         /** Decision */
         app__api__records__Decision: {
             /**
@@ -5522,6 +5954,22 @@ export interface components {
              * @enum {string}
              */
             decision: "approved" | "declined";
+        };
+        /** LineInput */
+        app__api__supplies__LineInput: {
+            /**
+             * Supply Id
+             * @description What it is on your list, if it is
+             */
+            supply_id?: string | null;
+            /** Name */
+            name: string;
+            /** Quantity */
+            quantity: number | string;
+            /** Unit */
+            unit?: string | null;
+            /** Link */
+            link?: string | null;
         };
     };
     responses: never;
@@ -8884,6 +9332,414 @@ export interface operations {
             };
             path: {
                 automation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_supplies_api_v1_supplies_get: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Supplies"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_supplier_api_v1_supplies_suppliers_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupplierInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Supplier"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_supplier_api_v1_supplies_suppliers__supplier_id__put: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path: {
+                supplier_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupplierInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Supplier"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_supplier_api_v1_supplies_suppliers__supplier_id__delete: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path: {
+                supplier_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_supply_api_v1_supplies_items_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupplyInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Supply"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_supply_api_v1_supplies_items__supply_id__put: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path: {
+                supply_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupplyInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Supply"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_supply_api_v1_supplies_items__supply_id__delete: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path: {
+                supply_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_orders_api_v1_supplies_orders_get: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Order"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_order_api_v1_supplies_orders_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrderInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Order"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_order_api_v1_supplies_orders__order_id__put: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path: {
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrderChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Order"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    approve_order_api_v1_supplies_orders__order_id__approve_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path: {
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrderApproval"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Order"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    discard_order_api_v1_supplies_orders__order_id__discard_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path: {
+                order_id: string;
             };
             cookie?: never;
         };
