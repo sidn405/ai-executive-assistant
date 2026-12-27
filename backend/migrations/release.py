@@ -7,7 +7,7 @@ that answers the public is given only the restricted `vea_app` login. Safe to ru
 import asyncio
 import re
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
 import asyncpg  # type: ignore[import-untyped]
 from alembic import command
@@ -34,8 +34,23 @@ class ReleaseSettings(BaseSettings):
     admin_database_url: SecretStr
     vea_owner_password: RolePassword
     vea_app_password: RolePassword
+    vea_backup_password: RolePassword | None = None  # once backups are set up (docs/BACKUPS.md)
 
     model_config = {"hide_input_in_errors": True}
+
+
+async def allow_backups(connection: Any, password: SecretStr, database: str) -> None:
+    """A login that reads every table past row-level security, and can change nothing. Only the
+    backup service has it: the app never does."""
+    if not await connection.fetchval("SELECT 1 FROM pg_roles WHERE rolname = 'vea_backup'"):
+        await connection.execute("CREATE ROLE vea_backup")
+    await connection.execute(
+        "ALTER ROLE vea_backup LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION "
+        f"BYPASSRLS PASSWORD '{password.get_secret_value()}'"
+    )
+    await connection.execute("ALTER ROLE vea_backup SET default_transaction_read_only = on")
+    await connection.execute("GRANT pg_read_all_data TO vea_backup")
+    await connection.execute(f"GRANT CONNECT ON DATABASE {database} TO vea_backup")
 
 
 async def prepare(admin: URL, settings: ReleaseSettings) -> None:
@@ -66,6 +81,8 @@ async def prepare(admin: URL, settings: ReleaseSettings) -> None:
             await connection.execute(f"CREATE DATABASE {DATABASE} OWNER vea_owner")
         await connection.execute(f"REVOKE ALL ON DATABASE {DATABASE} FROM PUBLIC")
         await connection.execute(f"GRANT CONNECT ON DATABASE {DATABASE} TO vea_app")
+        if settings.vea_backup_password is not None:
+            await allow_backups(connection, settings.vea_backup_password, DATABASE)
     finally:
         await connection.close()
 

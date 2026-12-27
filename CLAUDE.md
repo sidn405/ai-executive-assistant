@@ -8,13 +8,14 @@ Multi-tenant SaaS: an AI receptionist and executive assistant for small business
 - `docs/ARCHITECTURE.md`: decisions D1 to D8, layering, assistant tool model
 - `docs/DATABASE.md`: schema and row-level security
 - `docs/API.md`: endpoint conventions
-- `docs/PHASE_4.md`: current steps and decisions (earlier phases: `docs/PHASE_1.md` to `docs/PHASE_3.md`, with what is still open)
+- `docs/PHASE_5.md`: current steps and decisions (earlier phases: `docs/PHASE_1.md` to `docs/PHASE_4.md`)
 
 ## Stack
 
 Python 3.13, FastAPI, async SQLAlchemy 2, Alembic, PostgreSQL 18 with pgvector, Redis. React, TypeScript, Tailwind, Vite.
 `uv` for Python packages, `npm` for the frontend. On the owner's Mac both are in `~/.local/bin`, which may need adding to `PATH`.
 Quote and invoice PDFs use WeasyPrint, which needs Pango (`brew install pango` on a Mac; the app finds Homebrew's libraries itself).
+Backups use `age` and PostgreSQL's own programs (`brew install age`), in `backend/backups/`, which no part of the app imports.
 
 | Task | Command |
 |---|---|

@@ -1,6 +1,7 @@
 # Only what the image needs. Secrets and local state must never reach a build.
 *
 !backend/app
+!backend/backups
 !backend/migrations
 !backend/alembic.ini
 !backend/pyproject.toml

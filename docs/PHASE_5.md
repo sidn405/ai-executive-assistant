@@ -1,0 +1,103 @@
+# Phase 5 Implementation Plan: Launch
+
+**Outcome:** strangers can sign up, pay with real cards and rely on it. Lost data can be brought back, faults are noticed before customers report
+them, and a business owner can set everything up without help.
+
+**Status:** approved 27 December 2026, with the recommended decisions below. Nothing that costs money, needs a new vendor or touches live accounts starts without the owner's yes.
+
+**Not in Phase 5:** reading a business's inbox, text messages, yearly billing and add-on packages, promotional codes, more automation triggers and actions.
+None may be advertised. See L8.
+
+## What was found while planning
+
+| Area | Now |
+|---|---|
+| Live copy | One, running as `staging` with test payments. The product's address already points at it, and its database holds test customers |
+| Backups | Railway offers daily, weekly and monthly copies of the database, kept 6, 27 and 89 days ([documentation](https://docs.railway.com/volumes/backups)). Whether they are on here has not been checked. Wiping the volume deletes them all, so a second copy elsewhere is needed |
+| Faults | Written to the hosting logs only. Nobody is told. On 23 and 24 December the health check failed briefly 11 times; the cause is not known |
+| Accounts | No optional second sign-in step for subscribers, no change of password while signed in, no inviting colleagues |
+| Leaving | A business can't download its data, and neither a business nor an account can be deleted |
+| Legal pages | None: no terms, privacy policy or contact address on the site |
+| Phone numbers | Connected by hand from a command line by the operator, one business at a time |
+| Capacity | One copy of the app also does the background work. Never tested under load |
+
+## Decisions
+
+| # | Decision | Choice |
+|---|---|---|
+| L1 | How to go live | **A new, empty live copy beside the present one.** The product's address moves to the new one, and the present one stays as the test copy at its Railway address. Real and test customers never share a database, and changes can be tried first. Costs about another $30 a month (an estimate, [COSTS.md](COSTS.md) §3) |
+| L2 | Second copy of backups | A nightly encrypted copy with a different company from the host. **Decided 27 December 2026: Cloudflare R2**, free for the first 10 GB (the database is 15 MB). Encrypted with `age` to a key only the owner has |
+| L3 | Being told about faults | **Sentry's free plan**: one user, 5,000 errors a month, email alerts, one uptime check ([prices](https://sentry.io/pricing/), read 27 December 2026). Message contents, transcripts, names, phone numbers and tokens are removed before anything is sent. The other way is emails from the app itself, which can't report that the app is down |
+| L4 | Phone numbers for new businesses | The owner of a paid plan with minutes picks a number during setup and the app buys it (about $1.15 a month each). One a business, only after a payment has succeeded, with a site-wide limit the operator sets. Until 5.6, the operator still connects each one by hand |
+| L5 | Deleting a business | The owner confirms with their password. It stops working at once, can be undone for 30 days, then everything is erased. Copies in backups go as the backups expire. A lawyer or accountant says what payment records must be kept |
+| L6 | Concurrent calls to test | **20 at once**, within the response target from Phase 2 (half under 1.5 s, 95% under 2.5 s). Pretend callers and a pretend Claude at realistic speed cost nothing; a smaller run on the real Claude is asked about first |
+| L7 | First customers | **Five businesses by invitation**, for two weeks, before anyone can sign up |
+| L8 | From the brief, not built | **In Phase 5:** suspending and reinstating a business, errors and failed notices on the admin page. **After launch:** inbox reading, texts, revenue and profit figures, the rest. Inbox reading waits because Google requires a security assessment every year |
+
+## Steps
+
+The order puts protecting data first, then what customers see, then the tests that need everything in place.
+
+| # | Step | Done when |
+|---|---|---|
+| 5.1 | **Backups.** Railway's schedules on, a nightly encrypted copy elsewhere, and written instructions for bringing one back | A backup is restored into a separate database, checked against the original, and the time it took is recorded |
+| 5.2 | **Knowing when something breaks.** Error reports and an outside uptime check; alerts for failed background jobs, failed provider notices and the daily Claude limit running low; the health-check failures explained | A deliberate fault, a stopped app and a stuck job each reach the operator by email, and the report holds no customer details |
+| 5.3 | **Accounts.** Optional second sign-in step with recovery codes, change of password and email, breached-password check, inviting and removing colleagues with their roles | Each works in a browser. Someone removed loses access at once, on every device |
+| 5.4 | **Leaving, and suspending.** Download everything a business has; delete a business or an account (L5); the operator suspends and reinstates with a reason | After erasing, a search of every table finds nothing of that business, and another business's records are untouched |
+| 5.5 | **Terms and trust pages.** Terms, privacy policy, contact and refund pages, agreement recorded at sign-up with the version. Text written for a lawyer to correct, and marked as a draft until then | The pages are linked from the home page and sign-up. Drafts are refused on the live copy |
+| 5.6 | **Guided setup.** The brief's 16 steps on one page with progress: voice preview, services, knowledge, phone number (L4), calendar, permissions, plan, test call. Optional ones can wait. Email setup covers sending only | Someone who isn't technical finishes it without help, watched but not guided |
+| 5.7 | **Room to grow.** Background work in its own service, the visitor's real address used everywhere, finished job records cleaned up, load tests | 20 calls at once for 30 minutes meet the target (L6), and the slowest pages stay under one second |
+| 5.8 | **Security review.** Every endpoint tried as another business, signed out and as a lower role; attempts to talk the assistant into breaking its rules, some on the real Claude; packages checked for known faults, then weekly | No open finding of high or critical severity. What is accepted is written down with a reason |
+| 5.9 | **Open checks from earlier phases.** The list below | Each is ticked, or moved with the owner's agreement |
+| 5.10 | **The live copy.** New environment (L1), live keys, address moved, a rehearsed way back | One real subscription and one real invoice payment go through and are refunded. No pretend provider is running |
+| 5.11 | **First customers.** Five invited businesses (L7), a daily look at faults and costs, real costs put in [COSTS.md](COSTS.md), then open sign-up. A recorded walkthrough with made-up customers | Two weeks with no lost call, no message to the wrong business and no unexplained fault |
+
+Each step is its own pull request or two, tested the way earlier steps were, and is on the test copy before the next one starts.
+
+## Progress
+
+| Step | State |
+|---|---|
+| 5.1 | Built, not turned on. `backend/backups/` makes an encrypted copy, sends it to R2, and restores one into a new database, comparing every table with what it held. It reads through its own login, which can change nothing. The tests make and restore a real one; 13 deliberate faults were each caught. **Not yet tried:** the real R2, the image on Railway, and a restore of the live data. [BACKUPS.md](BACKUPS.md) has the steps for turning it on |
+
+## Open from earlier phases (step 5.9)
+
+- [ ] Phase 2: response times over 50 measured turns, interrupting, transfers, and leaving a message with Claude switched off, on real calls
+- [ ] Phase 3: Google and Outlook calendars with real accounts; dashboard figures and the acceptance script (3.10)
+- [ ] Phase 4: changing a plan on the live admin page; a bounced newsletter; a real supply order by email; ending and reconnecting an integration
+- [ ] Outbound calls: the lawyer's yes first, then a test call and a voicemail to the owner's own phone. Launch doesn't wait for this: they stay off
+- [ ] Refunds and disputed payments with Stripe in test mode
+- [ ] The real Claude: newsletter drafts, card details spoken by a caller, outbound call reasons, industry questions, the emergency caller again. About $1 to $2, asked about first
+
+## What only the owner can do
+
+The first four can take weeks, so they are worth starting while 5.1 to 5.4 are built.
+
+| What | Needed by |
+|---|---|
+| A lawyer: terms, privacy policy, call transcription and disclosure, consent for outbound calls, newsletters | 5.5 to read the drafts, 5.10 to go live |
+| An accountant: whether and where the subscriptions need sales tax | 5.10 |
+| Stripe: business verification, for live payments and for paying out to businesses (Connect) | 5.10 |
+| Google and Microsoft: approval of the calendar sign-in for outside customers. Intuit: production keys, with the app renamed and given a logo. Zapier: publishing can follow launch | 5.10 |
+| Twilio: check the account is upgraded, and ask what limits apply to calls at once and numbers owned | 5.6 |
+| A contact address and a postal address for the site's own emails and pages | 5.5 |
+| Cloudflare R2 and the backup key ([BACKUPS.md](BACKUPS.md)); a Sentry account | 5.1 and 5.2 |
+| Someone who isn't technical, for the setup test; five businesses for the first two weeks | 5.6 and 5.11 |
+
+## Costs to expect
+
+| Item | A month |
+|---|---|
+| Second copy of the site (L1) | About $30, estimated |
+| Resend, before businesses send newsletters | $20 for 50,000 emails |
+| Error reports | $0 on the free plan |
+| Second backup place | $0 for the first 10 GB, then $0.0185 for each GB ([prices](https://developers.cloudflare.com/r2/pricing/), read 27 December 2026) |
+| Phone numbers | $1.15 for each business that has one |
+| Claude | Grows with use. The site-wide limit of $5 a day must be raised before launch, and the limit in the Claude Console with it |
+
+Lawyer and accountant fees are not included.
+
+## Acceptance
+
+The five Phase 5 criteria in [ROADMAP.md](ROADMAP.md), which steps 5.1, 5.8, 5.7, 5.6 and 5.5 demonstrate, in that order. Opening sign-up to
+everyone also needs 5.10 and 5.11.

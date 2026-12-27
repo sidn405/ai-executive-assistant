@@ -6,6 +6,7 @@ Railway runs the **staging** test copy, brought forward from Phase 5. Production
 |---|---|---|---|
 | `app` | `Dockerfile` | default: API, built frontend and mail worker | Yes |
 | `release` | `Dockerfile` | `python -m migrations.release`, never restarted | No |
+| `backup` | `Dockerfile` | `python -m backups`, nightly. Not set up yet: [BACKUPS.md](BACKUPS.md) | No |
 | `Postgres` | PostgreSQL **18 or newer** | | No |
 | `Redis` | Railway's Redis | | No |
 
@@ -19,6 +20,7 @@ and must finish before an `app` version that needs a new table serves requests.
 |---|---|---|
 | `release` | `ADMIN_DATABASE_URL` | reference to the `Postgres` private URL |
 | `release` | `VEA_OWNER_PASSWORD`, `VEA_APP_PASSWORD` | `openssl rand -hex 24`, one each |
+| `release` | `VEA_BACKUP_PASSWORD` | optional, the same way: makes the read-only login for backups |
 | `app` | `APP_ENV` | `staging` |
 | `app` | `PUBLIC_APP_URL` | `https://${{RAILWAY_PUBLIC_DOMAIN}}` |
 | `app` | `OTHER_APP_URLS` | optional: other addresses that reach the site, separated by commas. See below |
