@@ -6,7 +6,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from typing import Literal
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, select
 
 from app.auth.tenancy import Access
 from app.models import (
@@ -317,7 +317,8 @@ async def _leads(access: Access, now: datetime) -> Leads:
 
 async def _calls(access: Access, start: datetime) -> Calls:
     session = access.session
-    by_callers = Call.owner_id.is_(None)  # the owner's own calls use minutes, but aren't callers
+    # The owner's own calls, and those the assistant makes, use minutes but aren't callers.
+    by_callers = and_(Call.owner_id.is_(None), Call.direction == "inbound")
     today, completed, failed, spam, seconds = (
         await session.execute(
             select(

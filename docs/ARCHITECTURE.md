@@ -198,7 +198,7 @@ Product safeguards, not legal advice. **Have counsel review these before launch.
 - AI disclosure is part of the greeting and cannot be removed.
 - Recording is off by default. Enabling it requires a disclosure, and the consent outcome is stored per call.
 - The FCC ruled in 2024 (FCC 24-17) that AI-generated voices are "artificial" under the TCPA, so outbound AI calls generally need the recipient's prior express consent. No consent record means no call.
-- Outbound calls also check an opt-out list, the recipient's local calling hours, a purpose allow-list and daily limits. There is no marketing purpose.
+- Outbound calls also check opt-outs, the recipient's local calling hours, a purpose allow-list and daily limits. There is no marketing purpose (7h).
 
 ## 7. Knowledge retrieval
 
@@ -403,6 +403,19 @@ the change does. The work is done later by the worker, and a slow or broken serv
 - **Only Zapier is told.** An address that isn't `https` at `zapier.com` is refused when a Zap is turned on and again before each send,
   and redirects aren't followed, so a key can't make the server call anywhere else.
 - **No loops between the two.** What Zapier adds is never told to Zapier. A Zap that Zapier says is gone (`410`) is forgotten.
+
+## 7h. Calls to customers (step 4.11)
+
+`services/outbound_calls.py` and `services/call_consents.py`. Off for the whole site unless `OUTBOUND_CALLS=true`.
+
+- **One list of checks**, `_problem`: the site's switch, the plan, minutes left, a number to call from, a US number, an agreement on record, that the number is still this customer's, that the invoice is still unpaid or the appointment still to come, and how often. It runs when the owner approves and again just before dialling. Calling hours are checked at both moments too, and the agreement once more when someone answers.
+- **How often:** a number at most once in 20 hours and three times in 7 days; a business at most `daily_most` in 24 hours. A lock per business keeps two calls from both being the last.
+- **The objective** is checked by Claude before it is saved (`agents/purpose.py`). It is data in a user message, the answer is one of four words, and no answer means no. The assistant's rules on the call forbid selling again.
+- **At most once:** Twilio can't tell a repeat from a new call, so `dialling` is committed before Twilio is asked, and nothing leads back from it. A lost answer leaves the call as not known.
+- **Who hears what:** the opening names the AI, the business and the customer, never the reason. The customer's name and the facts come from the `get_call_details` tool, which holds the facts back until the model says it is speaking with the customer. That last step rests on the model; the opening and the voicemail words don't.
+- **Stopping:** the `stop_calls` tool can't be switched off by a business. Key 9, and plain words while Claude is down, work without the model. Someone who rings in can ask for it as well.
+- **On Twilio's side** our own number is `From` on these calls, so the webhooks look there when `Direction` starts with `outbound`. The live connection carries it as a parameter of our own.
+- These calls use the plan's minutes but aren't counted as callers, and make no leads.
 
 ## 8. Security baseline
 

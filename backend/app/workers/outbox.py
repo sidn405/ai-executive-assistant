@@ -18,6 +18,7 @@ from app.integrations.calendars import CalendarProviders
 from app.integrations.mock.mailer import DevOutboxMailer
 from app.integrations.ports import (
     BillingProvider,
+    CallProvider,
     CardPayments,
     Embedder,
     LanguageModel,
@@ -35,6 +36,7 @@ from app.services import (
     document_emails,
     knowledge_documents,
     newsletters,
+    outbound_calls,
     payments,
     quickbooks,
     supplies,
@@ -62,6 +64,7 @@ from app.services.outbox import (
     EXTRA_MINUTES,
     NEWSLETTER_BATCH,
     NEWSLETTER_TEST,
+    OUTBOUND_CALL,
     PAYMENT_EMAIL,
     PAYMENT_SYNC,
     QUICKBOOKS_INVOICE,
@@ -125,6 +128,7 @@ class OutboxWorker:
         card_payments: CardPayments | None = None,
         quickbooks: QuickBooksAccess | None = None,
         zapier: Zapier | None = None,
+        calls: CallProvider | None = None,
     ) -> None:
         self._database, self._mailer, self._origin = database, mailer, origin
         self._model, self._limits = model, limits  # the model is looked up for each job
@@ -133,6 +137,7 @@ class OutboxWorker:
         self._billing = billing
         self._card_payments = card_payments
         self._quickbooks, self._zapier = quickbooks, zapier
+        self._calls = calls  # None: this site calls no customers
 
     async def run(self) -> None:
         """Run until cancelled."""
@@ -384,6 +389,15 @@ class OutboxWorker:
                 hook_id=UUID(event.payload["hook_id"]),
                 event=event.payload["event"],
                 subject_id=UUID(event.payload["subject_id"]),
+                plans_on=self._billing is not None,
+            )
+        elif event.kind == OUTBOUND_CALL and event.tenant_id:
+            await outbound_calls.dial(
+                self._database,
+                self._calls,
+                self._origin,
+                event.tenant_id,
+                UUID(event.payload["call_id"]),
                 plans_on=self._billing is not None,
             )
         elif event.kind in (BILLING_SYNC, EXTRA_MINUTES) and event.tenant_id:

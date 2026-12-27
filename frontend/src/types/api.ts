@@ -579,6 +579,170 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/outbound-calls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Outbound Calls */
+        get: operations["list_outbound_calls_api_v1_outbound_calls_get"];
+        put?: never;
+        /**
+         * Prepare Outbound Call
+         * @description For the owner to approve: nobody is called yet. Claude reads `objective` first, and
+         *     `422 objective_selling` refuses anything that sells or advertises.
+         */
+        post: operations["prepare_outbound_call_api_v1_outbound_calls_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/outbound-calls/rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Calling Rules
+         * @description Owners only. Never outside 8 AM to 8 PM where the customer is.
+         */
+        put: operations["set_calling_rules_api_v1_outbound_calls_rules_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/outbound-calls/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Call People
+         * @description Customers' phone numbers and what each agreed to, the first 500. `q` is part of a name or
+         *     number.
+         */
+        get: operations["list_call_people_api_v1_outbound_calls_people_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/outbound-calls/people/agreed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record Agreed To Calls
+         * @description `409 asked_to_stop` for someone who asked for no calls, unless `again`.
+         */
+        post: operations["record_agreed_to_calls_api_v1_outbound_calls_people_agreed_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/outbound-calls/people/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Remove From Calls
+         * @description Works on any plan. Any call waiting for them is cancelled.
+         */
+        post: operations["remove_from_calls_api_v1_outbound_calls_people_remove_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/outbound-calls/subjects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Call Subjects
+         * @description What a call to this customer can be about: coming appointments and unpaid invoices.
+         */
+        get: operations["list_call_subjects_api_v1_outbound_calls_subjects_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/outbound-calls/{call_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve Outbound Call
+         * @description Owners only. It is made now, or when calling hours next open where the customer is.
+         *     `409 call_changed` if it isn't what `seen` came from.
+         */
+        post: operations["approve_outbound_call_api_v1_outbound_calls__call_id__approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/outbound-calls/{call_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Outbound Call
+         * @description Until it is dialled. Works on any plan.
+         */
+        post: operations["cancel_outbound_call_api_v1_outbound_calls__call_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/customers": {
         parameters: {
             query?: never;
@@ -2886,6 +3050,11 @@ export interface components {
              */
             zapier: boolean;
             /**
+             * Outbound Calls
+             * @description Whether the assistant can call customers; false while this site can't
+             */
+            outbound_calls: boolean;
+            /**
              * Newsletter Emails
              * @description Emails of newsletters and flyers each month, one for each person; 0 for none
              */
@@ -2911,6 +3080,33 @@ export interface components {
              * @constant
              */
             confirmed: true;
+        };
+        /** AgreedInput */
+        AgreedInput: {
+            /** Number */
+            number: string;
+            /**
+             * How
+             * @description How they agreed, for your record
+             */
+            how: string;
+            /**
+             * Timezone
+             * @description Where they are
+             */
+            timezone: string;
+            /**
+             * Confirmed
+             * @description They agreed to calls from an AI assistant at this number
+             * @constant
+             */
+            confirmed: true;
+            /**
+             * Again
+             * @description They had asked for no calls and have agreed again since. Owners only
+             * @default false
+             */
+            again: boolean;
         };
         /** Amount */
         Amount: {
@@ -3361,6 +3557,11 @@ export interface components {
              * @description Orders to suppliers waiting for approval
              */
             orders: number;
+            /**
+             * Calls To Approve
+             * @description Calls to customers waiting for approval
+             */
+            calls_to_approve: number;
         };
         /** BriefingEntry */
         BriefingEntry: {
@@ -3502,6 +3703,14 @@ export interface components {
             /** Max Connections */
             max_connections: number;
         };
+        /** CallApproval */
+        CallApproval: {
+            /**
+             * Seen
+             * @description The call's `seen`, from when you looked at it
+             */
+            seen: string;
+        };
         /** CallDetail */
         CallDetail: {
             /**
@@ -3515,8 +3724,13 @@ export interface components {
              */
             started_at: string;
             /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "inbound" | "outbound";
+            /**
              * From Number
-             * @description None when the caller withheld it
+             * @description None when the caller withheld it. On an outbound call, the number called
              */
             from_number: string | null;
             /**
@@ -3574,8 +3788,13 @@ export interface components {
              */
             started_at: string;
             /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "inbound" | "outbound";
+            /**
              * From Number
-             * @description None when the caller withheld it
+             * @description None when the caller withheld it. On an outbound call, the number called
              */
             from_number: string | null;
             /**
@@ -3607,6 +3826,83 @@ export interface components {
              * @description The caller gave another name than the customer's, not yet settled
              */
             caller_name_differs: boolean;
+        };
+        /** CallPerson */
+        CallPerson: {
+            /**
+             * Customer Id
+             * Format: uuid
+             */
+            customer_id: string;
+            /** Name */
+            name: string | null;
+            /** Number */
+            number: string;
+            /**
+             * State
+             * @description `removed`: by the business. `stopped`: they asked for no more calls
+             * @enum {string}
+             */
+            state: "not_asked" | "agreed" | "removed" | "stopped";
+            /** How */
+            how: string | null;
+            /** Timezone */
+            timezone: string | null;
+            /** Agreed At */
+            agreed_at: string | null;
+            /** Ended At */
+            ended_at: string | null;
+        };
+        /** CallSubject */
+        CallSubject: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "appointment" | "invoice";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Text */
+            text: string;
+        };
+        /** CallingRules */
+        CallingRules: {
+            /**
+             * Starts At
+             * Format: time
+             */
+            starts_at: string;
+            /**
+             * Ends At
+             * Format: time
+             */
+            ends_at: string;
+            /** Weekends */
+            weekends: boolean;
+            /** Daily Most */
+            daily_most: number;
+        };
+        /** CallingRulesInput */
+        CallingRulesInput: {
+            /**
+             * Starts At
+             * Format: time
+             * @description 8 AM at the earliest
+             */
+            starts_at: string;
+            /**
+             * Ends At
+             * Format: time
+             * @description 8 PM at the latest
+             */
+            ends_at: string;
+            /** Weekends */
+            weekends: boolean;
+            /** Daily Most */
+            daily_most: number;
         };
         /** Calls */
         Calls: {
@@ -5057,6 +5353,11 @@ export interface components {
             /** Written By */
             written_by: string | null;
         };
+        /** NumberInput */
+        NumberInput: {
+            /** Number */
+            number: string;
+        };
         /** OnlinePayments */
         OnlinePayments: {
             /**
@@ -5185,6 +5486,153 @@ export interface components {
             unit: string | null;
             /** Link */
             link: string | null;
+        };
+        /** OutboundCall */
+        OutboundCall: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Customer Id
+             * Format: uuid
+             */
+            customer_id: string;
+            /** Customer Name */
+            customer_name: string | null;
+            /** Number */
+            number: string;
+            /**
+             * Purpose
+             * @enum {string}
+             */
+            purpose: "appointment" | "invoice" | "information" | "other";
+            /** Objective */
+            objective: string | null;
+            /**
+             * About
+             * @description The invoice or appointment, from your records
+             */
+            about: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "waiting" | "approved" | "dialling" | "answered" | "done" | "missed" | "failed" | "stopped" | "cancelled";
+            /**
+             * Reason
+             * @description Why it was missed, stopped, cancelled or failed, to show
+             */
+            reason: string | null;
+            /**
+             * Unheard
+             * @description It was dialled, and nobody knows how it went
+             */
+            unheard: boolean;
+            /**
+             * Opening
+             * @description While it waits: the assistant's first words
+             */
+            opening: string | null;
+            /**
+             * Problem
+             * @description While it waits: why it can't be made now
+             */
+            problem: string | null;
+            /**
+             * Seen
+             * @description While it waits: send it back to approve this version
+             */
+            seen: string | null;
+            /** Timezone */
+            timezone: string | null;
+            /**
+             * Due At
+             * @description Once approved: when it is made
+             */
+            due_at: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Dialled At */
+            dialled_at: string | null;
+            /**
+             * Call Id
+             * @description In the call history, once someone answered
+             */
+            call_id: string | null;
+        };
+        /** OutboundCallInput */
+        OutboundCallInput: {
+            /**
+             * Customer Id
+             * Format: uuid
+             */
+            customer_id: string;
+            /** Number */
+            number: string;
+            /**
+             * Purpose
+             * @enum {string}
+             */
+            purpose: "appointment" | "invoice" | "information" | "other";
+            /**
+             * Objective
+             * @description What to ask or tell them. Needed for `information` and `other`
+             */
+            objective?: string | null;
+            /** Appointment Id */
+            appointment_id?: string | null;
+            /**
+             * Document Id
+             * @description The invoice, for `invoice`
+             */
+            document_id?: string | null;
+            /**
+             * Not Selling
+             * @description The call doesn't sell or advertise anything
+             * @constant
+             */
+            not_selling: true;
+        };
+        /** OutboundCalls */
+        OutboundCalls: {
+            /**
+             * Available
+             * @description Whether this site makes calls to customers yet
+             */
+            available: boolean;
+            /**
+             * Practice
+             * @description True where no real call is ever placed
+             */
+            practice: boolean;
+            /**
+             * Included
+             * @description Whether the business's plan has them
+             */
+            included: boolean;
+            /** Plans */
+            plans: string[];
+            /**
+             * Line
+             * @description The number customers see. Null: there is none yet
+             */
+            line: string | null;
+            rules: components["schemas"]["CallingRules"];
+            /**
+             * Timezones
+             * @description Where a customer can be
+             */
+            timezones: string[];
+            /**
+             * Calls
+             * @description Those to come first, then the latest 100
+             */
+            calls: components["schemas"]["OutboundCall"][];
         };
         /** Owner */
         Owner: {
@@ -5380,6 +5828,11 @@ export interface components {
              * @description Whether it can be connected to Zapier; false while this site can't
              */
             zapier: boolean;
+            /**
+             * Outbound Calls
+             * @description Whether the assistant can call customers; false while this site can't
+             */
+            outbound_calls: boolean;
             /**
              * Newsletter Emails
              * @description Emails of newsletters and flyers each month, one for each person; 0 for none
@@ -7689,6 +8142,307 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Approval"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_outbound_calls_api_v1_outbound_calls_get: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutboundCalls"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    prepare_outbound_call_api_v1_outbound_calls_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OutboundCallInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutboundCall"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_calling_rules_api_v1_outbound_calls_rules_put: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CallingRulesInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CallingRules"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_call_people_api_v1_outbound_calls_people_get: {
+        parameters: {
+            query?: {
+                q?: string | null;
+            };
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CallPerson"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    record_agreed_to_calls_api_v1_outbound_calls_people_agreed_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgreedInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_from_calls_api_v1_outbound_calls_people_remove_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NumberInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_call_subjects_api_v1_outbound_calls_subjects_get: {
+        parameters: {
+            query: {
+                customer_id: string;
+            };
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CallSubject"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    approve_outbound_call_api_v1_outbound_calls__call_id__approve_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path: {
+                call_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CallApproval"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutboundCall"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_outbound_call_api_v1_outbound_calls__call_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path: {
+                call_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

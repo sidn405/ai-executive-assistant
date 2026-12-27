@@ -2,6 +2,7 @@
  * The acceptance script in docs/PHASE_1.md, in a real browser. The assistant is the labelled mock, so this proves
  * that the parts work together. What Claude itself says is checked by backend/evals.
  */
+import { execFileSync } from "node:child_process";
 import { createHmac, randomInt, randomUUID } from "node:crypto";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 
@@ -462,6 +463,51 @@ test("an owner sends a newsletter to who agreed, and a reader unsubscribes", asy
   await expect(page.getByText(/emails to this address come back/)).toBeVisible();
 });
 
+test("an owner has a customer called: only one who agreed, never to sell, and after a yes", async ({ browser }) => {
+  const page = await newPage(browser);
+  await signUp(page);
+  await createBusiness(page, "Harbor Test Cleaning");
+  await subscribe(page, "Premier");
+  await page.goto("/customers");
+  await page.getByRole("button", { name: "Add a customer" }).click();
+  await page.getByLabel("Name").fill("Dana Reyes");
+  await page.getByLabel(/^Phone/).fill("(312) 555-0177");
+  await page.getByRole("button", { name: "Add customer" }).click();
+  await expect(page.getByText("Dana Reyes").first()).toBeVisible();
+
+  await page.goto("/outbound");
+  await expect(page.getByText(/needs a phone number of its own first/)).toBeVisible();
+  const me = await (await page.request.get("/api/v1/auth/me")).json() as { businesses: { id: string }[] };
+  execFileSync("uv", ["run", "python", "-m", "tests.give_number", me.businesses[0]?.id ?? ""], { cwd: "../backend" });
+  await page.reload();
+  await expect(page.getByText(/\[MOCK\] This is a practice line/)).toBeVisible();
+  await expect(page.getByText("Hasn’t agreed")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Prepare a call/ })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Record that Dana Reyes agreed" }).click();
+  await page.getByLabel("How they agreed").fill("On the service form");
+  await page.getByLabel("Where they are").selectOption({ label: "Chicago" });
+  await page.getByLabel(/They agreed to calls from an AI/).check();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+
+  await page.getByRole("button", { name: "Prepare a call to Dana Reyes" }).click();
+  await page.getByLabel("Why call them").selectOption({ label: "Ask for missing information or documents" });
+  await page.getByLabel("What should it ask or tell them?").fill("Tell them about our spring sale.");
+  await page.getByLabel(/doesn’t sell/).check();
+  await page.getByRole("button", { name: "Prepare for approval" }).click();
+  await expect(page.getByText(/looks like selling/)).toBeVisible();
+  await page.getByLabel("What should it ask or tell them?").fill("Ask for the signed access form.");
+  await page.getByRole("button", { name: "Prepare for approval" }).click();
+  await expect(page.getByText(/Am I speaking with Dana Reyes\?/)).toBeVisible();
+
+  await page.goto("/");
+  await page.getByRole("link", { name: "1 call to a customer" }).click();
+  await page.getByRole("button", { name: "Approve the call to Dana Reyes" }).click();
+  await expect(page.getByText("No calls are waiting.")).toBeVisible();
+  // At once, or when calling hours next open where they are: that depends on when this runs.
+  await expect(page.getByText(/^Calling|Will be called/).first()).toBeVisible();
+});
+
 test("every page fits a phone, a tablet and a desktop in both themes", async ({ page }) => {
   test.slow();
   const problems: string[] = [];
@@ -472,7 +518,7 @@ test("every page fits a phone, a tablet and a desktop in both themes", async ({ 
   await page.goto("/assistant/chat");
   await ask(page, "Do you bring your own supplies, and could somebody come every second Thursday afternoon from January?");
   const pages = ["/", "/assistant", "/assistant/permissions", "/assistant/chat", "/knowledge", "/knowledge/faqs",
-    "/settings", "/settings/business", "/settings/hours", "/settings/payments", "/automations", "/supplies", "/integrations", "/newsletters", "/unsubscribe", "/calls", "/pay", "/new-business"];
+    "/settings", "/settings/business", "/settings/hours", "/settings/payments", "/automations", "/supplies", "/outbound", "/integrations", "/newsletters", "/unsubscribe", "/calls", "/pay", "/new-business"];
   for (const theme of ["light", "dark"]) {
     await page.evaluate((value) => localStorage.setItem("vea-theme", value), theme);
     for (const path of pages) {

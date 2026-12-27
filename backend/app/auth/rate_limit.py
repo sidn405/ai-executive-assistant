@@ -37,6 +37,8 @@ CALENDAR_CONNECT = Limit("calendar-connect", 10, 60 * 60)
 INTEGRATION_CONNECT = Limit("integration-connect", 10, 60 * 60)
 # What one business's Zapier account asks for. Also what ends a Zap that sets itself off.
 ZAPIER = Limit("zapier", 200, 10 * 60)
+# Reasons for calls that Claude reads, per business.
+OUTBOUND_CHECK = Limit("outbound-check", 40, 60 * 60)
 
 # Requests that reach the payment provider, per person.
 BILLING = Limit("billing", 30, 10 * 60)

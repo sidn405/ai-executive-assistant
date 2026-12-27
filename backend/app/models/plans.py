@@ -41,6 +41,7 @@ class Plan(Updated, Base):
     supplies: Mapped[bool] = mapped_column(server_default=false())
     quickbooks: Mapped[bool] = mapped_column(server_default=false())
     zapier: Mapped[bool] = mapped_column(server_default=false())
+    outbound_calls: Mapped[bool] = mapped_column(server_default=false())
     # Emails of newsletters and flyers a month, one for each person. None at 0.
     newsletter_emails: Mapped[int] = mapped_column(server_default="0")
 

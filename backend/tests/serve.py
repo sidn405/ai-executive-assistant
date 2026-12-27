@@ -41,6 +41,7 @@ def main() -> None:
                 mail_provider="mock",
                 billing_provider="mock",
                 quickbooks_mode="mock",
+                outbound_calls=True,
                 calendar_credentials_key=new_key(),
                 zapier_app_url="https://zapier.com/developer/public-invite/example/",
                 resend_webhook_secret=MAIL_SECRET,

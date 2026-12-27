@@ -25,6 +25,13 @@ or appointment, a quote, a call back, or a price or exception not in the records
 - urgent: true only if the caller said it was urgent or an emergency.
 - Write in English, in the third person."""
 
+# Said by us with the transcript of a call the assistant made.
+WE_CALLED = (
+    'The assistant made this call, to a customer, for the business. "Caller" in the transcript is '
+    "the person who answered. Say in the summary whether the customer was reached and how it "
+    "ended. Asking for no more calls is not something for the owner to decide: it is done.\n"
+)
+
 Short = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
 Long = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
 

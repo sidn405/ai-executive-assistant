@@ -43,7 +43,11 @@ class CallRow:
     def caller_name_differs(self) -> bool:
         """The caller gave another name than the customer's, and the owner hasn't kept it."""
         said = self.summary.caller_name if self.summary else None
-        return self.call.caller_name_kept_at is None and names_differ(self.customer_name, said)
+        return (
+            self.call.direction == "inbound"  # someone else may answer a customer's phone
+            and self.call.caller_name_kept_at is None
+            and names_differ(self.customer_name, said)
+        )
 
 
 @dataclass(frozen=True)

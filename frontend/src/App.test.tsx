@@ -276,7 +276,7 @@ test("a member can't see the plan", async () => {
 // Calls, customers and decisions
 
 const aCall = {
-  id: "k1", started_at: "2027-01-04T15:00:00Z", from_number: "+13125550177", customer_id: "p1", customer_name: "Dana Reyes",
+  id: "k1", direction: "inbound", started_at: "2027-01-04T15:00:00Z", from_number: "+13125550177", customer_id: "p1", customer_name: "Dana Reyes",
   status: "completed", duration_seconds: 95, transfer_status: "unanswered", screened_as_spam: false, fallback: null, caller_name_differs: false,
   summary: { source: "claude", caller_name: "Dana Reyes", reason: "A deep clean next Friday.", summary: "Dana asked the deep clean price.", message: "Please call me back.", urgent: true },
 };
@@ -1209,7 +1209,7 @@ test("emails about silent calls are off unless the owner turns them on", async (
 const nothing = { entries: [], total: 0 };
 const quietDay = {
   day: "2027-01-06", appointments: nothing, overdue: nothing, due_today: nothing,
-  calls: 0, messages: 0, new_customers: 0, silent: 0, spam: 0, held: 0, requests: 0, quotes: 0, orders: 0,
+  calls: 0, messages: 0, new_customers: 0, silent: 0, spam: 0, held: 0, requests: 0, quotes: 0, orders: 0, calls_to_approve: 0,
 };
 
 test("the dashboard opens with the morning briefing", async () => {
@@ -1535,7 +1535,7 @@ test("practice replies are announced as such", async () => {
 });
 
 test("has every section, each with its own path", () => {
-  expect(new Set(allSections.map((s) => s.path)).size).toBe(20);
+  expect(new Set(allSections.map((s) => s.path)).size).toBe(21);
 });
 
 const handbook = {
@@ -2170,4 +2170,118 @@ test("what Zaps hear of is listed, and a smaller plan or an admin can't connect"
   open("/integrations");
   expect(await screen.findByText("Only the owner can connect or disconnect these.")).toBeTruthy();
   expect(screen.queryByRole("button", { name: /onnect|new key/ })).toBeNull();
+});
+
+// Calls to customers
+
+const callRules = { starts_at: "09:00:00", ends_at: "18:00:00", weekends: false, daily_most: 10 };
+const waitingCall = {
+  id: "oc1", customer_id: "p1", customer_name: "Dana Reyes", number: "+13125550177", purpose: "invoice", objective: null, about: "Invoice INV-0004, $460.06, due January 4, 2027",
+  status: "waiting", reason: null, unheard: false, opening: "Hello, this is Ava, an AI assistant.", problem: null, seen: "abc", timezone: "America/Los_Angeles",
+  due_at: null, created_at: "2027-01-04T15:00:00Z", dialled_at: null, call_id: null,
+};
+const callPerson = { customer_id: "p1", name: "Dana Reyes", number: "+13125550177", state: "agreed", how: "Signed form", timezone: "America/Los_Angeles", agreed_at: "2027-01-02T15:00:00Z", ended_at: null };
+const calling = (calls: object[] = [], more: object = {}, people: object[] = [callPerson]) => ({
+  "GET /outbound-calls": () => Response.json({ available: true, practice: false, included: true, plans: ["Premier"], line: "+13125550100", rules: callRules, timezones: ["America/Chicago", "America/Los_Angeles"], calls, ...more }),
+  "GET /outbound-calls/people": () => Response.json(people),
+  "GET /outbound-calls/subjects?customer_id=p1": () => Response.json([{ kind: "invoice", id: "d1", text: "Invoice INV-0004" }, { kind: "appointment", id: "ap1", text: "Deep clean, Monday" }]),
+});
+
+test("an owner sees how a call opens and approves exactly that one", async () => {
+  const fetch = serve({ ...calling([waitingCall]), "POST /outbound-calls/oc1/approve": () => Response.json({ ...waitingCall, status: "approved" }) });
+  open("/outbound");
+  expect(await screen.findByText("Hello, this is Ava, an AI assistant.")).toBeTruthy();
+  expect(screen.getByText(/Invoice INV-0004/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Approve the call to Dana Reyes" }));
+  await waitFor(() => expect(bodyOf(fetch, "POST")).toEqual({ seen: "abc" }));
+});
+
+test("an admin can't approve a call, and a call with a problem can't be approved", async () => {
+  serve({ ...calling([waitingCall]), ...asAdmin });
+  open("/outbound");
+  expect(await screen.findByText(/Only the owner can approve one/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /Approve/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Save hours" })).toBeNull();
+  cleanup();
+  serve(calling([{ ...waitingCall, problem: "They asked for no more calls." }]));
+  open("/outbound");
+  expect((await screen.findByRole("button", { name: /Approve the call/ }) as HTMLButtonElement).disabled).toBe(true);
+  expect(screen.getByText("They asked for no more calls.")).toBeTruthy();
+});
+
+test("nothing can be prepared while calls are off, not in the plan, or without a number", async () => {
+  for (const [more, said] of [
+    [{ available: false }, /aren’t switched on for this site yet/],
+    [{ included: false }, /come with the Premier plan/],
+    [{ line: null }, /needs a phone number of its own/],
+  ] as const) {
+    serve(calling([], more));
+    open("/outbound");
+    expect(await screen.findByText(said)).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Take Dana Reyes off the list" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Prepare a call/ })).toBeNull();
+    cleanup();
+  }
+  serve(calling([], { practice: true }));
+  open("/outbound");
+  expect(await screen.findByText(/\[MOCK\]/)).toBeTruthy();
+});
+
+test("a call is prepared with a reason and a promise that it isn't selling", async () => {
+  const fetch = serve({ ...calling(), "POST /outbound-calls": () => Response.json(waitingCall, { status: 201 }) });
+  open("/outbound");
+  fireEvent.click(await screen.findByRole("button", { name: "Prepare a call to Dana Reyes" }));
+  await fill({ "Why call them": "information", "What should it ask or tell them?": "Ask for the gate code form." }, "Prepare for approval");
+  expect(fetch.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false); // not before the promise
+  fireEvent.click(screen.getByLabelText("This call doesn’t sell or advertise anything"));
+  fireEvent.click(screen.getByRole("button", { name: "Prepare for approval" }));
+  await waitFor(() => expect(bodyOf(fetch, "POST")).toEqual({
+    customer_id: "p1", number: "+13125550177", purpose: "information", objective: "Ask for the gate code form.", appointment_id: null, document_id: null, not_selling: true,
+  }));
+});
+
+test("an invoice call names the invoice", async () => {
+  const fetch = serve({ ...calling(), "POST /outbound-calls": () => Response.json(waitingCall, { status: 201 }) });
+  open("/outbound");
+  fireEvent.click(await screen.findByRole("button", { name: "Prepare a call to Dana Reyes" }));
+  fireEvent.click(await screen.findByLabelText("This call doesn’t sell or advertise anything"));
+  await fill({ "Why call them": "invoice" }, "Prepare for approval");
+  await waitFor(() => expect(bodyOf(fetch, "POST")).toMatchObject({ purpose: "invoice", document_id: "d1", objective: null }));
+});
+
+test("agreement is recorded with how and where, and only an owner can re-add someone who asked to stop", async () => {
+  const stopped = { ...callPerson, state: "stopped", ended_at: "2027-01-03T15:00:00Z" };
+  const fetch = serve({ ...calling([], {}, [stopped]), "POST /outbound-calls/people/agreed": () => new Response(null, { status: 204 }) });
+  open("/outbound");
+  expect(await screen.findByText(/Asked for no more calls/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Record that Dana Reyes agreed" }));
+  fireEvent.click(screen.getByLabelText(/agreed to calls from an AI/));
+  fireEvent.click(screen.getByLabelText(/agreed again since/));
+  await fill({ "How they agreed": "By phone today", "Where they are": "America/Chicago" }, "Save");
+  await waitFor(() => expect(bodyOf(fetch, "POST")).toEqual({ number: "+13125550177", how: "By phone today", timezone: "America/Chicago", confirmed: true, again: true }));
+  cleanup();
+  serve({ ...calling([], {}, [stopped]), ...asAdmin });
+  open("/outbound");
+  expect(await screen.findByText(/Asked for no more calls/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /Record that/ })).toBeNull();
+});
+
+test("calls show their time where the customer is, and how they ended", async () => {
+  serve(calling([
+    { ...waitingCall, id: "oc2", status: "approved", due_at: "2099-01-05T17:00:00Z" },
+    { ...waitingCall, id: "oc3", status: "missed", reason: "Nobody answered.", dialled_at: "2027-01-02T17:00:00Z" },
+    { ...waitingCall, id: "oc4", status: "dialling", unheard: true, dialled_at: "2027-01-01T17:00:00Z" },
+    { ...waitingCall, id: "oc5", status: "done", call_id: "k9", dialled_at: "2027-01-01T17:00:00Z" },
+  ]));
+  open("/outbound");
+  expect(await screen.findByText(/9:00 AM, their time \(Los Angeles\)/)).toBeTruthy();
+  expect(screen.getByText("Nobody answered.")).toBeTruthy();
+  expect(screen.getByText(/never heard how it went/)).toBeTruthy();
+  expect(screen.getByRole("link", { name: /Read what was said/ }).getAttribute("href")).toBe("/calls/k9");
+});
+
+test("the call history says which calls the assistant made", async () => {
+  serve({ "GET /calls": () => Response.json([{ ...aCall, direction: "outbound" }]) });
+  open("/calls");
+  expect(await screen.findByText("Your assistant called")).toBeTruthy();
 });

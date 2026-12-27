@@ -255,6 +255,17 @@ async def owner_on_call(line: OpensBusiness, call_id: str) -> UUID | None:
     return found
 
 
+async def number_we_rang(line: OpensBusiness, call_id: str) -> str | None:
+    """The customer's number, if this is a call the assistant made."""
+    async with line.open("member") as access:
+        found: str | None = await access.session.scalar(
+            select(Call.from_number).where(
+                Call.provider_call_id == call_id, Call.direction == "outbound"
+            )
+        )
+    return found
+
+
 async def is_owners(database: Database, dialled: str, call_id: str) -> bool:
     tenant_id = await owner_of(database, dialled)
     if tenant_id is None:

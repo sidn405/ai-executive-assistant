@@ -8,7 +8,7 @@ import { OwnersOnly } from "./OwnersOnly";
 import { Badges, Decisions, caller, length, when } from "./parts";
 
 const day = new Intl.DateTimeFormat("en-US", { month: "long", day: "numeric", year: "numeric" });
-const speakers = { caller: "Caller", assistant: "Assistant", phone_system: "Phone system" } as const;
+const speakers = { caller: "Caller", owner: "Owner", customer: "Person called", assistant: "Assistant", phone_system: "Phone system" } as const;
 
 export function CallDetail() {
   return <OwnersOnly title="Call"><Call /></OwnersOnly>;
@@ -21,6 +21,7 @@ function Call() {
   const found = useQuery({ queryKey, queryFn: () => api.get<Detail>(`/calls/${id}`) });
   if (!found.data) return <Loading error={found.error} retry={found.refetch} />;
   const call = found.data;
+  const who = call.owner ? "owner" : call.direction === "outbound" ? "customer" : "caller";
   return (
     <article className="space-y-8">
       <header>
@@ -65,7 +66,7 @@ function Call() {
             <ol className="space-y-2 rounded-lg border border-line bg-surface p-5">
               {call.transcript.map((line, n) => (
                 <li key={n} className={line.speaker === "phone_system" ? "text-sm text-muted" : ""}>
-                  <span className="font-medium">{call.owner && line.speaker === "caller" ? "Owner" : speakers[line.speaker]}: </span>
+                  <span className="font-medium">{speakers[line.speaker === "caller" ? who : line.speaker]}: </span>
                   <span className="whitespace-pre-wrap break-words">{line.text}</span>
                 </li>
               ))}

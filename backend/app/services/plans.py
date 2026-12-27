@@ -156,7 +156,10 @@ class Included:
 
 
 async def includes(
-    session: AsyncSession, feature: Literal["quickbooks", "zapier"], *, plans_on: bool
+    session: AsyncSession,
+    feature: Literal["quickbooks", "zapier", "outbound_calls"],
+    *,
+    plans_on: bool,
 ) -> Included:
     """Only while a plan that has it is in force. While nobody can buy a plan, none is asked for."""
     if not plans_on:

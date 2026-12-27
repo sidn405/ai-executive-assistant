@@ -6,6 +6,7 @@ from contextlib import suppress
 from datetime import timedelta
 from typing import Annotated
 from urllib.parse import parse_qsl
+from uuid import UUID
 
 import structlog
 from fastapi import APIRouter, Depends, Query, Request, Response, WebSocket, WebSocketDisconnect
@@ -17,7 +18,7 @@ from app.dependencies import Resources
 from app.errors import AppError
 from app.integrations.ports import CallProvider, Interrupted, Other, Pressed, Said, Started
 from app.integrations.twilio import relay as messages
-from app.services import calls, owner_line
+from app.services import calls, outbound_calls, owner_line
 from app.services.card_payments import PayLinks
 from app.services.relay import LiveCall
 from app.services.spending import Limits
@@ -83,6 +84,17 @@ async def signed_params(request: Request, settings: AppSettings, provider: Calls
         log.warning("webhook_rejected", provider=provider.name, path=request.url.path)
         raise AppError(403, "invalid_signature", "The request signature is not valid.")
     return params
+
+
+def we_rang(params: dict[str, str]) -> bool:
+    """A call the assistant made, by Twilio's word, which the signature covers."""
+    return params.get("Direction", "").startswith("outbound")
+
+
+def line_of(params: dict[str, str]) -> str:
+    """The business's number: the one dialled, or on a call the assistant made, the one it
+    calls from."""
+    return params.get("From" if we_rang(params) else "To", "")
 
 
 SignedParams = Annotated[dict[str, str], Depends(signed_params)]
@@ -214,6 +226,7 @@ def connect(
     greeting: str,
     *,
     keypad: bool = False,
+    line: str | None = None,
 ) -> str:
     return provider.connect(
         greeting=greeting,
@@ -222,7 +235,57 @@ def connect(
         relay_url=socket_origin(settings) + RELAY_PATH,
         action_url=settings.origin + ACTION_PATH,
         keypad=keypad,
+        line=line,
     )
+
+
+@router.post("/outbound/{call_id}")
+async def customer_answered(
+    call_id: UUID,
+    params: SignedParams,
+    database: AppDatabase,
+    provider: Calls,
+    settings: AppSettings,
+) -> Response:
+    """Someone, or a machine, answered a call we made. Twilio asks what to do."""
+    own, sid = params.get("From", ""), params.get("CallSid", "")
+    business = await calls.find(database, own) if we_rang(params) else None
+    if business is None or not CALL_SID.match(sid):
+        return xml(provider.hang_up())
+    found = await outbound_calls.answered(
+        database,
+        business,
+        call_id,
+        own=own,
+        provider_call_id=sid,
+        number=params.get("To", ""),
+        by=params.get("AnsweredBy", ""),
+    )
+    if found is None:
+        return xml(provider.hang_up())
+    if found.voicemail:
+        return xml(provider.say_and_hang_up(found.voicemail, language=business.language))
+    greeting = found.greeting or business.greeting
+    return xml(connect(provider, settings, business, greeting, keypad=True, line=own))
+
+
+@router.post("/outbound-status/{call_id}")
+async def outbound_ended(call_id: UUID, params: SignedParams, database: AppDatabase) -> Response:
+    """How a call we made ended, whether or not anyone answered."""
+    own, sid = params.get("From", ""), params.get("CallSid", "")
+    tenant_id = await calls.owner_of(database, own) if we_rang(params) else None
+    status, seconds = params.get("CallStatus", ""), params.get("CallDuration", "")
+    if tenant_id is not None and CALL_SID.match(sid):
+        await outbound_calls.ended(database, tenant_id, call_id, status)
+        # Usually closed already, when the live conversation ended.
+        await calls.call_ended(
+            database,
+            own,
+            call_id=sid,
+            failed=status == "failed",
+            seconds=int(seconds) if seconds.isdigit() else None,
+        )
+    return Response(status_code=204)
 
 
 @router.post("/connect-action")
@@ -232,7 +295,7 @@ async def conversation_ended(
     """Twilio asks what to do once the live conversation is over."""
     status = params.get("SessionStatus", "")
     log.info("call_session_ended", status=status, error_code=params.get("ErrorCode"))
-    dialled, call_sid = params.get("To", ""), params.get("CallSid", "")
+    dialled, call_sid = line_of(params), params.get("CallSid", "")
     passed = handoff(params)
     if status != "failed" and passed.get("kind") == "transfer":
         number = await calls.transfer_target(
@@ -242,7 +305,10 @@ async def conversation_ended(
             log.info("call_transferring")
             return xml(
                 provider.transfer(
-                    number=number, action_url=settings.origin + DIAL_PATH, ring_seconds=RING_SECONDS
+                    number=number,
+                    action_url=settings.origin + DIAL_PATH,
+                    ring_seconds=RING_SECONDS,
+                    shown=dialled if we_rang(params) else None,
                 )
             )
         return await taken_back(params, database, provider, settings)
@@ -273,7 +339,7 @@ async def message_by_speech(
     params: SignedParams, database: AppDatabase, provider: Calls
 ) -> Response:
     """What the caller said after the live connection failed, as Twilio recognised it."""
-    dialled, call_sid = params.get("To", ""), params.get("CallSid", "")
+    dialled, call_sid = line_of(params), params.get("CallSid", "")
     words = " ".join(params.get("SpeechResult", "").split())[:4000]
     business = await calls.find(database, dialled)
     language = business.language if business else "en-US"
@@ -293,7 +359,7 @@ async def transfer_ended(
     """The owner's phone was rung. If they talked, the call is over; if not, it comes back."""
     answered = params.get("DialCallStatus") == "completed"
     log.info("call_transfer_ended", answered=answered, status=params.get("DialCallStatus"))
-    dialled, call_sid = params.get("To", ""), params.get("CallSid", "")
+    dialled, call_sid = line_of(params), params.get("CallSid", "")
     await calls.transfer_ended(database, dialled, call_sid, answered=answered)
     # The caller may have hung up while the owner's phone was ringing.
     if answered or params.get("CallStatus") == "completed":
@@ -306,13 +372,15 @@ async def taken_back(
     params: dict[str, str], database: Database, provider: CallProvider, settings: Settings
 ) -> Response:
     """The assistant takes the call again, to take a message."""
-    dialled, call_sid = params.get("To", ""), params.get("CallSid", "")
+    dialled, call_sid = line_of(params), params.get("CallSid", "")
     await calls.transfer_ended(database, dialled, call_sid, answered=False)
     business = await calls.find(database, dialled)
     if business is None:
         await calls.call_ended(database, dialled, call_id=call_sid, failed=False, seconds=None)
         return xml(provider.hang_up())
     sorry = calls.NOT_ANSWERED[business.language.split("-")[0]]
+    if we_rang(params):
+        return xml(connect(provider, settings, business, sorry, keypad=True, line=dialled))
     return xml(connect(provider, settings, business, sorry))
 
 

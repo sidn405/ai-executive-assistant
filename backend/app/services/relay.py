@@ -8,6 +8,7 @@ connection can carry on where it left off.
 
 import asyncio
 import json
+import re
 from collections.abc import Awaitable, Callable
 from dataclasses import asdict, dataclass, field
 from typing import Any
@@ -16,11 +17,12 @@ from uuid import UUID
 import structlog
 from redis.asyncio import Redis
 
+from app.agents.instructions import Channel
 from app.auth.tenancy import OpensBusiness, SelectedBusiness
 from app.database import Database
 from app.errors import AppError
 from app.integrations.ports import CallProvider, Embedder, LanguageModel, Started
-from app.services import calls, owner_line, owner_tools, spending, turns
+from app.services import call_consents, calls, owner_line, owner_tools, spending, turns
 from app.services.card_payments import PayLinks
 
 log = structlog.get_logger()
@@ -50,6 +52,18 @@ SORRY = {
     "en": "Sorry, I couldn't get that answer just now. Could you say that again?",
     "es": "Lo siento, no pude obtener esa respuesta. ¿Podría repetirlo?",
 }
+
+STOPPED = {
+    "en": "You won't get any more calls from us. Goodbye.",
+    "es": "No recibirá más llamadas nuestras. Adiós.",
+}
+
+# Without Claude, plain words are enough to stop calls we made.
+WANTS_NONE = re.compile(
+    r"\b(stop|quit|don'?t|do not|never|no more)\b.{0,20}\bcall|take me off|remove me"
+    r"|no me llame|dejen? de llamar|no m[aá]s llamadas",
+    re.I,
+)
 
 Speak = Callable[[str, bool], Awaitable[None]]  # text, and whether the reply is finished
 HandOver = Callable[[str], Awaitable[None]]  # ends the live conversation, passing this on
@@ -94,6 +108,8 @@ class LiveCall:
         self._business: calls.Business | None = None
         self._line: OpensBusiness | None = None
         self._owner = False  # the owner, after their PIN
+        self._channel: Channel = "phone"
+        self._customer: str | None = None  # on a call we made: the number that was rung
         self._key = ""
         self._state = State("")
         self._reply: asyncio.Task[None] | None = None
@@ -122,6 +138,11 @@ class LiveCall:
             self._line = SelectedBusiness(
                 self._database, business.tenant_id, owner_id, event.call_sid
             )
+            self._channel = "owner"
+        else:
+            self._customer = await calls.number_we_rang(self._line, event.call_sid)
+            if self._customer is not None:
+                self._channel = "outbound"
         self._key = f"t:{business.tenant_id}:call:{event.session_id}"
         saved = await self._redis.get(self._key)
         self._call_sid = event.call_sid
@@ -154,6 +175,9 @@ class LiveCall:
         if not text.strip():
             return
         if self._state.taking_message:
+            if self._customer is not None and WANTS_NONE.search(text):
+                await self._stop_calls(self._customer, f"They said: {text}")
+                return
             await self._take(text)
             return
         received = asyncio.get_running_loop().time()
@@ -173,7 +197,7 @@ class LiveCall:
                 UUID(self._state.conversation_id),
                 text,
                 notes,
-                "owner" if self._owner else "phone",
+                self._channel,
                 self._embedder,
                 self._pay_links,
             )
@@ -190,7 +214,11 @@ class LiveCall:
 
     async def pressed(self, digit: str) -> None:
         """A key on the owner's line: 1 makes the change that was read out, 2 drops it. This is
-        the only way a change is made, so the assistant can't make one by itself."""
+        the only way a change is made, so the assistant can't make one by itself. On a call we
+        made, 9 stops them all, whatever the assistant is doing."""
+        if self._customer is not None and digit == "9":
+            await self._stop_calls(self._customer, "They pressed 9 to stop calls.")
+            return
         if not self._owner or digit not in ("1", "2"):
             return
         assert self._line is not None  # noqa: S101 - set by start()
@@ -220,6 +248,20 @@ class LiveCall:
         )
         await self._save()
         await self._speak(said, True)
+
+    async def _stop_calls(self, number: str, why: str) -> None:
+        assert self._line is not None  # noqa: S101 - set by start()
+        await self._stop_reply()
+        said = STOPPED[self._language]
+        async with self._line.open("member") as access:
+            await call_consents.customer_stops(access, number)
+            await calls.add_words(
+                access,
+                UUID(self._state.conversation_id),
+                [("user", NOTE + why), ("assistant", said)],
+            )
+        await self._speak(said, True)
+        await self._hand_over(json.dumps({"kind": "end", "reason": "finished"}))
 
     async def interrupted(self, heard: str) -> None:
         """The caller talked over the reply. Only `heard` reached them."""

@@ -15,7 +15,7 @@ from pydantic import ValidationError
 from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
 
-from app.agents.summaries import DESCRIPTION, SUMMARY_RULES, TOOL, Summary
+from app.agents.summaries import DESCRIPTION, SUMMARY_RULES, TOOL, WE_CALLED, Summary
 from app.auth.tenancy import Access
 from app.database import Database
 from app.errors import AppError
@@ -74,10 +74,18 @@ async def summarise(
         questions = await access.session.scalar(select(Assistant.intake_questions)) or []
 
     if not transcript:
-        summary, source = _fixed("The caller hung up before saying anything."), "silent"
+        summary, source = (
+            _fixed(
+                "The caller hung up before saying anything."
+                if call.direction == "inbound"
+                else "They hung up before saying anything."
+            ),
+            "silent",
+        )
     else:
         try:
-            summary = await _ask(line, model, limits, call_id, transcript, questions)
+            made = call.direction == "outbound"
+            summary = await _ask(line, model, limits, call_id, transcript, questions, made=made)
             source = "claude" if model.provider == "anthropic" else "mock"
         except (ModelError, AppError, ValidationError) as error:
             final = attempt >= GIVE_UP_AFTER or isinstance(error, AppError)
@@ -135,7 +143,10 @@ async def _ask(
     call_id: UUID,
     transcript: str,
     questions: Sequence[str],
+    *,
+    made: bool = False,
 ) -> Summary:
+    text = f"{WE_CALLED if made else ''}<transcript>\n{transcript}\n</transcript>"
     request = ModelRequest(
         SUMMARY_RULES,
         "<business_settings>\n"
@@ -145,7 +156,7 @@ async def _ask(
         [
             {
                 "role": "user",
-                "content": [{"type": "text", "text": f"<transcript>\n{transcript}\n</transcript>"}],
+                "content": [{"type": "text", "text": text}],
             }
         ],
     )
@@ -230,9 +241,12 @@ async def _save(line: CallerLine, call_id: UUID, summary: Summary, source: str) 
             and not (quoted and decision.kind == "quote")
         )
         requests = [(d.kind, d.details) for d in summary.owner_decisions]
-        await leads.from_call(session, access.tenant_id, call, requests)
+        # We called an existing customer: that is no new lead, and no caller left the message.
+        they_called = call.direction == "inbound"
+        if they_called:
+            await leads.from_call(session, access.tenant_id, call, requests)
         await tasks.from_call(session, access.tenant_id, call, requests)
-        if summary.message:
+        if summary.message and they_called:
             await happened(session, access.tenant_id, "caller_message", call_id)
         if summary.caller_name and call.customer_id:
             # Only a name the customer did not have: one caller's words never replace another's.
@@ -307,8 +321,13 @@ async def email_owner(
             for start, title, status in held
         ]
         quote = (drafted[0], money(drafted[1], drafted[2])) if drafted else None
+        called = None
+        if call.direction == "outbound":
+            called = await session.scalar(
+                select(Customer.display_name).where(Customer.id == call.customer_id)
+            )
         subject, text = _email(
-            business or "your business", call, summary, approvals, times, origin, quote
+            business or "your business", call, summary, approvals, times, origin, quote, called
         )
         for user_id, email in owners:
             await mailer.send(
@@ -326,11 +345,19 @@ def _email(
     held: Sequence[tuple[str, str, str]],
     origin: str,
     quote: tuple[UUID, str] | None = None,
+    customer: str | None = None,
 ) -> tuple[str, str]:
-    who = summary.caller_name or call.from_number or "a caller who withheld their number"
+    who = (
+        customer or summary.caller_name or call.from_number or "a caller who withheld their number"
+    )
     who = " ".join(who.split())[:100]  # the caller's words: one line, never a header
-    subject = f"{'URGENT: ' if summary.urgent else ''}Call from {who}"
-    lines = [f"{business} had a call from {who}."]
+    made = call.direction == "outbound"
+    subject = f"{'URGENT: ' if summary.urgent else ''}Call {'to' if made else 'from'} {who}"
+    lines = [
+        f"The assistant at {business} called {who}, as approved."
+        if made
+        else f"{business} had a call from {who}."
+    ]
     if call.from_number:
         lines.append(f"Number: {call.from_number}")
     if call.duration_seconds:  # 0 when the message was taken without the assistant

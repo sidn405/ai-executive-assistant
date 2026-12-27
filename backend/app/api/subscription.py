@@ -39,6 +39,9 @@ class Plan(FromService):
     zapier: bool = Field(
         description="Whether it can be connected to Zapier; false while this site can't"
     )
+    outbound_calls: bool = Field(
+        description="Whether the assistant can call customers; false while this site can't"
+    )
     newsletter_emails: int = Field(
         description="Emails of newsletters and flyers each month, one for each person; 0 for none"
     )
@@ -53,6 +56,7 @@ def present_plan(plan: PlanModel, request: Request) -> Plan:
         update={
             "quickbooks": plan.quickbooks and ready,
             "zapier": plan.zapier and resources.zapier is not None,
+            "outbound_calls": plan.outbound_calls and resources.outbound,
         }
     )
 

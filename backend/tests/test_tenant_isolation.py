@@ -268,6 +268,22 @@ ROWS: dict[str, Callable[[Business], dict[str, Any]]] = {
         "depth": 1,
         "due_at": datetime(2027, 1, 1, tzinfo=UTC),
     },
+    "call_consents": lambda b: {
+        "number": "+13125550142",
+        "status": "agreed",
+        "how": "In person",
+        "timezone": "America/Chicago",
+        "agreed_at": datetime(2027, 1, 1, tzinfo=UTC),
+    },
+    "outbound_rules": lambda b: {},
+    "outbound_calls": lambda b: {
+        "customer_id": b.customer_id,
+        "number": "+13125550142",
+        "purpose": "invoice",
+        "document_id": b.document_id,
+        "call_id": b.call_id,
+        "appointment_id": None,
+    },
     "newsletter_subscriptions": lambda b: {
         "id": b.subscription_id,
         "email": "a@example.com",
@@ -735,6 +751,8 @@ async def test_application_role_has_only_the_expected_rights(database: Database)
     # Who asked to stop is never forgotten, and what was sent counts towards the plan's limit.
     expected |= {"newsletter_subscriptions": read_write, "newsletter_sends": read_write}
     expected |= {"newsletter_pauses": read_write}  # lifted, never deleted
+    # Who agreed to calls, and each call made: kept as the record of what was allowed.
+    expected |= {t: read_write for t in ("call_consents", "outbound_rules", "outbound_calls")}
     expected |= {"platform_access_log": {"SELECT", "INSERT"}}
     expected |= {"messages": {"SELECT", "INSERT"}, "usage_events": {"SELECT", "INSERT"}}
     async with database._engine.connect() as connection:

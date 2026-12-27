@@ -46,6 +46,7 @@ async def test_a_visitor_sees_every_plan_cheapest_first(visitor: AsyncClient) ->
         "supplies",
         "quickbooks",
         "zapier",
+        "outbound_calls",
         "newsletter_emails",
     }
     assert [p["newsletter_emails"] for p in found["plans"]] == [0, 1000, 5000, 10000]

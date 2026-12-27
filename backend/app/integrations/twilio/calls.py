@@ -5,12 +5,17 @@ import secrets
 from collections.abc import Mapping
 from typing import Any
 
+from twilio.base.exceptions import TwilioRestException
 from twilio.request_validator import RequestValidator
 from twilio.rest import Client
 from twilio.twiml.voice_response import VoiceResponse
 
-from app.integrations.ports import Voice
+from app.integrations.ports import CallRefused, Voice
 from app.integrations.twilio.voices import twilio_voice
+
+RING_SECONDS = 25  # short of most voicemail that never answers; long enough to reach a phone
+MOST_SECONDS = 600  # an outbound call ends by itself, whatever happens
+MACHINE_SECONDS = 20  # to hear out a voicemail greeting
 
 
 class TwilioCalls:
@@ -60,12 +65,13 @@ class TwilioCalls:
         relay_url: str,
         action_url: str,
         keypad: bool = False,
+        line: str | None = None,
     ) -> str:
         """ConversationRelay turns speech into text for us, and our text back into speech."""
         response = VoiceResponse()
         connect = response.connect(action=action_url)
         chosen = twilio_voice(language, voice)
-        connect.conversation_relay(
+        relay = connect.conversation_relay(
             tts_provider=chosen[0] if chosen else None,
             voice=chosen[1] if chosen else None,
             url=relay_url,
@@ -77,6 +83,8 @@ class TwilioCalls:
             application_reconnect="true",
             dtmf_detection="true" if keypad else None,
         )
+        if line:
+            relay.parameter(name="line", value=line)
         return str(response)
 
     def hang_up(self) -> str:
@@ -110,11 +118,38 @@ class TwilioCalls:
         gather.say(prompt, language=language)
         return str(response)
 
-    def transfer(self, *, number: str, action_url: str, ring_seconds: int) -> str:
+    def transfer(
+        self, *, number: str, action_url: str, ring_seconds: int, shown: str | None = None
+    ) -> str:
         # Without callerId, the owner's phone shows the caller's own number.
         response = VoiceResponse()
-        response.dial(number, action=action_url, timeout=ring_seconds)
+        response.dial(number, action=action_url, timeout=ring_seconds, caller_id=shown)
         return str(response)
+
+    async def place_call(self, *, to: str, line: str, answer_url: str, status_url: str) -> str:
+        if self.name == "mock":
+            return "CA-MOCK"  # labelled: nobody was rung
+        try:
+            return await asyncio.to_thread(self._place, to, line, answer_url, status_url)
+        except TwilioRestException as error:
+            if 400 <= error.status < 500:
+                raise CallRefused from error
+            raise  # it may have been placed all the same
+
+    def _place(self, to: str, line: str, answer_url: str, status_url: str) -> str:
+        username, password = self._api_key or (self._account_sid, self._token)
+        call = Client(username, password, self._account_sid).calls.create(
+            to=to,
+            from_=line,
+            url=answer_url,
+            status_callback=status_url,
+            timeout=RING_SECONDS,
+            time_limit=MOST_SECONDS,
+            # So a voicemail hears one short message, after its greeting, and no private matter.
+            machine_detection="DetectMessageEnd",
+            machine_detection_timeout=MACHINE_SECONDS,
+        )
+        return str(call.sid)
 
     async def point_number(
         self, e164: str, *, voice_url: str, fallback_url: str | None, keep_fallback: bool = False

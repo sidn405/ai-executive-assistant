@@ -116,6 +116,14 @@ OWNER_TOOLS = catalog(
 )
 
 
+# On calls with customers, and not a choice of the business's: nobody can switch off that someone
+# asks for no more calls, and the assistant must know why it rang them.
+CALL_TOOLS = catalog(
+    Tool("stop_calls", "Take a number off your call list when they ask", "internal_write"),
+    Tool("get_call_details", "Look up why it is calling", "read"),
+)
+
+
 def effective_mode(tool: Tool, stored: Mapping[str, str]) -> Mode:
     """The mode to apply, whatever the database holds.
 

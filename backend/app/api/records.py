@@ -28,7 +28,10 @@ class Summary(BaseModel):
 class CallItem(BaseModel):
     id: UUID
     started_at: datetime
-    from_number: str | None = Field(description="None when the caller withheld it")
+    direction: Literal["inbound", "outbound"]
+    from_number: str | None = Field(
+        description="None when the caller withheld it. On an outbound call, the number called"
+    )
     owner: bool = Field(description="The owner on their own line, not a caller")
     customer_id: UUID | None
     customer_name: str | None
@@ -86,6 +89,7 @@ def call_item(row: service.CallRow) -> dict[str, object]:
     return {
         "id": call.id,
         "started_at": call.created_at,
+        "direction": call.direction,
         "from_number": call.from_number,
         "owner": call.owner_id is not None,
         "customer_id": call.customer_id,

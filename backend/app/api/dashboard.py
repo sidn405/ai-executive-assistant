@@ -110,6 +110,7 @@ class Briefing(FromService):
     requests: int = Field(description="Requests from calls waiting for a decision")
     quotes: int = Field(description="Drafted by the assistant, still drafts")
     orders: int = Field(description="Orders to suppliers waiting for approval")
+    calls_to_approve: int = Field(description="Calls to customers waiting for approval")
 
 
 class DashboardSummary(FromService):

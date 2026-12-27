@@ -27,6 +27,7 @@ from app.api import (
     leads,
     newsletters,
     numbers,
+    outbound_calls,
     owner_line,
     payments,
     platform_admin,
@@ -72,6 +73,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 card_payments=resources.card_payments,
                 quickbooks=resources.quickbooks,
                 zapier=resources.zapier,
+                calls=resources.calls if resources.outbound else None,
             )
             worker = asyncio.create_task(outbox.run())
         try:
@@ -108,6 +110,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     v1.include_router(owner_line.router)
     v1.include_router(numbers.router)
     v1.include_router(records.router)
+    v1.include_router(outbound_calls.router)
     v1.include_router(customers.router)
     v1.include_router(leads.router)
     v1.include_router(tasks.router)
