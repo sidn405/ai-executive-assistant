@@ -28,6 +28,7 @@ async def main() -> None:
             card_payments=resources.card_payments,
             quickbooks=resources.quickbooks,
             zapier=resources.zapier,
+            calls=resources.calls if resources.outbound else None,
         ).run()
     finally:
         await resources.close()

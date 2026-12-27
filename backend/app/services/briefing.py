@@ -30,6 +30,7 @@ from app.models import (
     CallSummary,
     Customer,
     Membership,
+    OutboundCall,
     SupplyOrder,
     Task,
     User,
@@ -72,6 +73,7 @@ class Briefing:
     requests: int
     quotes: int
     orders: int  # to suppliers
+    calls_to_approve: int  # to customers
 
 
 async def queue_emails(database: Database, tenant_id: UUID, day: date) -> None:
@@ -167,7 +169,7 @@ async def gather(access: Access, profile: BusinessProfile, local: datetime) -> B
             )
             .select_from(Call)
             .outerjoin(CallSummary, CallSummary.call_id == Call.id)
-            .where(Call.created_at >= since, Call.owner_id.is_(None))
+            .where(Call.created_at >= since, Call.owner_id.is_(None), Call.direction == "inbound")
         )
     ).one()
     new_customers = await session.scalar(
@@ -189,6 +191,9 @@ async def gather(access: Access, profile: BusinessProfile, local: datetime) -> B
         )
     )
     orders = await session.scalar(select(func.count()).where(SupplyOrder.status == "draft"))
+    calls_to_approve = await session.scalar(
+        select(func.count()).where(OutboundCall.status == "waiting")
+    )
     return Briefing(
         business=profile.display_name,
         day=local.date(),
@@ -204,6 +209,7 @@ async def gather(access: Access, profile: BusinessProfile, local: datetime) -> B
         requests=requests or 0,
         quotes=quotes or 0,
         orders=orders or 0,
+        calls_to_approve=calls_to_approve or 0,
     )
 
 
@@ -261,6 +267,7 @@ def write(b: Briefing, origin: str) -> tuple[str, str]:
         (b.requests, "request from a call", "requests from calls", "messages"),
         (b.quotes, "quote the assistant drafted", "quotes the assistant drafted", "quotes"),
         (b.orders, "supply order", "supply orders", "supplies"),
+        (b.calls_to_approve, "call to a customer", "calls to customers", "outbound"),
     ]
     if any(number for number, *_ in waiting):
         lines += ["", "Waiting for your decision:"]

@@ -23,7 +23,7 @@ def read(raw: str) -> CallEvent:
                 session_id=_text(message["sessionId"]),
                 call_sid=_text(message["callSid"]),
                 account_sid=_text(message["accountSid"]),
-                dialled=_text(message["to"]),
+                dialled=_text(_line(message)),
                 reconnected=message.get("connectionType") == "reconnect",
             )
         if kind == "prompt" and message.get("last", True):
@@ -35,6 +35,12 @@ def read(raw: str) -> CallEvent:
         return Other(str(kind) if kind != "prompt" else "partial_prompt")
     except (ValueError, KeyError, TypeError) as error:
         raise Malformed from error
+
+
+def _line(message: Any) -> Any:
+    """The business's number. On a call the assistant made, `to` is the customer's, so our own
+    reply that opened the conversation names the business's."""
+    return (message.get("customParameters") or {}).get("line") or message["to"]
 
 
 def _text(value: Any) -> str:

@@ -34,6 +34,9 @@ class MockModel:
         if any(tool.name == NEWSLETTER_TOOL for tool in request.tools):
             yield ModelReply([practice_newsletter(request)], "tool_use")
             return
+        if any(tool.name == CHECK_TOOL for tool in request.tools):
+            yield ModelReply([practice_check(request)], "tool_use")
+            return
         call = self._next_lookup(request)
         if call:
             name, arguments = call
@@ -98,6 +101,17 @@ def practice_summary(request: ModelRequest) -> Block:
         "urgent": False,
     }
     return {"type": "tool_use", "id": f"mock_{uuid4().hex}", "name": SUMMARY_TOOL, "input": summary}
+
+
+CHECK_TOOL = "record_check"
+SELLING = re.compile(r"\b(sell|sale|offer|discount|deal|promot\w*|special|upgrade)\b", re.I)
+
+
+def practice_check(request: ModelRequest) -> Block:
+    """Only a few words, so that a refusal can be tried. Claude reads the whole reason."""
+    selling = SELLING.search(request.messages[-1]["content"][0]["text"])
+    verdict = {"verdict": "selling" if selling else "service"}
+    return {"type": "tool_use", "id": f"mock_{uuid4().hex}", "name": CHECK_TOOL, "input": verdict}
 
 
 NEWSLETTER_TOOL = "draft_newsletter"

@@ -13,16 +13,20 @@ from uuid import UUID
 
 import structlog
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
+from sqlalchemy import exists, select
 
 from app.agents.instructions import Channel
-from app.agents.tools import CALL_CONTROLS, OWNER_TOOLS, TOOLS
+from app.agents.tools import CALL_CONTROLS, CALL_TOOLS, OWNER_TOOLS, TOOLS
 from app.auth.tenancy import Access
 from app.integrations.ports import Embedder, ToolDefinition
+from app.models import Call, CallConsent
 from app.services import (
     answering,
     bookings,
+    call_consents,
     customer_emails,
     lookups,
+    outbound_calls,
     owner_tools,
     payment_link_drafts,
     quote_drafts,
@@ -32,6 +36,7 @@ from app.services.card_payments import PayLinks
 from app.services.lookups import Facts
 
 log = structlog.get_logger()
+PHONE = ("phone", "outbound")  # calls with customers, whoever rang
 
 Phrase = Annotated[
     str,
@@ -64,6 +69,10 @@ class Search(Nothing):
 
 class Ending(Nothing):
     reason: Literal["finished", "spam"]
+
+
+class CallDetailsWanted(Nothing):
+    speaking_with_customer: bool
 
 
 class QuoteItem(ServiceName):
@@ -141,6 +150,10 @@ class Context:
     embedder: Embedder | None = None
     pay_links: PayLinks | None = None  # None: customers can't pay online
 
+    @property
+    def on_phone(self) -> bool:
+        return self.channel in PHONE
+
 
 @dataclass(frozen=True)
 class CallAction:
@@ -196,7 +209,9 @@ async def _transfer(access: Access, given: Transfer, _: Context) -> Outcome:
     )
 
 
-async def _end(access: Access, given: Ending, _: Context) -> Outcome:
+async def _end(access: Access, given: Ending, context: Context) -> Outcome:
+    if context.channel == "outbound":  # we rang them: they are never spam
+        given = Ending(reason="finished")
     if given.reason == "spam" and not (await answering.get_rules(access)).screen_spam:
         return Outcome("Spam screening is off. Take a message instead.", is_error=True)
     return Outcome(
@@ -263,7 +278,7 @@ ABILITIES = {
             given.service,
             given.start,
             given.notes,
-            phone=context.channel == "phone",
+            phone=context.on_phone,
             conversation_id=context.conversation_id,
             now=context.now,
         ),
@@ -280,7 +295,7 @@ ABILITIES = {
             access,
             [(item.service, item.quantity, item.size) for item in given.items],
             given.notes,
-            phone=context.channel == "phone",
+            phone=context.on_phone,
             conversation_id=context.conversation_id,
         ),
         waits_for_owner=True,
@@ -296,7 +311,7 @@ ABILITIES = {
             given.subject,
             given.body,
             given.email,
-            phone=context.channel == "phone",
+            phone=context.on_phone,
             conversation_id=context.conversation_id,
         ),
         waits_for_owner=True,
@@ -311,7 +326,7 @@ ABILITIES = {
             access,
             given.invoice,
             context.pay_links,
-            phone=context.channel == "phone",
+            phone=context.on_phone,
             conversation_id=context.conversation_id,
         ),
         waits_for_owner=True,
@@ -421,23 +436,69 @@ OWNER_ABILITIES = {
 }
 
 
+async def _stop_calls(access: Access, _: Nothing, context: Context) -> Facts:
+    number = await access.session.scalar(
+        select(Call.from_number).where(Call.conversation_id == context.conversation_id)
+    )
+    if number is None:
+        return {"done": False, "note": "Their number is withheld. Take it down for the owner."}
+    await call_consents.customer_stops(access, number)
+    return {
+        "done": True,
+        "result": "This number gets no more calls from the assistant. Tell them so, and say "
+        "goodbye if there is nothing else.",
+    }
+
+
+CALL_ABILITIES = {
+    "stop_calls": Ability(
+        "Takes the number on this call off the list of those the business's assistant may ring. "
+        "Use it at once when the person says they want no more calls.",
+        Nothing,
+        _stop_calls,
+    ),
+    "get_call_details": Ability(
+        "Who this call is to and the facts it is about, from the records. Set "
+        "speaking_with_customer to true only after the person said they are the customer.",
+        CallDetailsWanted,
+        lambda access, given, context: outbound_calls.details(
+            access,
+            context.conversation_id,
+            speaking_with_customer=given.speaking_with_customer,
+        ),
+    ),
+}
+
+
+def _definition(key: str, ability: Ability) -> ToolDefinition:
+    return ToolDefinition(key, ability.description, ability.arguments.model_json_schema())
+
+
+def _on_calls(name: str, channel: Channel) -> bool:
+    return channel == "outbound" or (channel == "phone" and name == "stop_calls")
+
+
 async def offered(
     access: Access, channel: Channel = "dashboard", pay_links: PayLinks | None = None
 ) -> list[ToolDefinition]:
     """The tools to tell the model about: only those that may run."""
     if channel == "owner":
-        return [
-            ToolDefinition(key, ability.description, ability.arguments.model_json_schema())
-            for key, ability in OWNER_ABILITIES.items()
-        ]
+        return [_definition(key, ability) for key, ability in OWNER_ABILITIES.items()]
     modes = await get_permissions_by_key(access)
-    return [
-        ToolDefinition(key, ability.description, ability.arguments.model_json_schema())
+    tools = [
+        _definition(key, ability)
         for key, ability in ABILITIES.items()
         if _runs(ability, modes[key])
-        and (channel == "phone" or key not in CALL_CONTROLS)
+        and (channel in PHONE or key not in CALL_CONTROLS)
         and (pay_links is not None or key != "draft_payment_link")
     ]
+    # Someone who calls in can ask for it too, at a business that has ever called anyone.
+    if channel == "outbound" or (
+        channel == "phone"
+        and await access.session.scalar(select(exists().select_from(CallConsent)))
+    ):
+        tools += [_definition(k, a) for k, a in CALL_ABILITIES.items() if _on_calls(k, channel)]
+    return tools
 
 
 def _runs(ability: Ability, mode: str) -> bool:
@@ -457,13 +518,16 @@ async def run(
         # Checked again on every call, like a permission: they may no longer be an owner.
         ability = OWNER_ABILITIES.get(name) if access.role == "owner" else None
         known = ability is not None and name in OWNER_TOOLS
+    elif name in CALL_TOOLS:
+        ability, known = CALL_ABILITIES.get(name), _on_calls(name, channel)
     else:
         ability = ABILITIES.get(name)
-        known = name in TOOLS and (name not in CALL_CONTROLS or channel == "phone")
+        known = name in TOOLS and (name not in CALL_CONTROLS or channel in PHONE)
     if ability is None or not known:
         return Outcome("There is no such tool.", is_error=True)
     # Under "ask" only tools whose whole effect is to wait for the owner's decision run.
-    if channel != "owner" and not _runs(ability, (await get_permissions_by_key(access))[name]):
+    chosen = channel != "owner" and name not in CALL_TOOLS
+    if chosen and not _runs(ability, (await get_permissions_by_key(access))[name]):
         log.info("tool_refused", tool=name)
         return Outcome(
             "The owner has not allowed this. Say you need to check with the owner.", is_error=True

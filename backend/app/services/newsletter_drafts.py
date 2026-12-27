@@ -23,8 +23,8 @@ from app.integrations.ports import (
 )
 from app.models import BusinessProfile, Service
 from app.services import lookups, newsletters, spending
+from app.services.model_failures import FAILURES
 from app.services.newsletters import Kind
-from app.services.turns import FAILURES
 
 log = structlog.get_logger()
 TOOLS = [ToolDefinition(TOOL, DESCRIPTION, Draft.model_json_schema())]

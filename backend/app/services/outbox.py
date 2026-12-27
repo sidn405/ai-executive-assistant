@@ -35,6 +35,7 @@ NEWSLETTER_BATCH = "newsletter_batch"
 NEWSLETTER_TEST = "newsletter_test"
 QUICKBOOKS_INVOICE = "quickbooks_invoice"  # after an invoice is issued, paid or voided
 ZAPIER_EVENT = "zapier_event"
+OUTBOUND_CALL = "outbound_call"  # an approved call to a customer, at its time
 # The caller's last words can still be being stored when Twilio reports the end of the call.
 SUMMARY_DELAY = timedelta(seconds=15)
 AccountEmailPurpose = Literal["verify", "reset", "password_changed"]
@@ -224,6 +225,23 @@ async def enqueue_zapier_event(
             kind=ZAPIER_EVENT,
             payload={"hook_id": str(hook_id), "event": event, "subject_id": str(subject_id)},
             dedupe_key=f"{hook_id}:{subject_id}",
+        )
+        .on_conflict_do_nothing(index_elements=["tenant_id", "kind", "dedupe_key"])
+    )
+
+
+async def enqueue_outbound_call(
+    session: AsyncSession, tenant_id: UUID, call_id: UUID, due_at: datetime
+) -> None:
+    """One job per call and time. The call's own record decides whether it is dialled."""
+    await session.execute(
+        pg_insert(OutboxEvent)
+        .values(
+            tenant_id=tenant_id,
+            kind=OUTBOUND_CALL,
+            payload={"call_id": str(call_id)},
+            dedupe_key=f"{call_id}:{due_at.isoformat()}",
+            available_at=due_at,
         )
         .on_conflict_do_nothing(index_elements=["tenant_id", "kind", "dedupe_key"])
     )

@@ -120,6 +120,15 @@ Request bodies are limited to 4 MB, except an uploaded document (14 MB, a 10 MB 
 | `POST /supplies/orders`, `PUT /supplies/orders/{id}` | Admin | `lines` and `note`; `supplier_id` for a new one. A draft: nothing is sent. `409 already_decided` |
 | `POST /supplies/orders/{id}/approve` | Owner | `{"seen"}`. By email it is sent; by phone or online it records that the owner placed it. `409` `order_changed`, `already_decided`, `email_needed`; `429 too_many_orders` past 20 emailed in a day |
 | `POST /supplies/orders/{id}/discard` | Admin | It is never sent. Works on any plan |
+| `GET /outbound-calls` | Admin | Whether the site and the plan have calls to customers, whether it is a practice line, the number they come from, the calling hours, and the calls: those to come, then the latest 100. One that waits has its `opening` words, any `problem`, and `seen` |
+| `PUT /outbound-calls/rules` | Owner | Calling hours by the customer's clock (8 AM to 8 PM at the widest), weekends, and the most calls a day |
+| `GET /outbound-calls/people` | Admin | Customers' numbers and what each agreed to. `q` is part of a name or number |
+| `POST /outbound-calls/people/agreed` | Admin | Records an agreement: `number`, `how`, `timezone`, `confirmed`. After "no more calls": `409 asked_to_stop` unless `again`, owners only |
+| `POST /outbound-calls/people/remove` | Admin | Takes a number off and cancels calls waiting for it |
+| `GET /outbound-calls/subjects` | Admin | A customer's coming appointments and unpaid invoices |
+| `POST /outbound-calls` | Admin | Prepares a call; nobody is called. `422` `objective_selling`, `objective_harmful`, `objective_unclear`; `402 call_plan`; `409 call_…` for any other check that fails |
+| `POST /outbound-calls/{id}/approve` | Owner | With `seen`; `409 call_changed` if it isn't what was seen. Dialled now or when calling hours next open |
+| `POST /outbound-calls/{id}/cancel` | Admin | Until it is dialled |
 | `GET /integrations` | Admin | QuickBooks: `mode` (`off`, `mock`, `sandbox`, `live`), whether the plan has it, the company, `problem`, how many invoices wait, and those that failed and why. Zapier: `app_url`, the key's last four characters, when it was last used and what its Zaps are told of. Also counts of calendars and phone numbers |
 | `POST /integrations/quickbooks/sign-in` | Owner | `{"url"}`, where the browser goes; Intuit sends it back to `/integrations/quickbooks/callback`. `402 plan_no_quickbooks`; `409` `quickbooks_not_set_up`, `quickbooks_connected` |
 | `POST /integrations/quickbooks/send` | Admin | Tries again every invoice that isn't there. `409 not_connected` |
@@ -200,4 +209,3 @@ past 200 requests in 10 minutes for one business.
 |---|---|
 | 2 | `/webhooks/twilio/status`, `/notifications` |
 | 3 | Reading an inbox (P7) |
-| 4 | `/outbound-calls` |

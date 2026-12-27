@@ -38,6 +38,7 @@ from app.models.newsletters import (
     NewsletterSend,
     NewsletterSubscription,
 )
+from app.models.outbound import CallConsent, OutboundCall, OutboundRules
 from app.models.outbox import OutboxEvent
 from app.models.plans import BillingAccount, ExtraMinuteCharge, Plan, Subscription
 from app.models.platform import PlatformAccess
@@ -72,6 +73,7 @@ __all__ = [
     "CalendarConnection",
     "CalendarEventLink",
     "Call",
+    "CallConsent",
     "CallSummary",
     "Conversation",
     "Customer",
@@ -96,6 +98,8 @@ __all__ = [
     "NewsletterPause",
     "NewsletterSend",
     "NewsletterSubscription",
+    "OutboundCall",
+    "OutboundRules",
     "OutboxEvent",
     "OwnerLine",
     "PaymentAccount",

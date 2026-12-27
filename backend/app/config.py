@@ -66,6 +66,9 @@ class Settings(BaseSettings):
     twilio_api_key_sid: str | None = None
     twilio_api_key_secret: SecretStr | None = None
 
+    # Calls to customers. Off until the owner of the site has had the safeguards checked by counsel.
+    outbound_calls: bool = False
+
     # The site's operator: the one account that may open the admin page, and the key its
     # authenticator app makes codes from. Without both there is no admin page.
     platform_admin_email: str | None = None

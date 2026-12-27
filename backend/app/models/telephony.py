@@ -59,7 +59,7 @@ class Call(Updated, TenantOwned, Base):
         ForeignKeyConstraint(
             ["tenant_id", "conversation_id"], ["conversations.tenant_id", "conversations.id"]
         ),
-        one_of("direction", "inbound"),
+        one_of("direction", "inbound", "outbound"),
         one_of("status", "ringing", "in_progress", "completed", "failed"),
         CheckConstraint(
             "transfer_status IN ('requested', 'answered', 'unanswered')", name="transfer_status"
@@ -82,7 +82,7 @@ class Call(Updated, TenantOwned, Base):
     owner_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
     provider_call_id: Mapped[str]
     direction: Mapped[str] = mapped_column(server_default="inbound")
-    from_number: Mapped[str | None]
+    from_number: Mapped[str | None]  # the other person's: on an outbound call, the one called
     status: Mapped[str] = mapped_column(server_default="ringing")
     ended_at: Mapped[datetime | None]
     duration_seconds: Mapped[int | None]

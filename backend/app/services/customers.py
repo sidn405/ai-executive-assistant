@@ -28,6 +28,7 @@ from app.models import (
     CustomerNote,
     EmailMessage,
     Lead,
+    OutboundCall,
     Task,
     User,
 )
@@ -291,6 +292,7 @@ async def merge(access: Access, keep_id: UUID, other_id: UUID) -> dict[str, int]
         ("emails", EmailMessage),
         ("automations", Automation),
         ("automation_runs", AutomationRun),
+        ("outbound_calls", OutboundCall),
     ):
         result = await access.session.execute(
             update(table)

@@ -8,7 +8,7 @@ from uuid import UUID
 
 from sqlalchemy import func, or_, select, update
 
-from app.agents.tools import OWNER_TOOLS, TOOLS
+from app.agents.tools import CALL_TOOLS, OWNER_TOOLS, TOOLS
 from app.auth.tenancy import Access
 from app.errors import AppError
 from app.integrations.ports import Block
@@ -78,7 +78,7 @@ async def transcript(access: Access, conversation_id: UUID) -> list[Line]:
 
 
 def lookup_label(tool_key: str) -> str | None:
-    tool = TOOLS.get(tool_key) or OWNER_TOOLS.get(tool_key)
+    tool = TOOLS.get(tool_key) or OWNER_TOOLS.get(tool_key) or CALL_TOOLS.get(tool_key)
     return tool.label if tool else None
 
 

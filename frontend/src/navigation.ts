@@ -1,6 +1,6 @@
 import {
   Bot, BookOpen, Calendar, ChartColumn, CheckSquare, CreditCard, FileText, LayoutDashboard, Mail, MessageSquare, Newspaper, Package, Phone,
-  PhoneCall, Plug, Receipt, Settings, UserPlus, Users, Workflow, type LucideIcon,
+  PhoneCall, PhoneOutgoing, Plug, Receipt, Settings, UserPlus, Users, Workflow, type LucideIcon,
 } from "lucide-react";
 
 /** The phase being built. See docs/ROADMAP.md. */
@@ -21,6 +21,7 @@ export const navigation: { group: string; sections: Section[] }[] = [
   { group: "Communication", sections: [
     { path: "/receptionist", label: "Telephone Receptionist", phase: 2, icon: PhoneCall },
     { path: "/calls", label: "Call History", phase: 2, icon: Phone },
+    { path: "/outbound", label: "Outbound Calls", phase: 4, icon: PhoneOutgoing, built: true },
     { path: "/messages", label: "Messages", phase: 2, icon: MessageSquare },
     { path: "/email", label: "Email", phase: 3, icon: Mail, built: true },
     { path: "/newsletters", label: "Newsletters and Flyers", phase: 4, icon: Newspaper, built: true },

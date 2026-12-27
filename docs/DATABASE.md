@@ -148,6 +148,9 @@ rows. `0005` adds conversations, messages, usage and the daily spending totals. 
 | `quickbooks_invoices` | One for each invoice issued while connected: `document_id` (unique), `status` (waiting, sent, failed), `quickbooks_id`, `payment_id`, `problem`, `problem_code`, `refusals`. Added in `0035` |
 | `zapier_connections` | One per tenant: `key_hash` (unique), `key_ending`, `created_by`, `last_used_at`. `tenant_for_zapier_key` (`SECURITY DEFINER`) finds the tenant for a hash. Added in `0035` |
 | `zapier_hooks` | One for each Zap that is on: `connection_id` (deleted with it), `event`, `target_url`, `last_sent_at`. Added in `0035` |
+| `call_consents` | One for each phone number that agreed to calls or wants none: `number` (unique), `status` (agreed, ended), `how`, `timezone`, `agreed_at`, `recorded_by`, `ended_at`, `ended_by` (customer, business). Never deleted. Added in `0036` |
+| `outbound_rules` | One per tenant: `starts_at`, `ends_at` (the database refuses anything outside 08:00 to 20:00), `weekends`, `daily_most` (1 to 50). Added in `0036` |
+| `outbound_calls` | `customer_id`, `number`, `purpose` (appointment, invoice, information, other), `objective` and when it was checked, `appointment_id`, `document_id`, `status`, `reason`, who approved it and when, `due_at`, `dialled_at`, `provider_call_id`, `call_id`. One open call per number. Past waiting, a row must name its approver. Never deleted. Added in `0036` |
 | `newsletter_subscriptions` | Who agreed: `email`, unique per tenant, `token` (in their unsubscribe link, unique), `status` (agreed, ended), `how`, `agreed_at`, `recorded_by` (none when they came back themselves), `ended_at`, `ended_by` (customer, business, bounce, complaint; the last two since `0033`). No DELETE grant. `subscription_for_unsubscribe_link` (`SECURITY DEFINER`) finds the tenant and row for a token. Added in `0031` |
 | `newsletters` | `kind` (newsletter, flyer), `status` (draft, sending, sent), `subject`, `heading`, `body`, `button_label`, `button_url`, `picture` (JPEG) and `picture_text`, `files_token` (in its pictures' addresses, unique), `created_by`, `approved_by`, `approved_at`, `finished_at`. A check refuses one that is sending or sent without an approval. `newsletter_for_files` (`SECURITY DEFINER`) finds it for a token. Added in `0031` |
 | `newsletter_sends` | One for each person a newsletter was approved for: `newsletter_id`, `subscription_id`, `batch`, `status` (queued, sent, skipped, failed, stopped), `sent_at`, `outcome` (bounced, blocked, complained; `0033`). Queued and sent ones count towards the plan's month. No DELETE grant. Added in `0031` |
@@ -168,7 +171,7 @@ rows. `0005` adds conversations, messages, usage and the daily spending totals. 
 |---|---|
 | 2 | `consent_records`, `service_requests`, `notifications` |
 | 3 | `email_threads` (reading an inbox, P7), `knowledge_sources` (websites) |
-| 4 | `outbound_call_requests`, `opt_outs`, `promo_codes`, `feature_flags`, `support_requests` |
+| 4 | `promo_codes`, `feature_flags`, `support_requests` |
 
 Key future constraints:
 

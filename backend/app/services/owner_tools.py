@@ -233,6 +233,7 @@ async def recent_calls(access: Access, now: datetime) -> Facts:
             .outerjoin(Customer, Customer.id == Call.customer_id)
             .where(
                 ~Call.screened_as_spam,
+                Call.direction == "inbound",
                 CallSummary.source != "silent",
                 Call.created_at >= now - timedelta(days=7),
             )

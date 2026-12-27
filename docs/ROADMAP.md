@@ -54,7 +54,7 @@ Steps in [PHASE_4.md](PHASE_4.md).
 - [x] Nobody who hasn't agreed, or has unsubscribed, can be sent a newsletter (step 4.8)
 - [x] No order to a supplier leaves without the owner's approval (step 4.9)
 - [x] A connection to QuickBooks or Zapier reaches one business only, and can be ended at any time (step 4.10)
-- [ ] No outbound call is possible without consent, within-hours and purpose checks
+- [x] No outbound call is possible without consent, within-hours and purpose checks (step 4.11; switched off until a lawyer has checked it)
 - [x] Upgrade, downgrade, cancellation, failed payment and overage work in Stripe test mode (step 4.3; what was only tested with pretend payments is listed there)
 - [ ] Plans and allowances can be changed without a deployment
 - [x] Every administrator view of subscriber data is logged with a reason (step 4.2; the list of businesses, which has totals only, is logged without one)

@@ -234,6 +234,7 @@ async def test_a_merge_moves_everything_and_later_calls_follow(
         "merged": dana["id"],
         "automations": 0,
         "automation_runs": 0,
+        "outbound_calls": 0,
         "contacts": 1,
         "calls": 1,
         "requests": 1,

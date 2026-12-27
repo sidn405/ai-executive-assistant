@@ -4,6 +4,7 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
+from uuid import UUID
 
 from sqlalchemy import delete, select
 
@@ -12,6 +13,7 @@ from app.agents.instructions import (
     Channel,
     Instructions,
     assemble,
+    assemble_for_outbound,
     assemble_for_owner,
     opening,
 )
@@ -19,7 +21,7 @@ from app.agents.tools import TOOLS, Mode, Tool, effective_mode
 from app.auth.tenancy import Access
 from app.errors import AppError
 from app.models import Assistant, AssistantPermission, BusinessProfile
-from app.services import answering, audit, lookups
+from app.services import answering, audit, lookups, outbound_calls
 
 DEFAULT_NAME = "Ava"
 # Voice accents that make sense for each language. Phase 2 matches them to real voices.
@@ -40,10 +42,20 @@ async def get_settings(access: Access) -> Settings:
     return Settings(assistant, opening(assistant, profile))
 
 
-async def get_instructions(access: Access, channel: Channel = "dashboard") -> Instructions:
+async def get_instructions(
+    access: Access, channel: Channel = "dashboard", conversation_id: UUID | None = None
+) -> Instructions:
     if channel == "owner":
         facts = await lookups.business_hours(access)
         return assemble_for_owner(*await _load(access), facts["local_time_now"])
+    if channel == "outbound":
+        call = await outbound_calls.on_conversation(access, conversation_id)
+        if call is None:
+            raise AppError(409, "no_such_call", "Nothing is on record about this call.")
+        # Without what is only for people who call in.
+        left_out = ("spam_screening", "now")
+        rules = {k: v for k, v in (await call_handling(access)).items() if k not in left_out}
+        return assemble_for_outbound(*await _load(access), rules, call.purpose, call.objective)
     handling = await call_handling(access) if channel == "phone" else None
     return assemble(*await _load(access), channel, handling)
 

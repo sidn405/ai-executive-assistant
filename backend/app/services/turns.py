@@ -18,7 +18,6 @@ from app.errors import AppError
 from app.integrations.ports import (
     Block,
     Embedder,
-    Failure,
     LanguageModel,
     ModelError,
     ModelReply,
@@ -28,19 +27,13 @@ from app.integrations.ports import (
 )
 from app.services import assistant, conversations, plans, spending, toolbox
 from app.services.card_payments import PayLinks
+from app.services.model_failures import FAILURES
 from app.utils.cards import hide_card_numbers
 
 log = structlog.get_logger()
 
 TURN_SECONDS = 120.0
 MAX_MODEL_CALLS = 6
-
-FAILURES: dict[Failure, str] = {
-    "timeout": "The assistant took too long to answer. Try again.",
-    "busy": "The assistant is busy right now. Try again in a minute.",
-    "unavailable": "The assistant couldn't finish its answer. Try again.",
-    "setup": "The assistant isn't working because of a setup problem on our side.",
-}
 
 
 @dataclass(frozen=True)
@@ -90,7 +83,7 @@ async def prepare(
             model,
             limits,
             conversation_id,
-            await assistant.get_instructions(access, channel),
+            await assistant.get_instructions(access, channel, conversation_id),
             await toolbox.offered(access, channel, pay_links),
             history,
             question,

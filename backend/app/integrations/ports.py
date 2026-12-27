@@ -120,6 +120,10 @@ class Voice:
     accent: str | None  # e.g. american; None for the language's usual one
 
 
+class CallRefused(Exception):
+    """The telephone service refused to place a call, so nobody was rung."""
+
+
 class CallProvider(Protocol):
     """A telephone service that sends us signed requests and takes instructions in reply."""
 
@@ -142,9 +146,11 @@ class CallProvider(Protocol):
         relay_url: str,
         action_url: str,
         keypad: bool = False,
+        line: str | None = None,
     ) -> str:
         """The reply that greets the caller and opens a live conversation at `relay_url`. With
-        `keypad`, key presses are passed on too."""
+        `keypad`, key presses are passed on too. `line` is the business's number, needed when it
+        isn't the number that was dialled."""
         ...
 
     async def point_number(
@@ -174,9 +180,19 @@ class CallProvider(Protocol):
         key, to `action_url`, even if nothing was."""
         ...
 
-    def transfer(self, *, number: str, action_url: str, ring_seconds: int) -> str:
+    def transfer(
+        self, *, number: str, action_url: str, ring_seconds: int, shown: str | None = None
+    ) -> str:
         """The reply that rings `number` and connects the caller if it answers. The provider asks
-        `action_url` what to do once that call ends or goes unanswered."""
+        `action_url` what to do once that call ends or goes unanswered. `shown` is the number to
+        show; without it, the caller's own."""
+        ...
+
+    async def place_call(self, *, to: str, line: str, answer_url: str, status_url: str) -> str:
+        """Rings `to` from `line`, a number of ours, and returns the provider's id for the call.
+        `answer_url` is asked what to do once a person or a machine has answered, and
+        `status_url` is told how the call ended. The provider doesn't notice a repeat, so this
+        must never be tried twice. Raises CallRefused if it certainly placed no call."""
         ...
 
 

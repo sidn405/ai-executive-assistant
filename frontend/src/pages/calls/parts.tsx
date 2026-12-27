@@ -19,6 +19,7 @@ export function caller(call: Pick<CallItem, "owner" | "customer_name" | "from_nu
 /** Short labels for what happened on a call. Only what the records say. */
 export function Badges({ call }: { call: CallItem }) {
   const badges: { text: string; tone: string }[] = [];
+  if (call.direction === "outbound") badges.push({ text: "Your assistant called", tone: "text-accent" });
   if (call.summary?.urgent) badges.push({ text: "Urgent", tone: "text-bad" });
   if (call.screened_as_spam) badges.push({ text: "Ended as spam", tone: "text-muted" });
   if (call.status === "failed") badges.push({ text: "Technical problem", tone: "text-bad" });
