@@ -1,7 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { Loading } from "../../components/Status";
 import { api, type AdminBoard, type AdminLogEntry } from "../../services/api";
+import { formatCents } from "../../services/money";
 import { adminKey } from "./Admin";
+import { extras } from "./Plans";
 
 const when = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short" });
 
@@ -23,6 +25,23 @@ export function AccessLog({ board }: { board: AdminBoard }) {
   );
 }
 
+const cents = (value: unknown) => typeof value === "number" ? formatCents(value) : "none";
+const plain = (value: unknown) => typeof value === "number" ? value.toLocaleString("en-US") : "none";
+const figures: Record<string, [string, (value: unknown) => string]> = {
+  price_cents: ["price", cents], call_minutes: ["call minutes", plain], chats: ["chats", plain], extra_minute_cents: ["extra minute", cents],
+  newsletter_emails: ["newsletter emails", plain], daily_ai_limit_micros: ["Claude’s daily limit", (value) => cents(Number(value) / 10_000)],
+};
+
+function differences(changes: AdminLogEntry["changes"]) {
+  const [from, to] = [changes?.from, changes?.to] as (Record<string, unknown> | undefined)[];
+  if (!from || !to) return "";
+  const found = [
+    ...Object.entries(figures).filter(([key]) => from[key] !== to[key]).map(([key, [name, show]]) => `${name} from ${show(from[key])} to ${show(to[key])}`),
+    ...Object.entries(extras).filter(([key]) => from[key] !== to[key]).map(([key, name]) => `${name} ${to[key] ? "added" : "taken away"}`),
+  ];
+  return found.length ? `: ${found.join(", ")}` : "";
+}
+
 function describe({ action, business_id, changes }: AdminLogEntry, board: AdminBoard) {
   const business = board.businesses.find((b) => b.id === business_id)?.name ?? "a business";
   const plan = (key: unknown) => board.plans.find((p) => p.key === key)?.name ?? "no plan";
@@ -31,5 +50,5 @@ function describe({ action, business_id, changes }: AdminLogEntry, board: AdminB
   if (action === "view") return `Opened ${business}`;
   if (action === "set_plan") return `Moved ${business} from ${plan(changes?.from)} to ${plan(changes?.to)}`;
   if (action === "resume_newsletters") return `Turned ${business}’s newsletters back on`;
-  return `Changed the ${plan(changes?.plan)} plan`;
+  return `Changed the ${plan(changes?.plan)} plan${differences(changes)}`;
 }

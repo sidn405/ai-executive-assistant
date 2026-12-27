@@ -5,6 +5,7 @@ import { Checkbox, Field, FormError, SaveBar, Select, TextArea, textButton } fro
 import { Loading, ReadOnlyNote } from "../../components/Status";
 import { useBusiness } from "../../hooks/useBusiness";
 import type { AgreedInput, CallingRules, CallPerson, CallSubject, OutboundCall, OutboundCallInput, OutboundCalls } from "../../services/api";
+import { planNames } from "../../services/planNames";
 import { OwnersOnly } from "../calls/OwnersOnly";
 import { when } from "../calls/parts";
 import { button, quiet } from "../customers/Customers";
@@ -73,7 +74,7 @@ function Board() {
       {available && practice && <p className="rounded-lg border border-warn p-4">[MOCK] This is a practice line. Nobody’s phone rings.</p>}
       {available && !included && (
         <p className="rounded-lg border border-warn p-4">
-          Calls to customers come with the {plans.join(" and ")} plan.{" "}
+          Calls to customers come with {planNames(plans)}.{" "}
           {owner && <Link to="/billing" className="text-accent underline">See plans</Link>}
         </p>
       )}

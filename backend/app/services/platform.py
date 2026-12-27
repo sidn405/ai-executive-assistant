@@ -273,7 +273,9 @@ async def change_plan(
         changed = await session.scalar(
             text(
                 "SELECT platform_change_plan(:session, :key, :price_cents, :call_minutes, :chats, "
-                ":extra_minute_cents, :daily_ai_limit_micros, :reason)"
+                ":extra_minute_cents, :daily_ai_limit_micros, :newsletter_emails, "
+                ":more_businesses, :automations, :supplies, :quickbooks, :zapier, "
+                ":outbound_calls, :reason)"
             ),
             values | {"session": operator.session_id, "key": key, "reason": reason},
         )

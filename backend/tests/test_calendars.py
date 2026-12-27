@@ -721,6 +721,13 @@ async def test_google_sign_in_with_pkce_then_two_way_sync(
     assert network.google.revoked
 
 
+def tampered(state: str) -> str:
+    """With the first character of its signature changed, which always changes what it says. The
+    last one doesn't: only some of its bits count."""
+    body, _, mac = state.rpartition(".")
+    return f"{body}.{'B' if mac[0] == 'A' else 'A'}{mac[1:]}"
+
+
 async def test_a_sign_in_must_come_back_to_the_browser_and_owner_that_started_it(
     demo: Shop, auth: Auth, network: Network, providers: CalendarProviders
 ) -> None:
@@ -735,7 +742,7 @@ async def test_a_sign_in_must_come_back_to_the_browser_and_owner_that_started_it
         await other.http.aclose()
     # This browser, with the state changed, gets nowhere either.
     assert "calendar_error=sign_in_expired" in await come_back(
-        demo, "google", state=state[:-2] + "AA", code=code
+        demo, "google", state=tampered(state), code=code
     )
     assert "calendar_error=sign_in_expired" in await come_back(
         demo, "microsoft", state=state, code=code

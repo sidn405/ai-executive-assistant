@@ -56,7 +56,7 @@ Steps in [PHASE_4.md](PHASE_4.md).
 - [x] A connection to QuickBooks or Zapier reaches one business only, and can be ended at any time (step 4.10)
 - [x] No outbound call is possible without consent, within-hours and purpose checks (step 4.11; switched off until a lawyer has checked it)
 - [x] Upgrade, downgrade, cancellation, failed payment and overage work in Stripe test mode (step 4.3; what was only tested with pretend payments is listed there)
-- [ ] Plans and allowances can be changed without a deployment
+- [x] Plans and allowances can be changed without a deployment (step 4.13, on the admin page)
 - [x] Every administrator view of subscriber data is logged with a reason (step 4.2; the list of businesses, which has totals only, is logged without one)
 
 ## Phase 5: Production deployment
@@ -92,8 +92,8 @@ Carried here from earlier steps:
 | 10 Dashboard | 1 foundation, extended every phase |
 | 11 Onboarding | 1 essentials, 5 complete |
 | 12 Industry templates | 1 cleaning and general, 4 the other 15 |
-| 13 Automations | 4 |
-| 14 Billing | 4 |
-| 15 Platform administration | 4 |
+| 13 Automations | 4; what isn't built is in [PHASE_4.md](PHASE_4.md#asked-for-in-the-brief-and-not-built) |
+| 14 Billing | 4, likewise |
+| 15 Platform administration | 4, likewise |
 | 16 Security | 1 baseline, every phase, 5 verification |
 | 19 Demonstration | 1 text, 2 telephone, 5 recorded walkthrough |

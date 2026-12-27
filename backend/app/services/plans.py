@@ -74,6 +74,14 @@ class Overview:
         return since + GRACE if since else None
 
 
+def named(names: Sequence[str]) -> str:
+    """To follow "comes with": which plans have something can change at any time."""
+    if not names:
+        return "no plan at the moment"
+    *rest, last = names
+    return f"the {', '.join(rest)} and {last} plans" if rest else f"the {last} plan"
+
+
 async def every_plan(session: AsyncSession) -> Sequence[Plan]:
     return (await session.scalars(select(Plan).order_by(Plan.position))).all()
 

@@ -7,6 +7,7 @@ import { accountKey } from "../hooks/useAccount";
 import { useSelectBusiness } from "../hooks/useBusiness";
 import { useSignOut } from "../hooks/useSignOut";
 import { api, type MayAdd, type Template } from "../services/api";
+import { planNames } from "../services/planNames";
 import { localTimezone, timezoneOptions } from "../services/timezones";
 
 export function CreateBusiness() {
@@ -47,7 +48,7 @@ export function CreateBusiness() {
     return (
       <>
         <h1 className="mb-2 text-xl font-semibold">Add a business</h1>
-        <p className="mb-6 text-muted">To add another, one of your businesses needs the {mayAdd.data.plans.join(" or ")} plan. The new business then chooses a plan of its own.</p>
+        <p className="mb-6 text-muted">Adding another business comes with {planNames(mayAdd.data.plans)}, on any one of yours. The new business then chooses a plan of its own.</p>
         <FormError error={demo.error} />
         <Link to="/billing" className="flex min-h-11 items-center justify-center rounded-md bg-accent px-4 font-medium text-surface hover:bg-accent-strong">See plans</Link>
         {!businesses.some((b) => b.is_demo) && (

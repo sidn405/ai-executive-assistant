@@ -5,7 +5,7 @@ from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, Field, StrictBool, StringConstraints
 
 from app.api.auth import Password
 from app.api.newsletters import Pause
@@ -138,6 +138,13 @@ class PlanValues(BaseModel):
     chats: int = Field(ge=0, le=100_000, strict=True)
     extra_minute_cents: int | None = Field(ge=1, le=10_000, strict=True)
     daily_ai_limit_micros: int = Field(ge=100_000, le=1_000_000_000, strict=True)
+    newsletter_emails: int = Field(ge=0, le=1_000_000, strict=True)
+    more_businesses: StrictBool
+    automations: StrictBool
+    supplies: StrictBool
+    quickbooks: StrictBool
+    zapier: StrictBool
+    outbound_calls: StrictBool
     reason: Reason
 
 

@@ -239,7 +239,7 @@ async def create_business(
         raise AppError(
             402,
             "plan_one_business",
-            f"To add another business, one of yours needs the {' or '.join(may.plans)} plan.",
+            f"Adding another business comes with {plans.named(may.plans)}.",
         )
     tenant_id = await business.create(
         database,
