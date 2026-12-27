@@ -37,7 +37,7 @@ async def allowed(shop: Shop) -> bool:
         assert added.status_code == 201, added.text
         return True
     refused(added, 402, "plan_one_business")
-    assert "Executive or Premier" in added.json()["detail"]
+    assert "Executive and Premier" in added.json()["detail"]
     return False
 
 

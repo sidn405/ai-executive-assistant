@@ -3,7 +3,7 @@
 A multi-tenant SaaS platform that gives independent contractors and small businesses an AI receptionist and executive assistant:
 answering calls, scheduling, email, customer records, documents and follow-up.
 
-> **Status: Phase 1 is complete.** An owner can sign up, set up a business and its assistant, and hold a text conversation that answers only from saved records. Phone calls, email and calendars are later phases. See the [roadmap](docs/ROADMAP.md).
+> **Status: Phase 4 is built, in test mode.** The assistant answers calls and chats from saved records, holds appointments, and helps with customers, quotes, invoices, email, newsletters, supplies and automations. Businesses choose one of four plans. Payments use test cards only, calls to customers are switched off, and a few checks from Phases 2 and 3 are still open. See the [roadmap](docs/ROADMAP.md).
 
 ## Documents
 

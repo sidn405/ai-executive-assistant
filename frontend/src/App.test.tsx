@@ -1105,7 +1105,7 @@ test("an owner whose plan covers one business is told which plans allow more", a
     "GET /tenants/may-add": () => Response.json({ allowed: false, plans: ["Executive", "Premier"] }),
   });
   open("/new-business");
-  expect(await screen.findByText(/needs the Executive or Premier plan/)).toBeTruthy();
+  expect(await screen.findByText(/comes with the Executive and Premier plans/)).toBeTruthy();
   expect(screen.getByRole("link", { name: "See plans" }).getAttribute("href")).toBe("/billing");
   expect(screen.queryByLabelText("Business name")).toBeNull();
   expect(screen.getByRole("button", { name: "Add the demo business" })).toBeTruthy();
@@ -1592,7 +1592,7 @@ test("documents are uploaded as base64, switched off, and searched as the assist
 const operator = { ...account, site_operator: true };
 const adminPlans = [
   { key: "essential", name: "Essential", price_cents: 2999, call_minutes: 0, chats: 150, extra_minute_cents: null, daily_ai_limit_micros: 1_000_000 },
-  { key: "professional", name: "Professional", price_cents: 5999, call_minutes: 100, chats: 200, extra_minute_cents: 35, daily_ai_limit_micros: 2_000_000 },
+  { key: "professional", name: "Professional", price_cents: 5999, call_minutes: 100, chats: 200, extra_minute_cents: 35, daily_ai_limit_micros: 2_000_000, newsletter_emails: 1000, zapier: true },
 ];
 const listed = { id: "b7", name: "Harbor Co", status: "active", is_demo: false, created_at: "2027-01-02T00:00:00Z", plan_key: "professional", plan_status: "active", pays: false, period_starts_at: "2027-01-02T00:00:00Z", call_minutes: 12, chats: 30, month_cost_micros: 1_500_000 };
 const board = { businesses: [listed, { ...listed, id: "b8", name: "Practice", is_demo: true, plan_key: null, plan_status: null }], payments: "off", plans: adminPlans, spent_today_micros: 0, daily_limit_micros: 5_000_000, newsletter_tracking: true };
@@ -1695,10 +1695,25 @@ test("editing a plan sends whole cents, and no extra-minute price without call m
   fireEvent.click(screen.getByRole("button", { name: "Edit Professional" }));
   await fill({ "Price a month, in US dollars": "59.9.9", "Reason for the change": "New prices" }, "Save plan");
   expect(await screen.findByText("Enter amounts like 59.99.")).toBeTruthy();
-  await fill({ "Price a month, in US dollars": "64.50", "Call minutes a month": "0" }, "Save plan");
+  fireEvent.click(screen.getByLabelText("Automations"));
+  fireEvent.click(screen.getByLabelText("Zapier"));
+  await fill({ "Price a month, in US dollars": "64.50", "Call minutes a month": "0", "Newsletter emails a month": "1,500" }, "Save plan");
   await waitFor(() => expect(fetch.mock.calls.some(([, init]) => init?.method === "PUT")).toBe(true));
   const body = fetch.mock.calls.find(([, init]) => init?.method === "PUT")?.[1]?.body;
-  expect(JSON.parse(String(body))).toEqual({ price_cents: 6450, call_minutes: 0, extra_minute_cents: null, chats: 200, daily_ai_limit_micros: 2_000_000, reason: "New prices" });
+  expect(JSON.parse(String(body))).toEqual({ price_cents: 6450, call_minutes: 0, extra_minute_cents: null, chats: 200, daily_ai_limit_micros: 2_000_000, newsletter_emails: 1500,
+    more_businesses: false, automations: true, supplies: false, quickbooks: false, zapier: false, outbound_calls: false, reason: "New prices" });
+});
+
+test("the log says what was changed in a plan", async () => {
+  const from = { price_cents: 5999, call_minutes: 0, extra_minute_cents: null, daily_ai_limit_micros: 2_000_000, zapier: true, automations: false, chats: 200 };
+  const to = { ...from, price_cents: 6450, call_minutes: 1000, extra_minute_cents: 35, daily_ai_limit_micros: 3_000_000, zapier: false, automations: true };
+  serve({ ...unlocked, "GET /platform-admin/log": () => Response.json([
+    { id: "l1", created_at: "2027-01-02T00:00:00Z", action: "change_plan", business_id: null, reason: "New prices", changes: { plan: "professional", from, to } },
+    { id: "l2", created_at: "2027-01-01T00:00:00Z", action: "change_plan", business_id: null, reason: "Nothing", changes: { plan: "professional", from, to: from } }]) });
+  open("/admin");
+  fireEvent.click(await screen.findByRole("button", { name: "Access log" }));
+  expect(await screen.findByText("Changed the Professional plan: price from $59.99 to $64.50, call minutes from 0 to 1,000, extra minute from none to $0.35, Claude’s daily limit from $2.00 to $3.00, Automations added, Zapier taken away")).toBeTruthy();
+  expect(screen.getByText("Changed the Professional plan")).toBeTruthy();
 });
 
 test("a locked admin page asks for the code again", async () => {
@@ -2024,7 +2039,7 @@ test("what stands in the way of sending is said", async () => {
   cleanup();
   serve(newsletters({ included: false }));
   open("/newsletters");
-  expect(await screen.findByText(/come with the Professional, Executive, Premier plans/)).toBeTruthy();
+  expect(await screen.findByText(/come with the Professional, Executive and Premier plans/)).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Write a newsletter" })).toBeNull();
 });
 

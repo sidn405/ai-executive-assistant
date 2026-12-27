@@ -4,6 +4,7 @@ import { Link, useNavigate } from "react-router";
 import { Loading } from "../../components/Status";
 import { useBusiness } from "../../hooks/useBusiness";
 import type { Newsletter, Newsletters as Found } from "../../services/api";
+import { planNames } from "../../services/planNames";
 import { productName } from "../../services/site";
 import { OwnersOnly } from "../calls/OwnersOnly";
 import { when } from "../calls/parts";
@@ -45,7 +46,7 @@ export function Notices({ found }: { found: Found }) {
       )}
       {!found.included && (
         <p className="rounded-lg border border-warn p-4">
-          Newsletters and flyers come with the {found.plans.join(", ")} plans.{" "}
+          Newsletters and flyers come with {planNames(found.plans)}.{" "}
           {business.role === "owner" && <Link to="/billing" className="text-accent underline">See plans</Link>}
         </p>
       )}

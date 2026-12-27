@@ -242,7 +242,7 @@ async def _check_plan(access: Access, *, plans_on: bool) -> None:
         raise AppError(
             402,
             "plan_no_automations",
-            f"Automations come with the {' and '.join(has.plans)} plans.",
+            f"Automations come with {plans.named(has.plans)}.",
         )
 
 

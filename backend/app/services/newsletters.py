@@ -115,7 +115,7 @@ async def check_plan(access: Access, *, plans_on: bool) -> Allowance:
         raise AppError(
             402,
             "plan_no_newsletters",
-            f"Newsletters and flyers come with the {', '.join(has.plans)} plans.",
+            f"Newsletters and flyers come with {plans.named(has.plans)}.",
         )
     return has
 

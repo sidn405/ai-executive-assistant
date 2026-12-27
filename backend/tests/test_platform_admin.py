@@ -33,7 +33,15 @@ VALUES = {
     "chats": 150,
     "extra_minute_cents": None,
     "daily_ai_limit_micros": 1_000_000,
+    "newsletter_emails": 0,
+    "more_businesses": False,
+    "automations": False,
+    "supplies": False,
+    "quickbooks": False,
+    "zapier": False,
+    "outbound_calls": False,
 }
+EXTRAS = [name for name, value in VALUES.items() if value is False]
 
 
 class Admin:
@@ -324,10 +332,24 @@ async def test_changing_what_a_plan_includes(admin: Admin, shop: Shop) -> None:
     refused(await put(call_minutes=10), 422, "extra_minute")
     refused(await put(extra_minute_cents=35), 422, "extra_minute")
     refused(await put(reason="  no "), 422, "reason_needed")
-    for bad in ({"price_cents": -1}, {"chats": 1.5}, {"daily_ai_limit_micros": 0}):
+    for bad in (
+        {"price_cents": -1},
+        {"chats": 1.5},
+        {"daily_ai_limit_micros": 0},
+        {"newsletter_emails": -1},
+        {"zapier": "yes"},
+    ):
         assert (await put(**bad)).status_code == 422
     try:
-        assert (await put(price_cents=1999, chats=160)).status_code == 204
+        figures = {
+            "price_cents": 1999,
+            "call_minutes": 20,
+            "chats": 160,
+            "extra_minute_cents": 40,
+            "daily_ai_limit_micros": 1_500_000,
+            "newsletter_emails": 90,
+        }
+        assert (await put(**figures)).status_code == 204
         [essential, *_] = (await shop.get("subscription"))["plans"]
         assert (essential["name"], essential["price_cents"], essential["chats"]) == (
             "Essential",
@@ -337,21 +359,78 @@ async def test_changing_what_a_plan_includes(admin: Admin, shop: Shop) -> None:
         entry = (await admin.log())[0]
         assert (entry["action"], entry["reason"]) == ("change_plan", WHY)
         assert entry["changes"]["plan"] == "essential"
-        before = VALUES | {
-            "more_businesses": False,
-            "automations": False,
-            "supplies": False,
-            "quickbooks": False,
-            "zapier": False,
-            "outbound_calls": False,
-            "newsletter_emails": 0,
-        }  # logged, but not changed here
-        assert entry["changes"]["from"] == before
-        assert entry["changes"]["to"] == before | {"price_cents": 1999, "chats": 160}
+        assert entry["changes"]["from"] == VALUES
+        assert entry["changes"]["to"] == VALUES | figures
     finally:  # plans are shared by every test
         assert (await put()).status_code == 204
     missing = await admin.http.put("platform-admin/plans/gold", json=VALUES | {"reason": WHY})
     refused(missing, 404, "no_such_plan")
+
+
+@pytest.mark.parametrize("name", EXTRAS)
+async def test_each_extra_is_its_own_setting(admin: Admin, name: str) -> None:
+    async def stored() -> dict[str, Any]:
+        board = (await admin.http.get("platform-admin/businesses")).json()
+        [found] = [p for p in board["plans"] if p["key"] == "essential"]
+        return {key: found[key] for key in VALUES}
+
+    url = "platform-admin/plans/essential"
+    without = {key: value for key, value in VALUES.items() if key != name}
+    assert (await admin.http.put(url, json=without | {"reason": WHY})).status_code == 422
+    try:
+        changed = await admin.http.put(url, json=VALUES | {name: True, "reason": WHY})
+        assert changed.status_code == 204, changed.text
+        assert await stored() == VALUES | {name: True}
+        assert (await admin.log())[1]["changes"]["to"] == VALUES | {name: True}
+    finally:
+        assert (await admin.http.put(url, json=VALUES | {"reason": WHY})).status_code == 204
+    assert await stored() == VALUES
+
+
+async def test_a_changed_plan_holds_at_once_for_those_on_it(
+    auth: Auth, admin: Admin, shop: Shop
+) -> None:
+    """Everything the business is refused or allowed follows the stored plan."""
+    auth.app.state.resources.billing = MockBilling()  # plans are asked for only while on sale
+    http, url = admin.http, "platform-admin/plans/essential"
+    given = {"plan": "essential", "reason": WHY}
+    assert (await http.put(f"platform-admin/businesses/{shop.id}/plan", json=given)).is_success
+
+    async def included() -> dict[str, Any]:
+        return {
+            "automations": (await shop.get("automations"))["included"],
+            "supplies": (await shop.get("supplies"))["included"],
+            "newsletters": (await shop.get("newsletters"))["included"],
+            "more": (await shop.get("tenants/may-add"))["allowed"],
+        }
+
+    idea = {
+        "name": "Welcome",
+        "trigger": "customer_added",
+        "do": {"action": "add_task", "title": "Say hello"},
+    }
+    nothing = {"automations": False, "supplies": False, "newsletters": False, "more": False}
+    assert await included() == nothing
+    refused(await shop.http.post("automations", json=idea), 402, "plan_no_automations")
+    more = {"automations": True, "supplies": True, "more_businesses": True}
+    try:
+        body = VALUES | more | {"newsletter_emails": 250, "reason": WHY}
+        assert (await http.put(url, json=body)).status_code == 204
+        assert await included() == dict.fromkeys(nothing, True)
+        assert (await shop.http.post("automations", json=idea)).status_code == 201
+        assert "Essential" in (await shop.get("automations"))["plans"]
+        assert (await shop.get("newsletters"))["monthly"] == 250
+    finally:
+        assert (await http.put(url, json=VALUES | {"reason": WHY})).status_code == 204
+    assert await included() == nothing
+    refused(await shop.http.post("automations", json=idea), 402, "plan_no_automations")
+
+
+def test_plans_are_named_however_many_there_are() -> None:
+    assert plans.named([]) == "no plan at the moment"
+    assert plans.named(["Premier"]) == "the Premier plan"
+    assert plans.named(["Executive", "Premier"]) == "the Executive and Premier plans"
+    assert plans.named(["A", "B", "C"]) == "the A, B and C plans"
 
 
 async def test_the_database_itself_refuses_a_locked_session(locked: Admin, shop: Shop) -> None:
@@ -360,7 +439,8 @@ async def test_the_database_itself_refuses_a_locked_session(locked: Admin, shop:
         ids = (await session.scalars(select(UserSession.id))).all()
     calls = (
         "SELECT * FROM platform_businesses(:s)",
-        "SELECT platform_change_plan(:s, 'essential', 1, 0, 1, NULL, 1, 'no reason')",
+        "SELECT platform_change_plan(:s, 'essential', 1, 0, 1, NULL, 1, 0, "
+        "false, false, false, false, false, false, 'no reason')",
     )
     for call in calls:
         for session_id in (ids[-1], uuid4()):

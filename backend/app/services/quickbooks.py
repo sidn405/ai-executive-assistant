@@ -252,7 +252,7 @@ async def check_plan(access: Access, *, plans_on: bool) -> None:
         raise AppError(
             402,
             "plan_no_quickbooks",
-            f"QuickBooks comes with these plans: {', '.join(has.plans)}.",
+            f"QuickBooks comes with {plans.named(has.plans)}.",
         )
 
 

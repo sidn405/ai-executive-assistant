@@ -5,6 +5,7 @@ import { Field, FormError, Select, TextArea, textButton } from "../../components
 import { Loading, ReadOnlyNote } from "../../components/Status";
 import { useBusiness } from "../../hooks/useBusiness";
 import type { Supplier, SupplierInput, Supplies as Found, Supply, SupplyInput, SupplyOrder, SupplyOrderInput } from "../../services/api";
+import { planNames } from "../../services/planNames";
 import { OwnersOnly } from "../calls/OwnersOnly";
 import { when } from "../calls/parts";
 import { button, quiet } from "../customers/Customers";
@@ -69,7 +70,7 @@ function Board() {
       </p>
       {!included && (
         <p className="rounded-lg border border-warn p-4">
-          Supplies and orders come with the {plans.join(" and ")} plans.{suppliers.length > 0 && " Your list is kept, but no orders are prepared or sent until you are on one."}{" "}
+          Supplies and orders come with {planNames(plans)}.{suppliers.length > 0 && " Your list is kept, but no orders are prepared or sent until you are on one."}{" "}
           {owner && <Link to="/billing" className="text-accent underline">See plans</Link>}
         </p>
       )}

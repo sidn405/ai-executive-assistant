@@ -1,12 +1,19 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Field, FormError, SaveBar } from "../../components/Form";
+import { Checkbox, Field, FormError, SaveBar } from "../../components/Form";
 import { api, type AdminBoard } from "../../services/api";
 import { formatCents, parsePrice } from "../../services/money";
 import { adminKey } from "./Admin";
 import { number } from "./Businesses";
 
 type Plan = AdminBoard["plans"][number];
+
+export const extras = {
+  more_businesses: "Adding more businesses", automations: "Automations", supplies: "Supplies and orders",
+  quickbooks: "QuickBooks", zapier: "Zapier", outbound_calls: "Outbound calls",
+} as const;
+type Extra = keyof typeof extras;
+const every = Object.keys(extras) as Extra[];
 
 export function Plans({ board }: { board: AdminBoard }) {
   const [editing, setEditing] = useState<string>();
@@ -27,6 +34,8 @@ export function Plans({ board }: { board: AdminBoard }) {
                   <li>{plan.call_minutes ? `${number(plan.call_minutes)} call minutes` : "No phone answering"}</li>
                   {plan.extra_minute_cents !== null && <li>{formatCents(plan.extra_minute_cents)} for each extra minute</li>}
                   <li>{number(plan.chats)} chats</li>
+                  <li>{plan.newsletter_emails ? `${number(plan.newsletter_emails)} newsletter emails` : "No newsletters"}</li>
+                  {every.filter((name) => plan[name]).map((name) => <li key={name}>{extras[name]}</li>)}
                   <li>Claude stops at {formatCents(plan.daily_ai_limit_micros / 10_000)} a day for each business</li>
                 </ul>
                 <button type="button" aria-label={`Edit ${plan.name}`} className="mt-3 min-h-11 font-medium text-accent underline" onClick={() => setEditing(plan.key)}>Edit</button>
@@ -48,12 +57,13 @@ function Edit({ plan, on, close }: { plan: Plan; on: number; close: () => void }
   const save = useMutation({
     mutationFn: async (form: FormData) => {
       const text = (name: string) => String(form.get(name) ?? "");
-      const [price, calls, chats, limit] = [parsePrice(text("price")), whole(minutes), whole(text("chats")), parsePrice(text("limit"))];
+      const [price, calls, chats, emails, limit] = [parsePrice(text("price")), whole(minutes), whole(text("chats")), whole(text("emails")), parsePrice(text("limit"))];
       const extra = calls === 0 ? null : parsePrice(text("extra"));
       if (price === undefined || limit === undefined || extra === undefined) throw new Error("Enter amounts like 59.99.");
-      if (calls === undefined || chats === undefined) throw new Error("Enter minutes and chats as whole numbers.");
+      if (calls === undefined || chats === undefined || emails === undefined) throw new Error("Enter minutes, chats and emails as whole numbers.");
       await api.put(`/platform-admin/plans/${plan.key}`, {
-        price_cents: price, call_minutes: calls, chats, extra_minute_cents: extra, daily_ai_limit_micros: limit * 10_000, reason: text("reason"),
+        price_cents: price, call_minutes: calls, chats, extra_minute_cents: extra, daily_ai_limit_micros: limit * 10_000,
+        newsletter_emails: emails, ...Object.fromEntries(every.map((name) => [name, form.has(name)])), reason: text("reason"),
       });
     },
     onSuccess: async () => { await client.invalidateQueries({ queryKey: adminKey }); close(); },
@@ -65,6 +75,12 @@ function Edit({ plan, on, close }: { plan: Plan; on: number; close: () => void }
       <Field label="Call minutes a month" name="minutes" inputMode="numeric" value={minutes} onChange={(e) => setMinutes(e.target.value)} hint="0 means no phone answering." />
       {whole(minutes) !== 0 && <Field label="Each extra minute, in US dollars" name="extra" inputMode="decimal" defaultValue={dollars(plan.extra_minute_cents ?? 35)} />}
       <Field label="Chats a month" name="chats" inputMode="numeric" defaultValue={String(plan.chats)} />
+      <Field label="Newsletter emails a month" name="emails" inputMode="numeric" defaultValue={String(plan.newsletter_emails)} hint="0 means no newsletters or flyers." />
+      <fieldset className="mb-4">
+        <legend className="text-sm font-medium">Also includes</legend>
+        {every.map((name) => <Checkbox key={name} label={extras[name]} name={name} defaultChecked={plan[name]} />)}
+        <p className="text-sm text-muted">QuickBooks, Zapier and outbound calls are offered to businesses only once this site has them switched on.</p>
+      </fieldset>
       <Field label="Most Claude may cost a day, in US dollars" name="limit" inputMode="decimal" defaultValue={dollars(plan.daily_ai_limit_micros / 10_000)}
         hint="A safety limit for each business. The assistant stops when it is reached." />
       <Field label="Reason for the change" name="reason" minLength={5} maxLength={200} />

@@ -504,7 +504,7 @@ async def test_only_plans_with_newsletters_write_and_send_them(
     auth.app.state.resources.billing = MockBilling()
     no_plan = await shop.http.post("newsletters", json=WORDS)
     refused(no_plan, 402, "plan_no_newsletters")
-    assert "Professional, Executive, Premier" in no_plan.json()["detail"]
+    assert "Professional, Executive and Premier" in no_plan.json()["detail"]
     await on_plan(line, shop, "essential")
     refused(await shop.http.post("newsletters", json=WORDS), 402, "plan_no_newsletters")
     refused(await approve(shop, made, 1), 402, "plan_no_newsletters")

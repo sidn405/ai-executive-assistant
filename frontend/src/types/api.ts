@@ -5881,6 +5881,20 @@ export interface components {
             extra_minute_cents: number | null;
             /** Daily Ai Limit Micros */
             daily_ai_limit_micros: number;
+            /** Newsletter Emails */
+            newsletter_emails: number;
+            /** More Businesses */
+            more_businesses: boolean;
+            /** Automations */
+            automations: boolean;
+            /** Supplies */
+            supplies: boolean;
+            /** Quickbooks */
+            quickbooks: boolean;
+            /** Zapier */
+            zapier: boolean;
+            /** Outbound Calls */
+            outbound_calls: boolean;
             /** Reason */
             reason: string;
         };

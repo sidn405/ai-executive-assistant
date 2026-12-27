@@ -20,6 +20,7 @@ from app.services import plans, quickbooks
 from app.services.quickbooks import Busy, QuickBooksAccess
 from tests.browser import ORIGIN, Auth
 from tests.shop import Shop, open_shop, refused, set_membership
+from tests.test_calendars import tampered
 from tests.test_documents import send
 
 HOME = "integrations"
@@ -185,7 +186,7 @@ async def test_a_sign_in_belongs_to_one_browser_person_and_business(
     assert await back(other, **query) == expired
     await other.http.aclose()
 
-    assert await back(shop, **query | {"state": query["state"][:-2] + "AA"}) == expired
+    assert await back(shop, **query | {"state": tampered(query["state"])}) == expired
     shop.http.cookies.delete("vea_quickbooks_sign_in")
     assert await back(shop, **query) == expired  # another browser of theirs
     assert not (await state(shop))["connected"]

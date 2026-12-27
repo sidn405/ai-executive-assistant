@@ -131,9 +131,7 @@ async def disconnect(access: Access) -> None:
 async def check_plan(access: Access, *, plans_on: bool) -> None:
     has = await plans.includes(access.session, "zapier", plans_on=plans_on)
     if not has.allowed:
-        raise AppError(
-            402, "plan_no_zapier", f"Zapier comes with these plans: {', '.join(has.plans)}."
-        )
+        raise AppError(402, "plan_no_zapier", f"Zapier comes with {plans.named(has.plans)}.")
 
 
 # ----- What Zapier asks for, with the key -----

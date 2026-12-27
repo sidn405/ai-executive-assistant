@@ -8,7 +8,9 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
 
 // The server believes this header only in tests. Without it, repeated runs would hit the sign-up limit.
 const address = () => `10.${randomInt(256)}.${randomInt(256)}.${randomInt(1, 255)}`;
-test.use({ extraHTTPHeaders: { "X-Test-IP": address() } });
+// One for each test: together they would come close to the limit by themselves.
+// eslint-disable-next-line no-empty-pattern
+test.use({ extraHTTPHeaders: async ({}, give) => { await give({ "X-Test-IP": address() }); } });
 const newPage = async (browser: Browser) => (await browser.newContext({ extraHTTPHeaders: { "X-Test-IP": address() } })).newPage();
 
 /** Opens the newest link sent to this address. */
@@ -135,7 +137,7 @@ test("an owner changes plan, limits extra minutes, cancels and keeps the subscri
   await subscribe(page, "Professional");
   await expect(page).toHaveURL(/\/billing$/);
   await page.goto("/new-business");
-  await expect(page.getByText(/needs the Executive or Premier plan/)).toBeVisible();
+  await expect(page.getByText(/comes with the Executive and Premier plans/)).toBeVisible();
   await page.getByRole("link", { name: "See plans" }).click();
 
   await page.getByRole("button", { name: "Upgrade to Executive" }).click();
@@ -579,6 +581,27 @@ test("only the operator opens the admin page, and what they do is logged", async
       expect(await page.evaluate(() => document.documentElement.scrollWidth), `${section} at ${width} px`).toBe(width);
     }
   }
+
+  // What a plan includes is changed here, and holds at once for a business already on it.
+  await page.getByRole("button", { name: "Plans", exact: true }).click();
+  const change = async (emails: string, automations: boolean) => {
+    await page.getByRole("button", { name: "Edit Executive" }).click();
+    await page.getByLabel("Newsletter emails a month").fill(emails);
+    await page.getByLabel("Automations").setChecked(automations);
+    await page.getByLabel("Reason for the change").fill("Trying the plan settings");
+    await page.getByRole("button", { name: "Save plan" }).click();
+    await expect(page.getByRole("button", { name: "Edit Executive" })).toBeVisible();
+  };
+  await change("5,250", false);
+  await owner.goto("/automations");
+  await expect(owner.getByText("Automations come with the Premier plan.")).toBeVisible();
+  await owner.goto("/newsletters");
+  await expect(owner.getByText(/5,250/)).toBeVisible();
+  await change("5000", true); // the plans are shared by every test
+  await owner.goto("/automations");
+  await expect(owner.getByRole("button", { name: "Start from nothing" })).toBeVisible();
+  await page.getByRole("button", { name: "Access log" }).click();
+  await expect(page.getByText("Changed the Executive plan: newsletter emails from 5,000 to 5,250, Automations taken away").first()).toBeVisible();
   await page.getByRole("button", { name: "Lock now" }).click();
   await expect(page.getByRole("heading", { name: "Confirm it’s you" })).toBeVisible();
 });

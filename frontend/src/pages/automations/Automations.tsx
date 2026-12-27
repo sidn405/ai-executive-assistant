@@ -5,6 +5,7 @@ import { Checkbox, Field, FormError, Select, TextArea, textButton } from "../../
 import { Loading, ReadOnlyNote } from "../../components/Status";
 import { useBusiness } from "../../hooks/useBusiness";
 import type { Automation, AutomationInput, AutomationRun, Automations as Found, CustomerItem, Service } from "../../services/api";
+import { planNames } from "../../services/planNames";
 import { OwnersOnly } from "../calls/OwnersOnly";
 import { when } from "../calls/parts";
 import { button, CustomerPicker, quiet } from "../customers/Customers";
@@ -108,7 +109,7 @@ function Board() {
       </p>
       {!included && (
         <p className="rounded-lg border border-warn p-4">
-          Automations come with the {plans.join(" and ")} plans.{items.length > 0 && " Yours are kept, but do nothing until you are on one."}{" "}
+          Automations come with {planNames(plans)}.{items.length > 0 && " Yours are kept, but do nothing until you are on one."}{" "}
           {owner && <Link to="/billing" className="text-accent underline">See plans</Link>}
         </p>
       )}
