@@ -3408,6 +3408,24 @@ export interface components {
              */
             created_at: string;
         };
+        /**
+         * AutomationIdea
+         * @description One the owner may add as it is or change first.
+         */
+        AutomationIdea: {
+            /** Name */
+            name: string;
+            /**
+             * Trigger
+             * @enum {string}
+             */
+            trigger: "customer_added" | "lead_added" | "lead_won" | "appointment_finished" | "quote_unanswered" | "quote_accepted" | "invoice_unpaid" | "invoice_paid" | "caller_message" | "task_added" | "task_done" | "schedule";
+            /** Wait Hours */
+            wait_hours: number;
+            schedule?: components["schemas"]["ScheduleTime"] | null;
+            /** Do */
+            do: components["schemas"]["AddTask"] | components["schemas"]["EmailCustomer"];
+        };
         /** AutomationInput */
         AutomationInput: {
             /** Name */
@@ -3457,6 +3475,11 @@ export interface components {
             mentions: {
                 [key: string]: string[];
             };
+            /**
+             * Suggestions
+             * @description Ideas for the business's industry. None is saved until an owner adds it
+             */
+            suggestions: components["schemas"]["AutomationIdea"][];
             /** Items */
             items: components["schemas"]["Automation"][];
         };
@@ -6684,6 +6707,31 @@ export interface components {
             services: components["schemas"]["SuggestedService"][];
             /** Questions */
             questions: string[];
+            /**
+             * Intake Questions
+             * @description What the assistant asks callers from the start
+             */
+            intake_questions: string[];
+            /**
+             * Emergency
+             * @description What counts as an emergency from the start
+             */
+            emergency: string | null;
+            /**
+             * Style
+             * @description How the assistant is told to speak from the start
+             */
+            style: string | null;
+            /**
+             * Buffer Minutes
+             * @description Kept free after each appointment from the start
+             */
+            buffer_minutes: number;
+            /**
+             * Booking Days Ahead
+             * @description How far ahead can be booked from the start
+             */
+            booking_days_ahead: number;
         };
         /** Token */
         Token: {

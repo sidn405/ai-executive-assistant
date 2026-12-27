@@ -112,6 +112,16 @@ class AutomationInput(Input):
         )
 
 
+class AutomationIdea(BaseModel):
+    """One the owner may add as it is or change first."""
+
+    name: str
+    trigger: Trigger
+    wait_hours: int
+    schedule: ScheduleTime | None = None
+    do: Annotated[AddTask | EmailCustomer, Field(discriminator="action")]
+
+
 class Automation(BaseModel):
     id: UUID
     name: str
@@ -131,6 +141,9 @@ class Automations(BaseModel):
     plans: list[str] = Field(description="Names of the plans that include them")
     mentions: dict[Trigger, list[str]] = Field(
         description="What an email or task may hold in braces, for each trigger"
+    )
+    suggestions: list[AutomationIdea] = Field(
+        description="Ideas for the business's industry. None is saved until an owner adds it"
     )
     items: list[Automation]
 
@@ -190,6 +203,9 @@ async def list_automations(request: Request, current: CurrentBusiness) -> Automa
             included=has.allowed,
             plans=has.plans,
             mentions={trigger: list(names) for trigger, names in service.MENTIONS.items()},
+            suggestions=[
+                AutomationIdea.model_validate(s) for s in await service.suggestions(access)
+            ],
             items=[automation(r) for r in await service.list_automations(access)],
         )
 

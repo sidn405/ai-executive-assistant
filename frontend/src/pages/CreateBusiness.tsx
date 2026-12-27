@@ -73,6 +73,21 @@ export function CreateBusiness() {
             Adds {template.services.length > 0 && `${template.services.length} suggested services and `}
             {template.questions.length} common questions, all switched off until you review them.
           </p>
+          {template.intake_questions.length > 0 && (
+            <>
+              <p className="mt-3">Your assistant asks callers these from the start. You can change them.</p>
+              <ul className="mt-1 list-disc pl-5">
+                {template.intake_questions.map((q) => <li key={q}>{q}</li>)}
+              </ul>
+            </>
+          )}
+          {template.emergency && <p className="mt-3">{template.emergency} You can change this too.</p>}
+          {template.style && <p className="mt-3">Your assistant is told: “{template.style}” You can change this too.</p>}
+          <p className="mt-3">
+            The assistant may offer appointments up to {template.booking_days_ahead} days ahead
+            {template.buffer_minutes > 0 && `, with ${template.buffer_minutes} minutes kept free after each`}.
+            Change this in the Calendar.
+          </p>
         </div>
       )}
       <Select label="Time zone" value={timezone} onChange={(event) => setTimezone(event.target.value)} options={timezoneOptions(timezone)} />

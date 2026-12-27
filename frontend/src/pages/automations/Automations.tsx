@@ -98,7 +98,7 @@ function Board() {
   const [editing, setEditing] = useState<string | null>(null);
   const found = useQuery({ queryKey: [...key, "automations"], queryFn: () => api.get<Found>("/automations") });
   if (!found.data) return <Loading error={found.error} retry={found.refetch} />;
-  const { included, plans, mentions, items } = found.data;
+  const { included, plans, mentions, suggestions, items } = found.data;
   const owner = business.role === "owner";
   return (
     <div className="space-y-8">
@@ -135,7 +135,7 @@ function Board() {
         <section aria-labelledby="add">
           <h2 id="add" className="mb-3 font-medium">Add one</h2>
           <ul className="flex flex-wrap gap-2">
-            {[...starters, blank].map((s) => (
+            {[...suggestions.map((s) => ({ ...s, enabled: true })), ...starters, blank].map((s) => (
               <li key={s.name}><button type="button" className={quiet} onClick={() => { setEditing(null); setAdding(s); }}>{s.name || "Start from nothing"}</button></li>
             ))}
           </ul>

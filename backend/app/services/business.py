@@ -68,7 +68,8 @@ async def create(
     plan_required: bool = False,
     then: Callable[[Access], Awaitable[None]] | None = None,
 ) -> UUID:
-    """A new business owned by `user_id`, with the template's suggestions switched off.
+    """A new business owned by `user_id`, with the template's services and common
+    questions switched off.
 
     `then` finishes setting it up in the same transaction, so it exists complete or not at all.
     """
@@ -79,6 +80,7 @@ async def create(
         )
         if template is None:
             raise unknown_industry()
+        suggested = template.content
         session.add(Tenant(id=tenant_id, name=name, is_demo=is_demo, plan_required=plan_required))
         await session.flush()
         session.add_all(
@@ -89,15 +91,20 @@ async def create(
                     display_name=name,
                     industry_key=template.key,
                     timezone=timezone,
+                    emergency_procedure=suggested.get("emergency"),
+                    buffer_minutes=suggested.get("buffer_minutes", 0),
+                    booking_days_ahead=suggested.get("booking_days_ahead", 30),
                 ),
                 Assistant(
                     tenant_id=tenant_id,
                     name=DEFAULT_NAME,
-                    greeting=template.content["greeting"],
+                    greeting=suggested["greeting"],
+                    intake_questions=suggested.get("intake", []),
+                    communication_style=suggested.get("style"),
                 ),
             ]
         )
-        for service in template.content["services"]:
+        for service in suggested["services"]:
             session.add(
                 Service(
                     tenant_id=tenant_id,
@@ -108,7 +115,7 @@ async def create(
                 )
             )
             await session.flush()  # one at a time, so the list keeps the template's order
-        for question in template.content["faqs"]:
+        for question in suggested["faqs"]:
             session.add(Faq(tenant_id=tenant_id, question=question, answer="", active=False))
             await session.flush()
         access = Access(session, tenant_id, user_id, request_id, "owner")

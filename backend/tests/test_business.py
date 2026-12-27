@@ -52,7 +52,7 @@ async def test_creating_a_business_makes_its_creator_the_owner(shop: Shop) -> No
 
 async def test_templates_never_put_words_or_prices_in_the_owners_mouth(shop: Shop) -> None:
     templates = {t["key"]: t for t in await shop.get("industry-templates")}
-    assert templates.keys() == {"general", "cleaning"}
+    assert len(templates) == 17
 
     services, faqs = await shop.get("services"), await shop.get("faqs")
     assert [s["name"] for s in services] == [s["name"] for s in templates["cleaning"]["services"]]

@@ -1,4 +1,5 @@
 import asyncio
+from typing import Any
 from uuid import uuid4
 
 from alembic import command
@@ -73,3 +74,48 @@ def test_businesses_from_before_step_1_5_are_given_an_assistant(
     assert before == []
     assert [name for name, _ in after] == ["Ava"]
     assert "a home or an office" in after[0][1]
+
+
+def test_removing_the_industry_templates_keeps_the_businesses_that_used_them(
+    migrated: TestDatabaseSettings,
+) -> None:
+    config, tenant = alembic_config(migrated.owner_url), str(uuid4())
+
+    async def run(*statements: str) -> list[tuple[Any, ...]]:
+        engine = create_async_engine(migrated.owner_url, poolclass=NullPool)
+        try:
+            async with engine.begin() as connection:
+                await connection.execute(
+                    text("SELECT set_config('app.tenant_id', :id, true)"), {"id": tenant}
+                )
+                for statement in statements[:-1]:
+                    await connection.execute(text(statement), {"id": tenant})
+                return [tuple(r) for r in await connection.execute(text(statements[-1]))]
+        finally:
+            await engine.dispose()
+
+    first_two = "SELECT key, version, content FROM industry_templates ORDER BY key"
+    command.downgrade(config, "0036")
+    before = asyncio.run(run(first_two))
+    assert [(k, v) for k, v, _ in before] == [("cleaning", 1), ("general", 1)]
+    for _, _, content in before:  # exactly what 0003 gave them
+        assert content.keys() == {"summary", "greeting", "services", "faqs"}
+    command.upgrade(config, "head")
+    asyncio.run(
+        run(
+            "INSERT INTO tenants (id, name) VALUES (:id, 'Trade')",
+            "INSERT INTO business_profiles (tenant_id, display_name, industry_key, timezone) "
+            "VALUES (:id, 'Trade', 'plumbing', 'America/Chicago')",
+            "SELECT 1",
+        )
+    )
+    command.downgrade(config, "0036")
+    assert asyncio.run(run(first_two)) == before
+    kept = (
+        "SELECT industry_key FROM business_profiles "
+        "WHERE tenant_id = current_setting('app.tenant_id')::uuid"
+    )
+    assert asyncio.run(run(kept)) == [("general",)]
+    forced = "SELECT relforcerowsecurity FROM pg_class WHERE relname = 'business_profiles'"
+    assert asyncio.run(run(forced)) == [(True,)]
+    command.upgrade(config, "head")
