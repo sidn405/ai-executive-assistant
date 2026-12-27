@@ -7,7 +7,7 @@
 | 2. AI telephone receptionist | Built and live on one real number. Four checks wait for real calls by the owner. See [PHASE_2.md](PHASE_2.md) |
 | 3. Business management | In progress. Plan approved 15 December 2026; the calendar, email and storage choices are decided at their steps. See [PHASE_3.md](PHASE_3.md) |
 | 4. Automation and monetization | In progress. Plan approved 23 December 2026, with four price levels. See [PHASE_4.md](PHASE_4.md) |
-| 5. Production deployment | Not started |
+| 5. Production deployment | In progress: [plan](PHASE_5.md) approved 27 December 2026 |
 
 A phase is complete when every criterion is demonstrated, its tests pass, and the documents match what was built.
 
@@ -68,6 +68,8 @@ A staging test copy was brought forward at the owner's request ([DEPLOYMENT.md](
 - [ ] Target concurrent calls sustained within the latency target
 - [ ] A non-technical tester completes onboarding unaided
 - [ ] Counsel has reviewed call, recording, texting and privacy terms
+
+Steps, decisions and what only the owner can do: [PHASE_5.md](PHASE_5.md).
 
 Carried here from earlier steps:
 
