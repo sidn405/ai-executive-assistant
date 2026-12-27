@@ -386,7 +386,8 @@ the change does. The work is done later by the worker, and a slow or broken serv
   one with that number is left alone. Each request also has its own `requestid`, which QuickBooks answers once. A payment is only what
   is still owed there.
 - **Never wrong on purpose.** Another currency, or tax while sales tax is off there, stops the invoice before anything is added. If
-  QuickBooks comes to another total, the page says so. An invoice with a payment there is never voided.
+  QuickBooks comes to another total, the page says so. Our tax goes with a tax code (the company's usual one, or else the one QuickBooks
+  chose, in a correction), because QuickBooks replaces a tax given without one. An invoice with a payment there is never voided.
 - **One job at a time** for each business, by a lease on the connection: Intuit replaces the refresh token as it is used, and two jobs
   would lose one. A job that outlives its lease, or whose company was disconnected, saves nothing.
 - **Signing in** uses the calendar's sealed state and a cookie, tied to one person, business and browser. Tokens are sealed for that

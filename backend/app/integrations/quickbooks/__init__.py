@@ -209,10 +209,43 @@ class QuickBooksCompany:
         }
         if invoice.due_on:
             body["DueDate"] = invoice.due_on.isoformat()
-        if invoice.tax_cents:
-            # Given, so that QuickBooks doesn't work out its own.
-            body["TxnTaxDetail"] = {"TotalTax": invoice.tax_cents / 100}
-        return _state((await self._add("invoice", body, again))["Invoice"])
+        if not invoice.tax_cents:
+            return _state((await self._add("invoice", body, again))["Invoice"])
+        # QuickBooks keeps the tax it is given only with a tax code. Otherwise it works out its own.
+        code = await self._usual_tax_code()
+        body["TxnTaxDetail"] = _tax(invoice.tax_cents, code)
+        made = (await self._add("invoice", body, again))["Invoice"]
+        if _tax_cents(made) != invoice.tax_cents:
+            made = await self._correct_tax(made, invoice.tax_cents)
+        return _state(made)
+
+    async def _usual_tax_code(self) -> str | None:
+        """The company's own default. Not every company has one."""
+        found = (await self._call("GET", "preferences"))["Preferences"]
+        code = found.get("TaxPrefs", {}).get("TaxGroupCodeRef", {}).get("value")
+        return str(code) if code else None
+
+    async def _correct_tax(self, made: dict[str, Any], tax_cents: int) -> dict[str, Any]:
+        """Our tax, under the tax code QuickBooks chose itself. If it won't have that, the invoice
+        stays as it is, and the caller sees its total."""
+        code = made.get("TxnTaxDetail", {}).get("TxnTaxCodeRef", {}).get("value")
+        if not code:
+            return made
+        body = {
+            "Id": made["Id"],
+            "SyncToken": made["SyncToken"],
+            "sparse": True,
+            "CustomerRef": made["CustomerRef"],
+            "Line": made["Line"],
+            "TxnTaxDetail": _tax(tax_cents, str(code)),
+        }
+        try:
+            corrected: dict[str, Any] = (await self._add("invoice", body, None))["Invoice"]
+        except BooksError as error:
+            if error.reason != "refused":
+                raise
+            return made
+        return corrected
 
     async def pay(
         self, *, invoice_id: str, customer_id: str, amount_cents: int, day: date, again: str
@@ -334,6 +367,14 @@ def _state(found: dict[str, Any]) -> BooksState:
         balance_cents=round(float(found.get("Balance") or 0) * 100),
         note=str(found.get("PrivateNote") or ""),
     )
+
+
+def _tax(cents: int, code: str | None) -> dict[str, Any]:
+    return {"TotalTax": cents / 100} | ({"TxnTaxCodeRef": {"value": code}} if code else {})
+
+
+def _tax_cents(found: dict[str, Any]) -> int:
+    return round(float(found.get("TxnTaxDetail", {}).get("TotalTax") or 0) * 100)
 
 
 def _quoted(value: str) -> str:
