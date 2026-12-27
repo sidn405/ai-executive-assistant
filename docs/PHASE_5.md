@@ -26,7 +26,7 @@ None may be advertised. See L8.
 | # | Decision | Choice |
 |---|---|---|
 | L1 | How to go live | **A new, empty live copy beside the present one.** The product's address moves to the new one, and the present one stays as the test copy at its Railway address. Real and test customers never share a database, and changes can be tried first. Costs about another $30 a month (an estimate, [COSTS.md](COSTS.md) §3) |
-| L2 | Second copy of backups | A nightly encrypted copy with a different company from the host. The vendor and its price are proposed at 5.1 |
+| L2 | Second copy of backups | A nightly encrypted copy with a different company from the host. **Decided 27 December 2026: Cloudflare R2**, free for the first 10 GB (the database is 15 MB). Encrypted with `age` to a key only the owner has |
 | L3 | Being told about faults | **Sentry's free plan**: one user, 5,000 errors a month, email alerts, one uptime check ([prices](https://sentry.io/pricing/), read 27 December 2026). Message contents, transcripts, names, phone numbers and tokens are removed before anything is sent. The other way is emails from the app itself, which can't report that the app is down |
 | L4 | Phone numbers for new businesses | The owner of a paid plan with minutes picks a number during setup and the app buys it (about $1.15 a month each). One a business, only after a payment has succeeded, with a site-wide limit the operator sets. Until 5.6, the operator still connects each one by hand |
 | L5 | Deleting a business | The owner confirms with their password. It stops working at once, can be undone for 30 days, then everything is erased. Copies in backups go as the backups expire. A lawyer or accountant says what payment records must be kept |
@@ -54,6 +54,12 @@ The order puts protecting data first, then what customers see, then the tests th
 
 Each step is its own pull request or two, tested the way earlier steps were, and is on the test copy before the next one starts.
 
+## Progress
+
+| Step | State |
+|---|---|
+| 5.1 | Built, not turned on. `backend/backups/` makes an encrypted copy, sends it to R2, and restores one into a new database, comparing every table with what it held. It reads through its own login, which can change nothing. The tests make and restore a real one; 13 deliberate faults were each caught. **Not yet tried:** the real R2, the image on Railway, and a restore of the live data. [BACKUPS.md](BACKUPS.md) has the steps for turning it on |
+
 ## Open from earlier phases (step 5.9)
 
 - [ ] Phase 2: response times over 50 measured turns, interrupting, transfers, and leaving a message with Claude switched off, on real calls
@@ -75,7 +81,7 @@ The first four can take weeks, so they are worth starting while 5.1 to 5.4 are b
 | Google and Microsoft: approval of the calendar sign-in for outside customers. Intuit: production keys, with the app renamed and given a logo. Zapier: publishing can follow launch | 5.10 |
 | Twilio: check the account is upgraded, and ask what limits apply to calls at once and numbers owned | 5.6 |
 | A contact address and a postal address for the site's own emails and pages | 5.5 |
-| Sentry account; the second backup place | 5.1 and 5.2 |
+| Cloudflare R2 and the backup key ([BACKUPS.md](BACKUPS.md)); a Sentry account | 5.1 and 5.2 |
 | Someone who isn't technical, for the setup test; five businesses for the first two weeks | 5.6 and 5.11 |
 
 ## Costs to expect
@@ -85,7 +91,7 @@ The first four can take weeks, so they are worth starting while 5.1 to 5.4 are b
 | Second copy of the site (L1) | About $30, estimated |
 | Resend, before businesses send newsletters | $20 for 50,000 emails |
 | Error reports | $0 on the free plan |
-| Second backup place | To be priced at 5.1. The database volume is about 1.2 GB, so little storage is needed |
+| Second backup place | $0 for the first 10 GB, then $0.0185 for each GB ([prices](https://developers.cloudflare.com/r2/pricing/), read 27 December 2026) |
 | Phone numbers | $1.15 for each business that has one |
 | Claude | Grows with use. The site-wide limit of $5 a day must be raised before launch, and the limit in the Claude Console with it |
 

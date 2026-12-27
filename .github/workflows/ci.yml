@@ -37,7 +37,16 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run ruff check .
       - run: uv run mypy
+      - name: Install what backups use
+        run: |
+          sudo apt-get install -y age postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-18
       - run: uv run pytest
+        env:
+          PGHOST: localhost
+          PGUSER: postgres
+          PGPASSWORD: throwaway-ci-only
   image:
     # Builds the deployed image and starts it the way Railway does.
     runs-on: ubuntu-latest
@@ -58,8 +67,10 @@ jobs:
       - name: Prepare the database twice, then start the app
         run: |
           owner=$(openssl rand -hex 24) app=$(openssl rand -hex 24)
+          backup=$(openssl rand -hex 24)
+          echo "BACKUP_PASSWORD=$backup" >> "$GITHUB_ENV"
           for attempt in first second; do
-            docker run --rm --network host \
+            docker run --rm --network host -e VEA_BACKUP_PASSWORD=$backup \
               -e ADMIN_DATABASE_URL=postgresql://postgres:throwaway-ci-only@localhost:5432/postgres \
               -e VEA_OWNER_PASSWORD=$owner -e VEA_APP_PASSWORD=$app \
               vea python -m migrations.release
@@ -70,6 +81,20 @@ jobs:
             -e REDIS_URL=redis://localhost:6379/0 vea
           curl -fsS --retry 15 --retry-all-errors --retry-delay 1 localhost:8080/api/v1/health/ready
           curl -fsS localhost:8080/login | grep -q 'id="root"'
+      - name: Make a backup inside the image, as far as sending it
+        run: |
+          docker run --rm --network host vea sh -c 'age --version && age-keygen 2>&1 | grep -q age1'
+          key=$(docker run --rm vea age-keygen 2>&1 >/dev/null | awk '{print $3}')
+          docker run --rm --network host -e KEY="$key" \
+            -e URL=postgresql://vea_backup:$BACKUP_PASSWORD@localhost:5432/vea \
+            vea python -c "
+          import asyncio, os, pathlib, tempfile
+          from sqlalchemy import make_url
+          from backups.__main__ import classic_key, make
+          folder = pathlib.Path(tempfile.mkdtemp())
+          tables = asyncio.run(make(make_url(os.environ['URL']), classic_key(os.environ['KEY']), folder))
+          assert (folder / 'database.dump.age').stat().st_size > 10_000 and 'public.tenants' in tables
+          "
       - name: Make a PDF inside the image
         run: docker run --rm vea python -m app.integrations.weasyprint.check
       - if: failure()

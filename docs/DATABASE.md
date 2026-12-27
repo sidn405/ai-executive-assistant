@@ -11,6 +11,7 @@ One database and one schema. Every business-owned table has a `tenant_id`, and P
 | Role | Used by | Rights |
 |---|---|---|
 | `vea_owner` | Migrations only | Owns tables |
+| `vea_backup` | The backup service only, once set up ([BACKUPS.md](BACKUPS.md)) | Reads every table past RLS, and changes nothing |
 | `vea_app` | API and worker | Read and write rows; not an owner, no `BYPASSRLS`, no DDL |
 
 **Policy on every tenant table**
