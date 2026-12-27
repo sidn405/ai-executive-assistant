@@ -109,7 +109,7 @@ Request bodies are limited to 4 MB, except an uploaded document (14 MB, a 10 MB 
 | `GET /documents/{id}/payments` | Admin | An invoice's payment link (null while it can't be paid online) and the card payments received |
 | `POST /pay/view` | Anyone with the link | `{"token", "check"}`. The business's name, and the invoice's number, amount, due date and state. The token is in the body so that no log of addresses holds it. `404 no_such_link` |
 | `POST /pay/start` | Anyone with the link | `{"token"}`. The address of the provider's page, or null when there is nothing to pay. An open page is reused, so there are never two |
-| `GET /automations` | Admin | The business's automations, whether its plan runs them (`included`), which plans do, and what a text may hold in braces for each trigger (`mentions`) |
+| `GET /automations` | Admin | The business's automations, whether its plan runs them (`included`), which plans do, and what a text may hold in braces for each trigger (`mentions`), and ideas for its industry (`suggestions`) |
 | `POST /automations`, `PUT /automations/{id}` | Owner | `name`, `enabled`, `trigger`, `wait_hours`, `schedule` and `customer_id` (only for the `schedule` trigger), and `do`: one of `add_task`, `email_customer`, `prepare_document`. `402 plan_no_automations`; `409 too_many` past 20; `422` `unknown_mention`, `price_needed`, `lines_needed`, `customer_needed`, `trigger_fixed` (a `PUT` can't change the trigger). One can be turned off on any plan |
 | `DELETE /automations/{id}` | Owner | With its history and anything still waiting. What it made stays |
 | `GET /automations/runs` | Admin | `?automation_id=`. The latest 100 runs: what each did, made, or why it did nothing |
@@ -158,7 +158,7 @@ Request bodies are limited to 4 MB, except an uploaded document (14 MB, a 10 MB 
 | `GET`, `PUT /assistant/permissions` | Owner | Allow, ask or deny per tool. `modes` lists the choices its risk class leaves open. `PUT` replaces all; a tool left out returns to its default |
 | `GET /tenants/may-add` | User | Whether this person may add another business, and the names of the plans that allow it. `POST /tenants` refuses with `402 plan_one_business` otherwise |
 | `GET /site` | Public | The plans as stored and whether real cards work (`payments`: `off`, `mock`, `test`, `live`), for the home page. Nothing about any business |
-| `GET /industry-templates` | User | Suggested defaults |
+| `GET /industry-templates` | User | Each industry's suggested services and questions (switched off), and what is in use from the start: questions for callers, speaking style, emergencies, appointment settings |
 | `GET`, `POST /conversations` | Member | Your own text conversations: the latest 50 that have a reply. Colleagues do not see each other's |
 | `GET /conversations/{id}/messages` | Member | What was said, and the names of any lookups. Thinking and raw lookup results are not sent |
 | `POST /conversations/{id}/messages` | Member | Send; reply streams as server-sent events. One reply at a time (`409 reply_in_progress`) |

@@ -40,6 +40,7 @@ from app.models import (
     Call,
     Customer,
     EmailMessage,
+    IndustryTemplate,
     Lead,
     Service,
     Task,
@@ -248,6 +249,16 @@ async def _check_plan(access: Access, *, plans_on: bool) -> None:
 async def list_automations(access: Access) -> list[AutomationRow]:
     rows = await access.session.execute(_query().order_by(Automation.created_at, Automation.id))
     return [AutomationRow(*row) for row in rows.all()]
+
+
+async def suggestions(access: Access) -> list[dict[str, Any]]:
+    """What the business's industry template suggests. None exists until the owner adds it."""
+    content = await access.session.scalar(
+        select(IndustryTemplate.content).join(
+            BusinessProfile, BusinessProfile.industry_key == IndustryTemplate.key
+        )
+    )
+    return (content or {}).get("automations", [])  # type: ignore[no-any-return]
 
 
 async def get_automation(access: Access, automation_id: UUID) -> AutomationRow:

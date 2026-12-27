@@ -38,6 +38,13 @@ class Template(BaseModel):
     summary: str
     services: list[SuggestedService]
     questions: list[str]
+    intake_questions: list[str] = Field(
+        description="What the assistant asks callers from the start"
+    )
+    emergency: str | None = Field(description="What counts as an emergency from the start")
+    style: str | None = Field(description="How the assistant is told to speak from the start")
+    buffer_minutes: int = Field(description="Kept free after each appointment from the start")
+    booking_days_ahead: int = Field(description="How far ahead can be booked from the start")
 
 
 class NewBusiness(Input):
@@ -192,6 +199,11 @@ async def industry_templates(user: CurrentUser, database: AppDatabase) -> list[T
             summary=t.content["summary"],
             services=t.content["services"],
             questions=t.content["faqs"],
+            intake_questions=t.content.get("intake", []),
+            emergency=t.content.get("emergency"),
+            style=t.content.get("style"),
+            buffer_minutes=t.content.get("buffer_minutes", 0),
+            booking_days_ahead=t.content.get("booking_days_ahead", 30),
         )
         for t in await business.list_templates(database)
     ]

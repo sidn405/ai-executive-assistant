@@ -1044,7 +1044,7 @@ const service = {
   id: "s1", name: "Deep clean", description: null, price_type: "quote_only", price_minor: null, currency: "USD",
   unit_name: null, minimum_minor: null, price_tiers: null, duration_minutes: null, is_quotable: true, active: false,
 };
-const templates = [{ key: "general", name: "General business", summary: "Common questions.", services: [], questions: ["Where?"] }];
+const templates = [{ key: "general", name: "General business", summary: "Common questions.", services: [], questions: ["Where?"], intake_questions: ["What do you need?"], emergency: null, style: null, buffer_minutes: 0, booking_days_ahead: 30 }];
 
 function sent(fetch: ReturnType<typeof serve>, method: string, path: string) {
   const call = fetch.mock.calls.find(([url, init]) => url === `/api/v1${path}` && init?.method === method);
@@ -1063,6 +1063,22 @@ test("someone without a business is asked to create one first", async () => {
   await fill({ "Business name": "Example Co", "Time zone": "America/Chicago" }, "Create business");
   expect(await screen.findByRole("heading", { level: 1, name: "Settings" })).toBeTruthy();
   expect(sent(fetch, "POST", "/tenants")?.body).toEqual({ name: "Example Co", industry_key: "general", timezone: "America/Chicago" });
+});
+
+test("a starting point shows what it adds, and what is in use at once", async () => {
+  const plumber = { key: "plumbing", name: "Plumber", summary: "Repairs.", services: [{ name: "Leak repair", description: "Fixing." }],
+    questions: ["Are you insured?"], intake_questions: ["Is water still running?"], emergency: "An emergency is: a burst pipe.", style: "Don’t guess.", buffer_minutes: 45, booking_days_ahead: 14 };
+  serve({ "GET /industry-templates": () => Response.json([...templates, plumber]) });
+  open("/new-business");
+  expect(await screen.findByText("What do you need?")).toBeTruthy();
+  expect(screen.queryByText(/burst pipe/)).toBeNull();
+  fireEvent.change(screen.getByLabelText("Starting point"), { target: { value: "plumbing" } });
+  expect(screen.getByText(/1 suggested services? and 1 common questions?, all switched off/)).toBeTruthy();
+  expect(screen.getByText("Is water still running?")).toBeTruthy();
+  expect(screen.getByText(/a burst pipe/)).toBeTruthy();
+  expect(screen.getByText(/told: “Don’t guess.”/)).toBeTruthy();
+  expect(screen.getByText(/up to 14 days ahead, with 45 minutes kept free/)).toBeTruthy();
+  expect(screen.queryByText("What do you need?")).toBeNull();
 });
 
 test("the demo business is offered once and always marked", async () => {
@@ -1752,7 +1768,7 @@ const thanks = {
   do: { action: "email_customer", subject: "Thanks", body: "Hello", mode: "send" },
 };
 const automated = (more: object = {}, runs: object[] = []) => ({
-  "GET /automations": () => Response.json({ included: true, plans: ["Executive", "Premier"], mentions, items: [], ...more }),
+  "GET /automations": () => Response.json({ included: true, plans: ["Executive", "Premier"], mentions, suggestions: [], items: [], ...more }),
   "GET /automations/runs": () => Response.json(runs),
   "GET /services": () => Response.json([
     { id: "s1", name: "Standard clean", active: true, price_type: "fixed", price_minor: 15000 },
@@ -1775,6 +1791,17 @@ test("an automation is added from a starter, and its email waits for the owner",
     do: { action: "email_customer", subject: "Invoice {number}", mode: "draft" },
   }));
   expect(await screen.findByRole("button", { name: "Start from nothing" })).toBeTruthy(); // the form closed
+});
+
+test("an idea for the industry is saved only when the owner adds it", async () => {
+  const idea = { name: "Order the parts", trigger: "quote_accepted", wait_hours: 0, schedule: null,
+    do: { action: "add_task", title: "Order parts for quote {number}", notes: null, due_in_days: 0, remind: false } };
+  const fetch = serve({ ...automated({ suggestions: [idea] }), "POST /automations": () => Response.json(thanks, { status: 201 }) });
+  open("/automations");
+  fireEvent.click(await screen.findByRole("button", { name: "Order the parts" }));
+  expect(fetch.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
+  fireEvent.click(screen.getByRole("button", { name: "Add automation" }));
+  await waitFor(() => expect(bodyOf(fetch, "POST")).toMatchObject({ name: "Order the parts", enabled: true, trigger: "quote_accepted", do: idea.do }));
 });
 
 test("a scheduled document needs a customer and a service with one stored price", async () => {
