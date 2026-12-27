@@ -33,6 +33,8 @@ class Intuit:
     answers: dict[str, dict[str, Any]] = field(default_factory=dict)
     refuse: httpx.Response | None = None
     taken: set[str] = field(default_factory=set)  # names of suppliers and employees
+    usual_tax_code: str | None = "3"
+    keeps_tax: bool = True  # False: always its own, whatever it is given
 
     def handle(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
@@ -77,7 +79,12 @@ class Intuit:
             return {
                 "Preferences": {
                     "CurrencyPrefs": {"HomeCurrency": {"value": "USD"}},
-                    "TaxPrefs": {"UsingSalesTax": True},
+                    "TaxPrefs": {"UsingSalesTax": True}
+                    | (
+                        {"TaxGroupCodeRef": {"value": self.usual_tax_code}}
+                        if self.usual_tax_code
+                        else {}
+                    ),
                 }
             }
         assert path == "query"
@@ -98,6 +105,13 @@ class Intuit:
                 return fault("5010")
             row |= {"TotalAmt": 0, "Balance": 0}
             return httpx.Response(200, json={kind: row})
+        if body.get("sparse"):
+            (row,) = [r for r in rows if r["Id"] == body["Id"]]
+            if row["SyncToken"] != body["SyncToken"]:
+                return fault("5010")
+            row |= {k: v for k, v in body.items() if k != "sparse"} | {"SyncToken": "4"}
+            self.total(row)
+            return httpx.Response(200, json={kind: row})
         again = params.get("requestid")
         if again and again in self.answers:
             return httpx.Response(200, json=self.answers[again])
@@ -106,16 +120,20 @@ class Intuit:
             return fault("6240")
         row = {"Id": str(len(rows) + 1), "SyncToken": "3", **body}
         if kind == "Invoice":
-            row["TotalAmt"] = round(
-                sum(x["Amount"] for x in body["Line"])
-                + body.get("TxnTaxDetail", {}).get("TotalTax", 0),
-                2,
-            )
-            row["Balance"] = row["TotalAmt"]
+            self.total(row)
         rows.append(row)
         if again:
             self.answers[again] = {kind: row}
         return httpx.Response(200, json={kind: row})
+
+    def total(self, row: dict[str, Any]) -> None:
+        """Keeps a tax given with a code. Otherwise its own 8%, as the real one did."""
+        lines = sum(x["Amount"] for x in row["Line"])
+        tax = row.get("TxnTaxDetail")
+        if tax and not (self.keeps_tax and "TxnTaxCodeRef" in tax):
+            tax = {"TotalTax": round(lines * 0.08, 2), "TxnTaxCodeRef": {"value": "2"}}
+            row["TxnTaxDetail"] = tax
+        row["TotalAmt"] = row["Balance"] = round(lines + (tax["TotalTax"] if tax else 0), 2)
 
 
 def fault(code: str) -> httpx.Response:
@@ -218,7 +236,7 @@ async def test_the_invoice_as_sent(intuit: Intuit, client: QuickBooksCompany) ->
                 },
             }
         ],
-        "TxnTaxDetail": {"TotalTax": 4.13},
+        "TxnTaxDetail": {"TotalTax": 4.13, "TxnTaxCodeRef": {"value": "3"}},
     }
     assert (await client.add_invoice(an_invoice(), again="invoice-1")).id == made.id
     assert len(intuit.records["Invoice"]) == 1
@@ -228,6 +246,40 @@ async def test_the_invoice_as_sent(intuit: Intuit, client: QuickBooksCompany) ->
     assert plain["Line"][0]["SalesItemLineDetail"]["TaxCodeRef"] == {"value": "NON"}
     found = await client.find_invoice("INV-0002")
     assert found and found.id == "2" and await client.find_invoice("INV-0003") is None
+
+
+async def test_without_a_usual_tax_code_the_tax_is_corrected(
+    intuit: Intuit, client: QuickBooksCompany
+) -> None:
+    intuit.usual_tax_code = None
+    made = await client.add_invoice(an_invoice(), again="i")
+    assert made.total_cents == 5413 and len(intuit.records["Invoice"]) == 1
+    first, second = [json.loads(r.content) for r in intuit.requests if r.method == "POST"]
+    assert first["TxnTaxDetail"] == {"TotalTax": 4.13}
+    assert (second["Id"], second["SyncToken"], second["sparse"]) == (made.id, "3", True)
+    assert second["TxnTaxDetail"] == {"TotalTax": 4.13, "TxnTaxCodeRef": {"value": "2"}}
+    assert second["Line"] == first["Line"]
+
+
+async def test_a_tax_quickbooks_insists_on_is_reported(
+    intuit: Intuit, client: QuickBooksCompany, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    intuit.keeps_tax = False
+    assert (await client.add_invoice(an_invoice(), again="i")).total_cents == 5400
+    assert len([r for r in intuit.requests if r.method == "POST"]) == 2  # it tried once
+    # A correction it refuses leaves the invoice as added. Any other failure is worth a retry.
+    write = intuit.write
+    answer = fault("6000")
+
+    def refusing(path: str, params: httpx.QueryParams, body: dict[str, Any]) -> httpx.Response:
+        return answer if body.get("sparse") else write(path, params, body)
+
+    monkeypatch.setattr(intuit, "write", refusing)
+    assert (await client.add_invoice(an_invoice(), again="j")).total_cents == 5400
+    answer = httpx.Response(503)
+    with pytest.raises(BooksError) as failed:
+        await client.add_invoice(an_invoice(), again="k")
+    assert failed.value.reason == "unavailable"
 
 
 async def test_the_payment_and_the_void(intuit: Intuit, client: QuickBooksCompany) -> None:
