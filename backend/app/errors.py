@@ -9,6 +9,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
+from app.utils.alerts import where
+
 log = structlog.get_logger()
 
 
@@ -61,5 +63,11 @@ def register_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(Exception)
     async def on_unexpected(request: Request, exc: Exception) -> JSONResponse:
-        log.error("unhandled_error", error_type=type(exc).__name__)
+        # The route's pattern, not the address: that can hold IDs and codes.
+        log.error(
+            "unhandled_error",
+            error_type=type(exc).__name__,
+            route=getattr(request.scope.get("route"), "path", None),
+            at=where(exc),
+        )
         return problem(request, 500, "internal_error", "Something went wrong on our side.")

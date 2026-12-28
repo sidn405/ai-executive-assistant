@@ -166,6 +166,7 @@ Request bodies are limited to 4 MB, except an uploaded document (14 MB, a 10 MB 
 | `GET /audit-log` | Owner | Tenant audit trail |
 | `GET /dev/outbox` | Local only | Emails the mock mailer held back. Does not exist in deployed environments |
 | `GET /health/live`, `GET /health/ready` | Public | Process and dependency health. `ready` also lists `mocked_providers` and `faults`, the fault switches that are on (`claude_off`, `relay_off`); the dashboard shows both |
+| `GET /health/working` | Public | For the outside check. 503 when `ready` fails or a background job is over 15 minutes late |
 
 Streaming events: `message.start`, `text.delta`, `text.withdrawn` (drop the text so far: it was a remark before a lookup, not the answer), `tool.started`, `tool.finished`, `message.end`, `error`. `approval.requested` arrives with the first tool that needs approval.
 

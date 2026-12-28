@@ -49,6 +49,7 @@ from app.services import (
 from app.services.calls import CallerLine
 from app.services.document_pdf import phone
 from app.services.newsletter_layout import Sender
+from app.utils.alerts import where
 
 log = structlog.get_logger()
 
@@ -547,5 +548,5 @@ async def _send_many(
     except Exception as error:
         if not last_try:
             raise
-        log.error("newsletter_batch_failed", error_type=type(error).__name__)
+        log.error("newsletter_batch_failed", error_type=type(error).__name__, at=where(error))
         return set(range(len(emails)))

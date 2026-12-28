@@ -27,12 +27,14 @@ from app.integrations.ports import (
 )
 from app.integrations.quickbooks import QuickBooks
 from app.integrations.resend.notices import ResendNotices
+from app.integrations.sentry import Sentry
 from app.integrations.stripe.billing import StripeBilling
 from app.integrations.stripe.connect import StripeConnect
 from app.integrations.twilio.calls import TwilioCalls
 from app.integrations.voyage import VoyageEmbedder
 from app.integrations.zapier import Zapier
 from app.services.quickbooks import QuickBooksAccess
+from app.utils.alerts import Alerts
 
 # How long replies in progress may take to finish when the server stops.
 DRAIN_SECONDS = 8
@@ -50,6 +52,13 @@ def build_model(settings: Settings) -> LanguageModel:
         model=settings.llm_model_chat,
         effort=settings.llm_effort_chat,
     )
+
+
+def build_alerts(settings: Settings) -> Alerts | None:
+    """None: faults are only written to the log."""
+    if settings.sentry_dsn is None:
+        return None
+    return Alerts(Sentry(settings.sentry_dsn.get_secret_value(), environment=settings.app_env))
 
 
 def build_calls(settings: Settings) -> CallProvider:

@@ -11,6 +11,7 @@ from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from app.auth import totp
+from app.integrations.sentry import ADDRESS
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -96,6 +97,9 @@ class Settings(BaseSettings):
     fault_claude_off: bool = False  # every request to the model fails at once
     fault_relay_off: bool = False  # the live conversation's connection is refused
 
+    # Where faults are reported (Sentry). Without it they are only written to the log.
+    sentry_dsn: SecretStr | None = None
+
     # Convenient locally. Deployed environments run `python -m app.workers` separately.
     worker_in_api: bool = False
     dev_outbox_dir: Path = REPO_ROOT / "var" / "dev-outbox"
@@ -157,6 +161,8 @@ class Settings(BaseSettings):
         webhook = self.resend_webhook_secret
         if webhook and not webhook.get_secret_value().startswith("whsec_"):
             problems.append("RESEND_WEBHOOK_SECRET must start with whsec_")
+        if self.sentry_dsn and not ADDRESS.fullmatch(self.sentry_dsn.get_secret_value()):
+            problems.append("SENTRY_DSN must look like https://<key>@<host>/<number>")
         if self.embeddings_provider == "voyage" and not self.voyage_api_key:
             problems.append("EMBEDDINGS_PROVIDER=voyage requires VOYAGE_API_KEY")
         if self.billing_provider == "stripe":

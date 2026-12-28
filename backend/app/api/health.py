@@ -2,11 +2,13 @@
 
 import asyncio
 from collections.abc import Awaitable, Callable
+from datetime import timedelta
 from typing import Literal
 
 import structlog
 from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel
+from sqlalchemy import text
 
 from app.config import Settings
 from app.dependencies import Resources
@@ -14,6 +16,7 @@ from app.dependencies import Resources
 router = APIRouter(prefix="/health", tags=["health"])
 log = structlog.get_logger()
 CHECK_TIMEOUT_SECONDS = 2.0
+JOBS_LATE = timedelta(minutes=15)
 
 DependencyStatus = Literal["up", "down", "not_configured"]
 
@@ -28,6 +31,11 @@ class Ready(BaseModel):
     redis: DependencyStatus
     mocked_providers: list[str]
     faults: list[str]  # fault switches that are on: claude_off, relay_off
+
+
+class Working(BaseModel):
+    status: Literal["working", "not_working"]
+    jobs: Literal["on_time", "late", "unknown"]
 
 
 async def check(name: str, probe: Callable[[], Awaitable[object]] | None) -> DependencyStatus:
@@ -71,4 +79,30 @@ async def ready(request: Request, response: Response) -> Ready:
         redis=redis_status,
         mocked_providers=settings.mocked_providers,
         faults=settings.faults,
+    )
+
+
+@router.get("/working", responses={503: {"model": Working}})
+async def working(request: Request, response: Response) -> Working:
+    """For the outside check that emails the operator: also fails when background jobs aren't being
+    done. Not for the hosting provider, which would stop a new version from starting to fix them."""
+    state = await ready(request, response)
+    database = request.app.state.resources.database
+    late: int | None = None
+
+    async def count() -> None:
+        nonlocal late
+        async with database.system_session() as session:
+            late = await session.scalar(
+                text("SELECT overdue_outbox_events(:late)"), {"late": JOBS_LATE}
+            )
+
+    if state.database == "up":
+        await check("jobs", count)
+    fine = state.status == "ready" and late == 0
+    if not fine:
+        response.status_code = 503
+    return Working(
+        status="working" if fine else "not_working",
+        jobs="unknown" if late is None else "late" if late else "on_time",
     )

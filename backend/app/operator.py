@@ -8,22 +8,41 @@
     python -m app.operator set-plan --business ID --plan professional --reason "..."
 
     python -m app.operator admin-key
+    python -m app.operator test-alert
 
-The last makes the key for the admin page's codes. It changes and stores nothing.
+`admin-key` makes the key for the admin page's codes. It changes and stores nothing. `test-alert`
+sends a pretend fault, to see that the email arrives.
 `--plan none` takes the plan away. The business ID is on the dashboard, under Settings > Calls.
 """
 
 import argparse
 import asyncio
 import sys
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from app.auth import totp
-from app.config import get_settings
+from app.config import Settings, get_settings
 from app.database import Database
 from app.dependencies import build_calls
 from app.errors import AppError
+from app.integrations.sentry import Sentry
 from app.services import numbers, plans
+
+
+def test_alert(settings: Settings) -> int:
+    if settings.sentry_dsn is None:
+        print("SENTRY_DSN is not set.", file=sys.stderr)
+        return 2
+    with Sentry(settings.sentry_dsn.get_secret_value(), environment=settings.app_env) as sentry:
+        sent = sentry.report(
+            "Test: faults reach you",
+            level="error",
+            group=["test", uuid4().hex],
+            tags={"event": "test"},
+            details={},
+        )
+    print("Sent. Look for the email." if sent else "Sentry did not accept it.")
+    return 0 if sent else 1
 
 
 async def main(arguments: list[str]) -> int:
@@ -42,6 +61,7 @@ async def main(arguments: list[str]) -> int:
     command.add_argument("--plan", required=True)
     command.add_argument("--reason", required=True)
     commands.add_parser("admin-key")
+    commands.add_parser("test-alert")
     given = parser.parse_args(arguments)
     if given.command == "admin-key":
         code_key = totp.new_key()
@@ -50,6 +70,8 @@ async def main(arguments: list[str]) -> int:
         print("Keep it secret. Anyone with it can make the admin page's codes.")
         return 0
     settings = get_settings()
+    if given.command == "test-alert":
+        return test_alert(settings)
     if settings.database_url is None:
         print("DATABASE_URL is not set.", file=sys.stderr)
         return 2
