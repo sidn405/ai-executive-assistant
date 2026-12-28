@@ -31,9 +31,10 @@ and must finish before an `app` version that needs a new table serves requests.
 | `app` | `MAIL_PROVIDER`, `MAIL_FROM`, `RESEND_API_KEY` | `resend`, the sender, the key |
 | `app` | `RESEND_WEBHOOK_SECRET` | the signing secret of the webhook endpoint at Resend ([PHASE_4.md](PHASE_4.md)) |
 | `app` | `QUICKBOOKS_MODE`, `QUICKBOOKS_CLIENT_ID`, `QUICKBOOKS_CLIENT_SECRET` | optional: `sandbox` or `live`, and the matching keys ([PHASE_4.md](PHASE_4.md)). Also needs `CALENDAR_CREDENTIALS_KEY` |
+| `app`, `backup` | `SENTRY_DSN` | optional: where faults are reported ([ALERTS.md](ALERTS.md)) |
 | `app` | `ZAPIER_APP_URL` | optional: the invitation link of the app at Zapier |
 
-Health check path: `/api/v1/health/ready`.
+Health check path: `/api/v1/health/ready`. Not `/working`, which also fails when background jobs are late: Railway would then refuse the version that fixes them.
 
 Both `app` and `release` deploy from `main`, at the same time. For a few seconds the new `app` may run before its tables exist. Pushes deploy automatically only when Railway's
 GitHub app has access to this repository. Without it, run `railway redeploy --from-source --service <name>` for each service. A pushed

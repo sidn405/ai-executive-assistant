@@ -28,6 +28,7 @@ from app.integrations.ports import (
 from app.services import assistant, conversations, plans, spending, toolbox
 from app.services.card_payments import PayLinks
 from app.services.model_failures import FAILURES
+from app.utils.alerts import where
 from app.utils.cards import hide_card_numbers
 
 log = structlog.get_logger()
@@ -133,7 +134,7 @@ async def run(turn: Turn, emit: Emit) -> None:
         await release(turn)
         raise
     except Exception as error:
-        log.error("turn_failed", code="internal", error_type=type(error).__name__)
+        log.error("turn_failed", code="internal", error_type=type(error).__name__, at=where(error))
         problem = AppError(500, "internal_error", "Something went wrong on our side.")
     else:
         emit(Event("message.end", {"cut_short": stop == "cut_short"}))

@@ -88,6 +88,7 @@ OWNER_FUNCTIONS = {
     "queue_calendar_syncs",
     "request_calendar_sync",
     "finish_outbox_event",
+    "overdue_outbox_events",  # only a count
     "platform_businesses",  # both refuse a session the operator hasn't unlocked, and log
     "platform_change_plan",
     "tenant_for_number",

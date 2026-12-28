@@ -40,6 +40,9 @@ class Limits:
         )
 
 
+LOW = 0.8  # of the site's daily limit: the operator is told
+
+
 @dataclass(frozen=True)
 class Hold:
     day: date
@@ -52,20 +55,23 @@ async def reserve(access: Access, most: int, limits: Limits) -> Hold:
         return hold
     business = {"tenant_id": access.tenant_id}
     limit = await plans.daily_ai_limit(access.session, limits.business_micros)
-    if not await _add(access, TenantSpend, business, hold, limit):
+    if await _add(access, TenantSpend, business, hold, limit) is None:
         log.warning("spending_limit", scope="business")
         raise AppError(
             429,
             "spending_limit",
             "Your assistant has reached today's limit. It can reply again after midnight UTC.",
         )
-    if not await _add(access, PlatformSpend, {}, hold, limits.platform_micros):
+    total = await _add(access, PlatformSpend, {}, hold, limits.platform_micros)
+    if total is None:
         log.error("spending_limit", scope="platform")
         raise AppError(
             503,
             "platform_limit",
             "The assistant service has reached its limit for today. Try again after midnight UTC.",
         )
+    if total - hold.micros < LOW * limits.platform_micros <= total:
+        log.warning("spending_low", scope="platform")
     return hold
 
 
@@ -111,12 +117,13 @@ async def _add(
     key: dict[str, Any],
     hold: Hold,
     limit: int,
-) -> bool:
-    """Add to the day's total unless that would pass the limit. One statement, so no race."""
+) -> int | None:
+    """Add to the day's total, and give it, unless that would pass the limit. One statement, so
+    no race."""
     if hold.micros > limit:
-        return False
+        return None
     total = table.cost_micros + hold.micros
-    added = await access.session.scalar(
+    return await access.session.scalar(
         insert(table)
         .values(**key, day=hold.day, cost_micros=hold.micros)
         .on_conflict_do_update(
@@ -124,6 +131,5 @@ async def _add(
             set_={"cost_micros": total, "updated_at": func.now()},
             where=total <= limit,
         )
-        .returning(table.id)
+        .returning(table.cost_micros)
     )
-    return added is not None

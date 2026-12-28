@@ -60,7 +60,7 @@ can read everything and change nothing. The app never has it.
 **5. Check it.** Run it once by hand (`railway cron run`). Its log ends with a line like `Backup 2026-12-28T08-00-07Z saved: 60 tables, 900,000 bytes, 4 s.`, and the
 bucket has a folder of that name with two files. A folder without `contents.json.age` is incomplete.
 
-Until step 5.2 nobody is told when a night's backup fails. Look in the bucket now and then.
+With `SENTRY_DSN` set on this service too, the operator is emailed when a backup fails or doesn't run ([ALERTS.md](ALERTS.md)). Without it nobody is told: look in the bucket now and then.
 
 ## Bringing back one of Railway's
 

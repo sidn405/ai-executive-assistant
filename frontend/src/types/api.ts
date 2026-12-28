@@ -38,6 +38,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/health/working": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Working
+         * @description For the outside check that emails the operator: also fails when background jobs aren't being
+         *     done. Not for the hosting provider, which would stop a new version from starting to fix them.
+         */
+        get: operations["working_api_v1_health_working_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/site": {
         parameters: {
             query?: never;
@@ -6831,6 +6852,19 @@ export interface components {
             /** About */
             about: string;
         };
+        /** Working */
+        Working: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "working" | "not_working";
+            /**
+             * Jobs
+             * @enum {string}
+             */
+            jobs: "on_time" | "late" | "unknown";
+        };
         /** Zapier */
         Zapier: {
             /** Included */
@@ -6994,6 +7028,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Ready"];
+                };
+            };
+        };
+    };
+    working_api_v1_health_working_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Working"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Working"];
                 };
             };
         };

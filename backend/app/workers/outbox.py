@@ -81,6 +81,7 @@ from app.services.outbox import (
 )
 from app.services.quickbooks import QuickBooksAccess
 from app.services.spending import Limits
+from app.utils.alerts import where
 
 log = structlog.get_logger()
 
@@ -158,7 +159,7 @@ class OutboxWorker:
                     await self.queue_supplies()
                 handled = await self.run_once()
             except Exception as error:
-                log.error("worker_error", error_type=type(error).__name__)
+                log.error("worker_error", error_type=type(error).__name__, at=where(error))
             if not handled:
                 await asyncio.sleep(POLL_SECONDS)
 
@@ -212,6 +213,7 @@ class OutboxWorker:
                 attempt=event.attempts,
                 final=event.attempts >= MAX_ATTEMPTS,
                 error_type=type(error).__name__,
+                at=where(error),
             )
             return type(error).__name__
         return None

@@ -6,6 +6,8 @@ from typing import Any
 
 import structlog
 
+from app.utils.alerts import Alerts
+
 SENSITIVE_PARTS = (
     "password", "token", "secret", "api_key", "authorization", "cookie",
     "transcript", "body", "phone", "email", "_url",
@@ -20,13 +22,14 @@ def redact(_logger: Any, _method: str, event: MutableMapping[str, Any]) -> Mutab
     }
 
 
-def configure_logging() -> None:
+def configure_logging(alerts: Alerts | None = None) -> None:
     structlog.configure(
         processors=[
             structlog.contextvars.merge_contextvars,
             structlog.processors.add_log_level,
             structlog.processors.TimeStamper(fmt="iso", utc=True),
             redact,
+            *([alerts] if alerts else []),
             structlog.processors.dict_tracebacks,
             structlog.processors.JSONRenderer(),
         ],

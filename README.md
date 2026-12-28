@@ -16,6 +16,7 @@ answering calls, scheduling, email, customer records, documents and follow-up.
 | [Phase 1 plan](docs/PHASE_1.md) | Steps, installs, acceptance script |
 | [Phase 4 plan](docs/PHASE_4.md) | Steps, price levels and decisions |
 | [Backups](docs/BACKUPS.md) | Making them, and bringing one back |
+| [Alerts](docs/ALERTS.md) | Being told when something breaks, and what is sent |
 | [Phase 5 plan](docs/PHASE_5.md) | Launch: current steps and decisions |
 | [Roadmap](docs/ROADMAP.md) | Five phases with completion criteria |
 | [CLAUDE.md](CLAUDE.md) | Working rules for Claude Code |

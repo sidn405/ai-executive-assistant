@@ -14,7 +14,7 @@ None may be advertised. See L8.
 |---|---|
 | Live copy | One, running as `staging` with test payments. The product's address already points at it, and its database holds test customers |
 | Backups | Railway offers daily, weekly and monthly copies of the database, kept 6, 27 and 89 days ([documentation](https://docs.railway.com/volumes/backups)). Whether they are on here has not been checked. Wiping the volume deletes them all, so a second copy elsewhere is needed |
-| Faults | Written to the hosting logs only. Nobody is told. On 23 and 24 December the health check failed briefly 11 times; the cause is not known |
+| Faults | Written to the hosting logs only. Nobody is told. On 23 and 24 December the health check failed briefly 11 times (since looked into: [ALERTS.md](ALERTS.md)) |
 | Accounts | No optional second sign-in step for subscribers, no change of password while signed in, no inviting colleagues |
 | Leaving | A business can't download its data, and neither a business nor an account can be deleted |
 | Legal pages | None: no terms, privacy policy or contact address on the site |
@@ -59,6 +59,7 @@ Each step is its own pull request or two, tested the way earlier steps were, and
 | Step | State |
 |---|---|
 | 5.1 | The nightly encrypted copy is on, and one from the live site was restored on 28 December 2026: 71 tables and 1,084 rows, all the same, in 1 s. `backend/backups/` makes an encrypted copy, sends it to R2, and restores one into a new database, comparing every table with what it held. It reads through its own login, which can change nothing. The tests make and restore a real one; 13 deliberate faults were each caught. **Still to confirm:** that Railway's own schedules are on, and the first run started by the nightly schedule. [BACKUPS.md](BACKUPS.md) has the steps for turning it on |
+| 5.2 | Built, not turned on: it needs the owner's Sentry account. The app reports faults with nothing about a customer, an outside address fails when the site or its background jobs stop, and the nightly backup says how it went. The December failures: the whole app froze, using almost no processor, most likely paused by the host; not proven, and not seen since. It now records what a freeze was. 18 deliberate faults were each caught. **Not yet tried:** the real Sentry and its emails. [ALERTS.md](ALERTS.md) |
 
 ## Open from earlier phases (step 5.9)
 

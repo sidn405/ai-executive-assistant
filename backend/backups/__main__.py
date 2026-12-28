@@ -13,12 +13,14 @@ from datetime import UTC, datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Annotated
+from uuid import uuid4
 
 import httpx
 from pydantic import AfterValidator, Field, SecretStr
 from pydantic_settings import BaseSettings
 from sqlalchemy import URL, make_url
 
+from app.integrations.sentry import Sentry
 from backups.postgres import connect, environment, fingerprint, program
 from backups.storage import Storage
 
@@ -37,6 +39,7 @@ class BackupSettings(BaseSettings):
     backup_bucket: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$")
     backup_access_key_id: str = Field(min_length=1)
     backup_secret_access_key: SecretStr = Field(min_length=1)
+    sentry_dsn: SecretStr | None = None  # to be told when a night's backup fails or doesn't run
 
     model_config = {"hide_input_in_errors": True}
 
@@ -88,8 +91,35 @@ async def make(url: URL, public_key: str, folder: Path) -> dict[str, list[str]]:
     return contents
 
 
+# The same time as the service's schedule. Sentry emails if no backup has started an hour later.
+MONITOR = "nightly-backup"
+SCHEDULE = {
+    "schedule": {"type": "crontab", "value": "0 8 * * *"},
+    "timezone": "UTC",
+    "checkin_margin": 60,
+    "max_runtime": 30,
+}
+
+
 def main() -> None:
     settings = BackupSettings()
+    if settings.sentry_dsn is None:
+        back_up(settings)
+        return
+    run = uuid4().hex
+    with Sentry(settings.sentry_dsn.get_secret_value()) as sentry:
+        # Whether Sentry answers makes no difference to the backup.
+        sentry.check_in(MONITOR, "in_progress", run, SCHEDULE)
+        try:
+            back_up(settings)
+        except BaseException:
+            sentry.check_in(MONITOR, "error", run, SCHEDULE)
+            raise
+        if not sentry.check_in(MONITOR, "ok", run, SCHEDULE):
+            print("The backup is saved, but Sentry could not be told.")
+
+
+def back_up(settings: BackupSettings) -> None:
     started = time.monotonic()
     name = datetime.now(UTC).strftime("%Y-%m-%dT%H-%M-%SZ")
     url = make_url(settings.backup_database_url.get_secret_value())

@@ -43,23 +43,27 @@ from app.api import (
 )
 from app.auth.dependencies import require_same_origin
 from app.config import Settings, get_settings
-from app.dependencies import Resources
+from app.dependencies import Resources, build_alerts
 from app.errors import register_error_handlers
 from app.services.spending import Limits
 from app.utils.logging import configure_logging
 from app.utils.middleware import BodyLimitMiddleware, RequestContextMiddleware
+from app.utils.pauses import PauseWatch
 from app.web import serve_frontend
 from app.workers.outbox import OutboxWorker, build_mailer
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
-    configure_logging()
+    alerts = build_alerts(settings)
+    configure_logging(alerts)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         resources = app.state.resources = Resources.from_settings(settings)
         worker: asyncio.Task[None] | None = None
+        pauses = PauseWatch()
+        pauses.start()
         if settings.worker_in_api and resources.database:
             outbox = OutboxWorker(
                 resources.database,
@@ -79,11 +83,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         try:
             yield
         finally:
+            await pauses.stop()
             if worker:
                 worker.cancel()
                 with suppress(asyncio.CancelledError):
                     await worker
             await resources.close()
+            if alerts:
+                await asyncio.to_thread(alerts.close)
 
     show_docs = settings.app_env in ("local", "test")
     app = FastAPI(
