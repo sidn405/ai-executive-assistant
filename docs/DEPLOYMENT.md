@@ -6,7 +6,7 @@ Railway runs the **staging** test copy, brought forward from Phase 5. Production
 |---|---|---|---|
 | `app` | `Dockerfile` | default: API, built frontend and mail worker | Yes |
 | `release` | `Dockerfile` | `python -m migrations.release`, never restarted | No |
-| `backup` | `Dockerfile` | `python -m backups`, nightly. Not set up yet: [BACKUPS.md](BACKUPS.md) | No |
+| `backup` | `Dockerfile` | `python -m backups`, nightly at 8:00 UTC: [BACKUPS.md](BACKUPS.md) | No |
 | `Postgres` | PostgreSQL **18 or newer** | | No |
 | `Redis` | Railway's Redis | | No |
 

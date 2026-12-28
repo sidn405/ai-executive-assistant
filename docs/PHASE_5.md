@@ -58,7 +58,7 @@ Each step is its own pull request or two, tested the way earlier steps were, and
 
 | Step | State |
 |---|---|
-| 5.1 | Built, not turned on. `backend/backups/` makes an encrypted copy, sends it to R2, and restores one into a new database, comparing every table with what it held. It reads through its own login, which can change nothing. The tests make and restore a real one; 13 deliberate faults were each caught. **Not yet tried:** the real R2, the image on Railway, and a restore of the live data. [BACKUPS.md](BACKUPS.md) has the steps for turning it on |
+| 5.1 | The nightly encrypted copy is on, and one from the live site was restored on 28 December 2026: 71 tables and 1,084 rows, all the same, in 1 s. `backend/backups/` makes an encrypted copy, sends it to R2, and restores one into a new database, comparing every table with what it held. It reads through its own login, which can change nothing. The tests make and restore a real one; 13 deliberate faults were each caught. **Still to confirm:** that Railway's own schedules are on, and the first run started by the nightly schedule. [BACKUPS.md](BACKUPS.md) has the steps for turning it on |
 
 ## Open from earlier phases (step 5.9)
 

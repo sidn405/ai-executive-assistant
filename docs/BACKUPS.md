@@ -41,7 +41,8 @@ Copy everything in the file into the password manager and one other safe place, 
 - **Object lifecycle rule:** delete objects after 35 days
 - Leave public access off
 
-Then make an R2 API token with **Object Read & Write**, for this bucket only. That kind can't change the rules above, so the server can't undo them. Someone signed in to the Cloudflare account can: protect it with two-step sign-in.
+Then make an R2 API token with **Object Read & Write**, for this bucket only: on the R2 **Overview** page, **Account Details**, **API Tokens**, **Manage**. Cloudflare's general API token pages make a different kind.
+With **Object Read only** the backup fails with `HTTP 403`. That kind can't change the rules above, so the server can't undo them. Someone signed in to the Cloudflare account can: protect it with two-step sign-in.
 
 **3. The login.** On Railway's **release** service set `VEA_BACKUP_PASSWORD` to the output of `openssl rand -hex 24`, and let it deploy. It makes `vea_backup`, a login that
 can read everything and change nothing. The app never has it.
@@ -51,7 +52,7 @@ can read everything and change nothing. The app never has it.
 | Variable | Value |
 |---|---|
 | `BACKUP_DATABASE_URL` | `postgresql://vea_backup:<the password>@<private host>:5432/vea` |
-| `BACKUP_PUBLIC_KEY` | the key starting `age1` |
+| `BACKUP_PUBLIC_KEY` | the key starting `age1`. Not Cloudflare's "token value", which isn't used |
 | `BACKUP_STORAGE_URL` | `https://<account id>.r2.cloudflarestorage.com`, without the bucket's name |
 | `BACKUP_BUCKET` | the bucket's name |
 | `BACKUP_ACCESS_KEY_ID`, `BACKUP_SECRET_ACCESS_KEY` | from the token |
@@ -97,4 +98,4 @@ At least once every three months, and after any change to how backups are made. 
 
 | Date | Which | Size | Time | Result |
 |---|---|---|---|---|
-| | | | | None yet from the live site |
+| 28 December 2026 | The second copy, from the live site, on the owner's Mac | 748,811 bytes, 71 tables, 1,084 rows | 1 s, after the download | Every table the same as when it was made. Tenant security rules present. The practice copy was deleted |
