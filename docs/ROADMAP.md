@@ -63,7 +63,7 @@ Steps in [PHASE_4.md](PHASE_4.md).
 
 A staging test copy was brought forward at the owner's request ([DEPLOYMENT.md](DEPLOYMENT.md)). Remaining: production on Railway, domain, security and load testing, backups, monitoring, full 16-step onboarding, optional MFA for subscribers, data export and deletion.
 
-- [ ] A backup has been restored and verified, with the time recorded
+- [x] A backup has been restored and verified, with the time recorded ([BACKUPS.md](BACKUPS.md), 28 December 2026)
 - [ ] Security review has no open high or critical findings
 - [ ] Target concurrent calls sustained within the latency target
 - [ ] A non-technical tester completes onboarding unaided
