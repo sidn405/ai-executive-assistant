@@ -54,8 +54,13 @@ async function fill(values: Record<string, string>, button: string) {
   for (const [label, value] of Object.entries(values)) {
     fireEvent.change(await screen.findByLabelText(label), { target: { value } });
   }
-  fireEvent.click(screen.getByRole("button", { name: button }));
+  fireEvent.click(await screen.findByRole("button", { name: button }));
 }
+
+const agree = async () => {
+  await screen.findByRole("button", { name: /^Create account/ }); // once the version of the terms is known
+  fireEvent.click(screen.getByRole("checkbox", { name: /I agree to the terms and refund rules/ }));
+};
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
 
@@ -955,7 +960,8 @@ test("the dashboard shows today's calls", async () => {
 
 // The public home page
 
-const site = { payments: "test", plans: [
+const contact = { name: "Example Company", address: "1 Example Street, Springfield", email: "help@example.com" };
+const site = { payments: "test", contact, terms_version: "2027-01-01", plans: [
   { key: "essential", name: "Essential", price_cents: 2999, call_minutes: 0, chats: 150, extra_minute_cents: null },
   { key: "professional", name: "Professional", price_cents: 6100, call_minutes: 1100, chats: 200, extra_minute_cents: 35, more_businesses: true },
 ] };
@@ -1022,11 +1028,95 @@ test("shows why sign-in failed and offers a new confirmation link", async () => 
 });
 
 test("registering leads to the check-your-email page", async () => {
-  serve({ ...signedOut, "POST /auth/register": done });
+  const fetch = serve({ ...signedOut, "GET /site": () => Response.json(site), "POST /auth/register": done });
   open("/register");
+  await agree();
   await fill({ "Your name": "Test Owner", Email: "owner@example.com", Password: "correct horse battery" }, "Create account");
   expect(await screen.findByRole("heading", { name: "Check your email" })).toBeTruthy();
   expect(await screen.findByRole("link", { name: "Open the test outbox" })).toBeTruthy();
+  expect(sent(fetch, "POST", "/auth/register")?.body).toMatchObject({ terms_version: "2027-01-01" });
+});
+
+test("nobody registers without agreeing to the terms", async () => {
+  const fetch = serve({ ...signedOut, "GET /site": () => Response.json(site), "POST /auth/register": done });
+  open("/register");
+  const box = await screen.findByRole<HTMLInputElement>("checkbox", { name: /I agree/ });
+  expect(box.checked).toBe(false);
+  await fill({ "Your name": "Test Owner", Email: "owner@example.com", Password: "correct horse battery" }, "Create account");
+  expect(sent(fetch, "POST", "/auth/register")).toBeUndefined();
+  for (const [name, path] of [["terms", "/terms"], ["refund rules", "/refunds"], ["privacy policy", "/privacy"]] as const) {
+    const link = within(box.parentElement as HTMLElement).getByRole("link", { name });
+    expect([link.getAttribute("href"), link.getAttribute("target")]).toEqual([path, "_blank"]);
+  }
+});
+
+test("someone who hasn’t agreed to the terms as they are now does so before going on", async () => {
+  let due = true;
+  const fetch = serve({
+    "GET /auth/me": () => Response.json({ ...account, terms_due: due }),
+    "GET /site": () => Response.json(site),
+    "POST /auth/agree-to-terms": () => { due = false; return done(); },
+  });
+  open("/");
+  expect(await screen.findByRole("heading", { name: "Our terms" })).toBeTruthy();
+  expect(screen.queryByText("Closed now")).toBeNull();
+  expect(screen.getByRole("button", { name: "Sign out" })).toBeTruthy();
+  fireEvent.click(await screen.findByRole("button", { name: "Continue" }));
+  expect(sent(fetch, "POST", "/auth/agree-to-terms")).toBeUndefined();
+  fireEvent.click(screen.getByRole("checkbox", { name: /I agree/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  expect(await screen.findByText("Closed now")).toBeTruthy();
+  expect(sent(fetch, "POST", "/auth/agree-to-terms")?.body).toEqual({ version: "2027-01-01" });
+});
+
+const legal = {
+  title: "Privacy policy", version: "2027-01-01", draft: true,
+  text: "First **bold** and a [refund link](/refunds), <b>not html</b>.\n\n## A heading\n\n- One\n- Two [bad](https://example.com)\n\n| What | How long |\n|---|---|\n| Backups | 90 days |\n",
+};
+
+test("a legal page shows its version, that it is a draft, and its text", async () => {
+  serve({ ...signedOut, "GET /site/pages/privacy": () => Response.json(legal) });
+  open("/privacy");
+  expect(await screen.findByRole("heading", { level: 1, name: "Privacy policy" })).toBeTruthy();
+  expect(screen.getByText("Version of January 1, 2027")).toBeTruthy();
+  expect(screen.getByText(/A lawyer hasn’t checked this yet/)).toBeTruthy();
+  expect(screen.getByText("bold").tagName).toBe("STRONG");
+  expect(screen.getByRole("link", { name: "refund link" }).getAttribute("href")).toBe("/refunds");
+  expect(screen.getByRole("heading", { level: 2, name: "A heading" })).toBeTruthy();
+  expect(screen.getAllByRole("listitem")).toHaveLength(2);
+  expect(screen.getByRole("columnheader", { name: "How long" })).toBeTruthy();
+  expect(screen.getByRole("cell", { name: "90 days" })).toBeTruthy();
+  // Only links within the site, and no HTML.
+  expect(screen.queryByRole("link", { name: "bad" })).toBeNull();
+  expect(document.body.textContent).toContain("<b>not html</b>");
+});
+
+test("an approved legal page isn’t called a draft, and is open to someone signed in", async () => {
+  serve({ "GET /site/pages/terms": () => Response.json({ ...legal, title: "Terms of service", draft: false }) });
+  open("/terms");
+  expect(await screen.findByRole("heading", { level: 1, name: "Terms of service" })).toBeTruthy();
+  expect(screen.queryByText(/Draft/)).toBeNull();
+});
+
+test("the contact page says who runs the site, or that it isn’t set yet", async () => {
+  serve({ ...signedOut, "GET /site": () => Response.json(site) });
+  open("/contact");
+  expect((await screen.findByRole("link", { name: "help@example.com" })).getAttribute("href")).toBe("mailto:help@example.com");
+  expect(screen.getByText(/1 Example Street, Springfield/)).toBeTruthy();
+  cleanup();
+  serve({ ...signedOut, "GET /site": () => Response.json({ ...site, contact: null }) });
+  open("/contact");
+  expect(await screen.findByText(/haven’t been filled in yet/)).toBeTruthy();
+});
+
+test("the home page and the sign-in page link to the terms, privacy, refund and contact pages", async () => {
+  serve({ ...signedOut, "GET /site": () => Response.json(site) });
+  for (const path of ["/", "/login", "/register"]) {
+    open(path);
+    const links = within(await screen.findByRole("navigation", { name: "About this site" })).getAllByRole("link");
+    expect(links.map((l) => l.getAttribute("href"))).toEqual(["/terms", "/privacy", "/refunds", "/contact"]);
+    cleanup();
+  }
 });
 
 test("a used or incomplete link explains what to do next", async () => {
@@ -2520,14 +2610,16 @@ test("someone new joins a business from the invitation", async () => {
   let joined = false;
   const fetch = serve({
     "GET /auth/me": () => joined ? Response.json(member) : problem(401, "not_signed_in", "")(),
+    "GET /site": () => Response.json(site),
     "POST /invitations/look": () => Response.json(offer),
     "POST /invitations/accept-as-new": () => { joined = true; return Response.json({ business_id: "b1" }); },
   });
   open("/invitation#a-token");
   expect(await screen.findByRole("heading", { name: "Join Example Co" })).toBeTruthy();
+  await agree();
   await fill({ "Your name": "Sam Field", "Choose a password": "correct horse battery" }, "Create account and join");
   expect(await screen.findByText("Closed now")).toBeTruthy();
-  expect(sent(fetch, "POST", "/invitations/accept-as-new")?.body).toEqual({ token: "a-token", full_name: "Sam Field", password: "correct horse battery" });
+  expect(sent(fetch, "POST", "/invitations/accept-as-new")?.body).toEqual({ token: "a-token", full_name: "Sam Field", password: "correct horse battery", terms_version: "2027-01-01" });
 });
 
 test("someone with an account signs in first and comes back to the invitation", async () => {

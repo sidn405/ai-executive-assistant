@@ -23,6 +23,7 @@ from app.auth.service import (
     check_new_password,
     end_links,
     invalid_link,
+    record_agreement,
     start_session,
 )
 from app.auth.tenancy import Access, Role, is_closed
@@ -330,6 +331,7 @@ async def accept_as_new(
                 409, "has_account", "You already have an account. Sign in to accept the invitation."
             )
         await end_links(session, user_id)
+        await record_agreement(session, user_id)
         await _join(session, found, user_id, plans_on=plans_on, request_id=request_id)
         cookie = await start_session(
             session, user_id, password_hash, code_checked=False, device=device, replaces=replaces

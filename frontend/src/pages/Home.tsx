@@ -1,13 +1,13 @@
-import { useQuery } from "@tanstack/react-query";
 import { Check, Moon, Sun } from "lucide-react";
 import { Link } from "react-router";
 import calendarDark from "../assets/home/calendar-dark.webp";
 import calendarLight from "../assets/home/calendar-light.webp";
 import quoteDark from "../assets/home/quote-dark.webp";
 import quoteLight from "../assets/home/quote-light.webp";
+import { SiteLinks } from "../components/SiteLinks";
 import { Loading } from "../components/Status";
+import { useSite } from "../hooks/useSite";
 import { useTheme } from "../hooks/useTheme";
-import { api, type Site } from "../services/api";
 import { formatCents } from "../services/money";
 import { productName } from "../services/site";
 
@@ -100,6 +100,7 @@ export function Home() {
       <footer className="border-t border-line">
         <div className={`${wide} flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-6 text-sm text-muted`}>
           <span>{productName}</span>
+          <SiteLinks />
           <span className="flex gap-6">
             <Link to="/login" className="flex min-h-11 items-center hover:text-accent">Sign in</Link>
             <Link to="/register" className="flex min-h-11 items-center hover:text-accent">Create an account</Link>
@@ -171,12 +172,12 @@ function Rule({ title, children }: { title: string; children: string }) {
 const notLive = "We’re still testing. You can create an account and look around, but plans can’t be bought with a real card yet.";
 
 function Prices() {
-  const site = useQuery({ queryKey: ["site"], queryFn: () => api.get<Site>("/site") });
+  const site = useSite();
   return (
     <section id="prices" aria-labelledby="prices-title" className="border-t border-line bg-surface">
       <div className={`${wide} py-16 lg:py-24`}>
         <h2 id="prices-title" className="text-3xl font-semibold tracking-tight">Prices</h2>
-        <p className="mt-3 mb-8 max-w-2xl text-muted">Paid monthly, in US dollars. You choose a plan after creating your account, and can change or cancel it at any time.</p>
+        <p className="mt-3 mb-8 max-w-2xl text-muted">Paid monthly, in US dollars. You choose a plan after creating your account, and can change or cancel it at any time. It renews each month until you cancel. <Link to="/refunds" className="text-accent underline">Refunds and cancelling</Link></p>
         {site.data && site.data.payments !== "live" && <p className="mb-6 w-fit rounded-md border border-warn px-3 py-1.5 text-sm text-warn">{notLive}</p>}
         {!site.data ? <Loading error={site.error} retry={site.refetch} /> : (
           <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">

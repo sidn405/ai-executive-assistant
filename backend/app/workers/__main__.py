@@ -2,6 +2,7 @@
 
 import asyncio
 
+from app import legal
 from app.config import get_settings
 from app.dependencies import Resources, build_alerts
 from app.services.spending import Limits
@@ -30,6 +31,7 @@ async def main() -> None:
             quickbooks=resources.quickbooks,
             zapier=resources.zapier,
             calls=resources.calls if resources.outbound else None,
+            signature=legal.signature(settings),
         ).run()
     finally:
         await resources.close()

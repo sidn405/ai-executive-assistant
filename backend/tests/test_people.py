@@ -12,6 +12,7 @@ from sqlalchemy import text, update
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.auth.tenancy import Access
+from app.config import TERMS_VERSION
 from app.database import Database
 from app.integrations.mock.billing import MockBilling
 from app.models import Invitation, Membership, Task
@@ -37,7 +38,12 @@ async def join(auth: Auth, shop: Shop, role: str = "admin") -> tuple[AsyncClient
     await invite(shop, email, role)
     http = auth.browser()
     http.base_url = "http://localhost/api/v1/"
-    body = {"token": await link(auth, email), "full_name": "New Colleague", "password": PASSWORD}
+    body = {
+        "token": await link(auth, email),
+        "full_name": "New Colleague",
+        "password": PASSWORD,
+        "terms_version": TERMS_VERSION,
+    }
     response = await http.post("invitations/accept-as-new", json=body)
     assert response.status_code == 200, response.text
     assert response.json() == {"business_id": shop.id}
@@ -66,7 +72,12 @@ async def test_someone_new_joins_from_the_email(auth: Auth, shop: Shop) -> None:
         "role": "member",
         "has_account": False,
     }
-    body = {"token": token, "full_name": "New Colleague", "password": PASSWORD}
+    body = {
+        "token": token,
+        "full_name": "New Colleague",
+        "password": PASSWORD,
+        "terms_version": TERMS_VERSION,
+    }
     assert (await visitor.post("invitations/accept-as-new", json=body)).status_code == 200
     me = (await visitor.get("auth/me")).json()
     assert [(b["id"], b["role"]) for b in me["businesses"]] == [(shop.id, "member")]
@@ -89,7 +100,11 @@ async def test_someone_with_an_account_joins_only_as_themselves(auth: Auth, shop
     invited.base_url = "http://localhost/api/v1/"
     token = {"token": await _again(auth, shop, email)}
     assert (await other.post("invitations/look", json=token)).json()["has_account"] is True
-    body = token | {"full_name": "Impostor", "password": NEW_PASSWORD}
+    body = token | {
+        "full_name": "Impostor",
+        "password": NEW_PASSWORD,
+        "terms_version": TERMS_VERSION,
+    }
     refused(await other.post("invitations/accept-as-new", json=body), 409, "has_account")
     assert (await login(auth.browser(), email)).status_code == 204  # their password is unchanged
     assert (await invited.post("invitations/accept", json=token)).json() == {"business_id": shop.id}
@@ -110,7 +125,12 @@ async def test_an_unconfirmed_account_made_by_someone_else_is_taken_over(
     http = auth.browser()
     http.base_url = "http://localhost/api/v1/"
     token = await link(auth, email)
-    body = {"token": token, "full_name": "Real Person", "password": PASSWORD}
+    body = {
+        "token": token,
+        "full_name": "Real Person",
+        "password": PASSWORD,
+        "terms_version": TERMS_VERSION,
+    }
     assert (await http.post("invitations/accept-as-new", json=body)).status_code == 200
     assert (await login(squatter, email, "a squatter's password")).status_code == 401
     assert (await http.get("auth/me")).json()["full_name"] == "Real Person"
@@ -148,7 +168,12 @@ async def test_a_link_taken_back_expired_or_made_up_does_nothing(
     moved = elsewhere.id.replace("-", "") + old[32:]  # another business's id in front
     for bad in (token, old, moved, "x" * 75, UUID(shop.id).hex + "é" * 43):
         refused(await shop.http.post("invitations/look", json={"token": bad}), 400, "invalid_link")
-        body = {"token": bad, "full_name": "Nobody", "password": PASSWORD}
+        body = {
+            "token": bad,
+            "full_name": "Nobody",
+            "password": PASSWORD,
+            "terms_version": TERMS_VERSION,
+        }
         refused(
             await auth.browser().post(
                 "http://localhost/api/v1/invitations/accept-as-new", json=body
@@ -376,7 +401,12 @@ async def test_on_essential_colleagues_wait_and_come_back(auth: Auth, sold: Shop
     # Nor by making them an owner, nor with a link sent before.
     promoted = await sold.http.patch(f"team/{user_id}", json={"role": "owner"})
     refused(promoted, 402, "plan_no_colleagues")
-    body = {"token": token, "full_name": "Late", "password": PASSWORD}
+    body = {
+        "token": token,
+        "full_name": "Late",
+        "password": PASSWORD,
+        "terms_version": TERMS_VERSION,
+    }
     new = await auth.browser().post("http://localhost/api/v1/invitations/accept-as-new", json=body)
     refused(new, 402, "plan_no_colleagues")
     assert (await login(auth.browser(), late)).status_code == 401  # and no account was made

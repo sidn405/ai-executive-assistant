@@ -18,10 +18,11 @@ from app.auth.passwords import hash_password, password_problem, verify_password
 from app.auth.rate_limit import RateLimiter
 from app.auth.sealed import Sealer
 from app.auth.tokens import hash_token, new_token
+from app.config import TERMS_VERSION
 from app.database import Database
 from app.errors import AppError
 from app.integrations.ports import BreachedPasswords
-from app.models import EmailToken, Membership, Tenant, User, UserSession
+from app.models import EmailToken, Membership, Tenant, TermsAgreement, User, UserSession
 from app.services.outbox import enqueue_account_email
 
 log = structlog.get_logger()
@@ -79,16 +80,59 @@ async def check_new_password(
         )
 
 
+def check_terms(version: str) -> None:
+    """Nobody agrees to a version they weren't shown."""
+    if version != TERMS_VERSION:
+        raise AppError(
+            409,
+            "terms_changed",
+            "Our terms have just changed. Reload this page, read them and try again.",
+        )
+
+
+async def record_agreement(session: AsyncSession, user_id: UUID) -> None:
+    """To the terms as they are now. The later time counts: an account nobody had confirmed can be
+    taken over by the person whose address it is."""
+    now = {"created_at": func.now()}
+    await session.execute(
+        insert(TermsAgreement)
+        .values(user_id=user_id, version=TERMS_VERSION)
+        .on_conflict_do_update(
+            index_elements=[TermsAgreement.user_id, TermsAgreement.version], set_=now
+        )
+    )
+
+
+async def agree_to_terms(database: Database, user_id: UUID, version: str) -> None:
+    check_terms(version)
+    async with database.system_session() as session:
+        if not await has_agreed(session, user_id):  # the first time stays on record
+            await record_agreement(session, user_id)
+
+
+async def has_agreed(session: AsyncSession, user_id: UUID) -> bool:
+    found = await session.scalar(
+        select(TermsAgreement.id).where(
+            TermsAgreement.user_id == user_id, TermsAgreement.version == TERMS_VERSION
+        )
+    )
+    return found is not None
+
+
 async def register(database: Database, *, email: str, password: str, full_name: str) -> None:
+    """Only once they have agreed to the terms: see `check_terms`."""
     check_password(password, email)
     password_hash = await hash_password(password)
     async with database.system_session() as session:
         # An existing account keeps its password: registering again must not change it.
-        await session.execute(
+        user_id = await session.scalar(
             insert(User)
             .values(email=email, password_hash=password_hash, full_name=full_name)
             .on_conflict_do_nothing(index_elements=[User.email])
+            .returning(User.id)
         )
+        if user_id is not None:
+            await record_agreement(session, user_id)
         await enqueue_account_email(session, email, "verify")
 
 

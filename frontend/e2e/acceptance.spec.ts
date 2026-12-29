@@ -30,6 +30,7 @@ async function signUp(page: Page, email = `${randomUUID()}@example.com`) {
   await page.getByLabel("Your name").fill("Test Owner");
   await page.getByLabel("Email").fill(person.email);
   await page.getByLabel("Password").fill(person.password);
+  await page.getByRole("checkbox", { name: /I agree/ }).check();
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
   await openEmailedLink(page, person.email, /confirm/i);
@@ -286,6 +287,7 @@ test("a colleague joins from an email, and once removed loses access at once on 
   await expect(laptop.getByRole("heading", { name: `Join ${name}` })).toBeVisible();
   await laptop.getByLabel("Your name").fill("Sam Field");
   await laptop.getByLabel("Choose a password").fill(password);
+  await laptop.getByRole("checkbox", { name: /I agree/ }).check();
   await laptop.getByRole("button", { name: "Create account and join" }).click();
   await expect(laptop.getByRole("heading", { name: "Dashboard" })).toBeVisible();
   const phone = await newPage(browser);
@@ -378,6 +380,19 @@ test("a visitor reads the home page, sees the prices and goes to sign up", async
   await page.getByRole("link", { name: "Create an account" }).first().click();
   await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible();
   expect(problems).toEqual([]);
+});
+
+test("a visitor reads the terms and who runs the site, and the first email says it too", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("contentinfo").getByRole("link", { name: "Terms" }).click();
+  await expect(page.getByRole("heading", { name: "Terms of service", level: 1 })).toBeVisible();
+  await expect(page.getByText(/A lawyer hasn’t checked this yet/)).toBeVisible();
+  await expect(page.getByText(/These are the terms between you and Example Company/)).toBeVisible();
+  await page.getByRole("contentinfo").getByRole("link", { name: "Contact" }).click();
+  await expect(page.getByRole("link", { name: "help@example.com" })).toBeVisible();
+  const { email } = await signUp(page);
+  const messages = await (await page.request.get("/api/v1/dev/outbox")).json() as { to: string; text: string }[];
+  expect(messages.find((m) => m.to === email)?.text).toContain("Example Company");
 });
 
 test("a customer pays an invoice from its link, and it is marked paid", async ({ page, browser }) => {
@@ -674,7 +689,7 @@ test("every page fits a phone, a tablet and a desktop in both themes", async ({ 
   await page.goto("/assistant/chat");
   await ask(page, "Do you bring your own supplies, and could somebody come every second Thursday afternoon from January?");
   const pages = ["/", "/assistant", "/assistant/permissions", "/assistant/chat", "/knowledge", "/knowledge/faqs",
-    "/settings", "/settings/team", "/settings/business", "/settings/hours", "/settings/payments", "/automations", "/supplies", "/outbound", "/integrations", "/newsletters", "/unsubscribe", "/calls", "/pay", "/new-business"];
+    "/settings", "/settings/team", "/settings/business", "/settings/hours", "/settings/payments", "/automations", "/supplies", "/outbound", "/integrations", "/newsletters", "/unsubscribe", "/terms", "/privacy", "/refunds", "/contact", "/calls", "/pay", "/new-business"];
   for (const theme of ["light", "dark"]) {
     await page.evaluate((value) => localStorage.setItem("vea-theme", value), theme);
     for (const path of pages) {

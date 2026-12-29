@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager, suppress
 
 from fastapi import APIRouter, Depends, FastAPI
 
+from app import legal
 from app.api import (
     answering,
     appointments,
@@ -80,6 +81,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 quickbooks=resources.quickbooks,
                 zapier=resources.zapier,
                 calls=resources.calls if resources.outbound else None,
+                signature=legal.signature(settings),
             )
             worker = asyncio.create_task(outbox.run())
         try:

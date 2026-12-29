@@ -28,10 +28,18 @@ Password = Annotated[str, StringConstraints(min_length=1, max_length=1000)]
 Token = Annotated[str, StringConstraints(min_length=20, max_length=200)]
 
 
+TermsVersion = Annotated[
+    str,
+    StringConstraints(min_length=1, max_length=40),
+    Field(description="The version of the terms the person was shown and agreed to"),
+]
+
+
 class Registration(BaseModel):
     email: Email
     password: Password
     full_name: Name
+    terms_version: TermsVersion
 
 
 Code = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
@@ -106,6 +114,11 @@ class Account(BaseModel):
     full_name: str
     businesses: list[BusinessSummary]
     site_operator: bool = Field(description="Whether the admin page exists for this person")
+    terms_due: bool = Field(description="They have yet to agree to the terms as they are now")
+
+
+class Agreement(BaseModel):
+    version: TermsVersion
 
 
 class SessionInfo(BaseModel):
@@ -143,6 +156,7 @@ async def register(
     device: CurrentDevice,
 ) -> None:
     # A rejected choice is not an attempt.
+    service.check_terms(body.terms_version)
     service.check_password(body.password, body.email)
     await limiter.hit(rate_limit.PASSWORD_CHECK, device.ip_prefix)
     await service.check_new_password(breached, body.password, body.email)
@@ -373,13 +387,21 @@ async def turn_off_two_step(
 @router.get("/me")
 async def me(user: CurrentUser, database: AppDatabase, settings: AppSettings) -> Account:
     found, businesses = await service.account(database, user.user_id)
+    async with database.system_session() as session:
+        agreed = await service.has_agreed(session, found.id)
     return Account(
         id=found.id,
         email=found.email,
         full_name=found.full_name,
         businesses=[BusinessSummary.model_validate(b, from_attributes=True) for b in businesses],
         site_operator=is_operator(settings, found.email),
+        terms_due=not agreed,
     )
+
+
+@router.post("/agree-to-terms", status_code=204)
+async def agree_to_terms(body: Agreement, user: CurrentUser, database: AppDatabase) -> None:
+    await service.agree_to_terms(database, user.user_id, body.version)
 
 
 @router.get("/sessions")

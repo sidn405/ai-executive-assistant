@@ -2,6 +2,7 @@ import { Link, Route, Routes } from "react-router";
 import { AdminLayout } from "./layouts/AdminLayout";
 import { AppLayout } from "./layouts/AppLayout";
 import { AuthLayout } from "./layouts/AuthLayout";
+import { PublicLayout } from "./layouts/PublicLayout";
 import { RequireAccount } from "./layouts/RequireAccount";
 import { RequireBusiness } from "./layouts/RequireBusiness";
 import { Tabs } from "./layouts/Tabs";
@@ -17,6 +18,8 @@ import { DevOutbox } from "./pages/DevOutbox";
 import { Newsletters } from "./pages/newsletters/Newsletters";
 import { NewsletterPage } from "./pages/newsletters/NewsletterPage";
 import { Unsubscribe } from "./pages/Unsubscribe";
+import { Contact } from "./pages/legal/Contact";
+import { LegalPage } from "./pages/legal/LegalPage";
 import { NotBuiltYet } from "./pages/NotBuiltYet";
 import { Pay } from "./pages/Pay";
 import { Payments } from "./pages/settings/Payments";
@@ -80,6 +83,12 @@ export function App() {
         <Route path="/invitation" element={<Invitation />} />
         <Route path="/pay" element={<Pay />} />
         <Route path="/unsubscribe" element={<Unsubscribe />} />
+      </Route>
+      <Route element={<PublicLayout />}>
+        <Route path="/terms" element={<LegalPage page="terms" />} />
+        <Route path="/privacy" element={<LegalPage page="privacy" />} />
+        <Route path="/refunds" element={<LegalPage page="refunds" />} />
+        <Route path="/contact" element={<Contact />} />
       </Route>
       {import.meta.env.DEV && <Route path="/dev/outbox" element={<DevOutbox />} />}
       <Route element={<RequireAccount />}>

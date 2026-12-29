@@ -3,7 +3,7 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
-from app.config import Settings
+from app.config import TERMS_VERSION, Settings
 
 PRODUCTION: dict[str, Any] = {
     "_env_file": None,
@@ -19,6 +19,10 @@ PRODUCTION: dict[str, Any] = {
     "telephony_provider": "twilio",
     "twilio_account_sid": "AC" + "1" * 32,
     "twilio_auth_token": "test-token",
+    "operator_name": "Example Company",
+    "operator_address": "1 Example Street, Springfield",
+    "contact_email": "help@example.com",
+    "terms_approved": TERMS_VERSION,
 }
 
 STRIPE: dict[str, Any] = {
@@ -50,6 +54,12 @@ def test_complete_production_settings_are_accepted() -> None:
         ({"resend_api_key": None}, "RESEND_API_KEY"),
         ({"mail_from": None}, "MAIL_FROM"),
         ({"telephony_provider": "mock"}, "mocks are refused"),
+        ({"terms_approved": None}, "draft terms"),
+        ({"terms_approved": "2026-01-01"}, "draft terms"),
+        ({"operator_name": None}, "OPERATOR_NAME"),
+        ({"operator_address": None}, "OPERATOR_ADDRESS"),
+        ({"contact_email": None}, "CONTACT_EMAIL"),
+        ({"contact_email": "Help <a@example.com>"}, "one email address"),
         ({"twilio_auth_token": None}, "TWILIO_AUTH_TOKEN"),
         ({"twilio_account_sid": None}, "TWILIO_ACCOUNT_SID"),
         ({"billing_provider": "mock"}, "mocks are refused"),

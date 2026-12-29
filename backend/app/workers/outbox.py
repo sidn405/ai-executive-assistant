@@ -2,7 +2,7 @@
 
 import asyncio
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
@@ -17,12 +17,14 @@ from app.database import Database
 from app.integrations.calendars import CalendarProviders
 from app.integrations.mock.mailer import DevOutboxMailer
 from app.integrations.ports import (
+    Attachment,
     BillingProvider,
     CallProvider,
     CardPayments,
     Embedder,
     LanguageModel,
     Mailer,
+    TransactionalMailer,
 )
 from app.integrations.resend.mailer import ResendMailer
 from app.integrations.zapier import Zapier
@@ -119,6 +121,34 @@ def build_mailer(settings: Settings) -> Mailer:
     return DevOutboxMailer(settings.dev_outbox_dir)
 
 
+class SignedMailer:
+    """Says at the end of each email who runs the site."""
+
+    def __init__(self, mailer: TransactionalMailer, signature: str) -> None:
+        self._mailer, self._signature = mailer, signature
+
+    async def send(
+        self,
+        *,
+        to: str,
+        subject: str,
+        text: str,
+        idempotency_key: str | None = None,
+        sender_name: str | None = None,
+        reply_to: str | None = None,
+        attachments: Sequence[Attachment] = (),
+    ) -> None:
+        await self._mailer.send(
+            to=to,
+            subject=subject,
+            text=text + self._signature,
+            idempotency_key=idempotency_key,
+            sender_name=sender_name,
+            reply_to=reply_to,
+            attachments=attachments,
+        )
+
+
 class OutboxWorker:
     def __init__(
         self,
@@ -135,7 +165,10 @@ class OutboxWorker:
         quickbooks: QuickBooksAccess | None = None,
         zapier: Zapier | None = None,
         calls: CallProvider | None = None,
+        signature: str = "",
     ) -> None:
+        # For what the site itself writes. Not for what a business sends, or is told about its work.
+        self._own_mailer = SignedMailer(mailer, signature)
         self._database, self._mailer, self._origin = database, mailer, origin
         self._model, self._limits = model, limits  # the model is looked up for each job
         self._embedder = embedder
@@ -226,7 +259,7 @@ class OutboxWorker:
 
     async def _handle(self, event: Event) -> None:
         if event.kind == ACCOUNT_EMAIL:
-            await send_account_email(self._database, self._mailer, self._origin, event.payload)
+            await send_account_email(self._database, self._own_mailer, self._origin, event.payload)
         elif event.kind == CALL_SUMMARY and event.tenant_id:
             await call_summaries.summarise(
                 self._database,
@@ -316,7 +349,7 @@ class OutboxWorker:
         elif event.kind == INVITATION and event.tenant_id:
             await people.send_invitation(
                 self._database,
-                self._mailer,
+                self._own_mailer,
                 self._origin,
                 event.tenant_id,
                 UUID(event.payload["invitation_id"]),
@@ -324,7 +357,7 @@ class OutboxWorker:
         elif event.kind == BUSINESS_NOTICE and event.tenant_id:
             await leaving.send_notice(
                 self._database,
-                self._mailer,
+                self._own_mailer,
                 self._origin,
                 event.tenant_id,
                 event.id,
@@ -380,7 +413,7 @@ class OutboxWorker:
         elif event.kind == BILLING_EMAIL and event.tenant_id:
             await payments.send_email(
                 self._database,
-                self._mailer,
+                self._own_mailer,
                 self._origin,
                 event.tenant_id,
                 event.id,

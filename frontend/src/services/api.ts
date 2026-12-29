@@ -10,6 +10,7 @@ export type Bill = components["schemas"]["Bill"];
 export type InvoicePayments = components["schemas"]["InvoicePayments"];
 export type OnlinePayments = components["schemas"]["OnlinePayments"];
 export type Site = components["schemas"]["Site"];
+export type LegalPage = components["schemas"]["LegalPage"];
 export type SessionInfo = components["schemas"]["SessionInfo"];
 export type TwoStep = components["schemas"]["TwoStep"];
 export type TwoStepSetup = components["schemas"]["TwoStepSetup"];
