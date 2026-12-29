@@ -3,8 +3,8 @@ import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 import { Field, FormError, Select, SubmitButton, textButton } from "../components/Form";
 import { Loading } from "../components/Status";
-import { accountKey } from "../hooks/useAccount";
-import { useSelectBusiness } from "../hooks/useBusiness";
+import { accountKey, useAccount } from "../hooks/useAccount";
+import { hasOpened, useSelectBusiness } from "../hooks/useBusiness";
 import { useSignOut } from "../hooks/useSignOut";
 import { api, type MayAdd, type Template } from "../services/api";
 import { planNames } from "../services/planNames";
@@ -19,6 +19,8 @@ export function CreateBusiness() {
   const templates = useQuery({ queryKey: ["templates"], queryFn: () => api.get<Template[]>("/industry-templates") });
   const mayAdd = useQuery({ queryKey: ["may-add-business"], queryFn: () => api.get<MayAdd>("/tenants/may-add"), staleTime: 0 });
   const signOut = useSignOut();
+  const { data: account } = useAccount();
+  const [ownWanted, setOwnWanted] = useState(false);
   async function open(id: string, page: string) {
     await queryClient.invalidateQueries({ queryKey: accountKey });
     select(id);
@@ -35,6 +37,21 @@ export function CreateBusiness() {
   });
   const busy = create.isPending || demo.isPending;
 
+  // Removed, or left: not someone new who came to set up a business.
+  if (account && businesses.length === 0 && !ownWanted && hasOpened(account.id)) {
+    return (
+      <>
+        <h1 className="mb-2 text-xl font-semibold">You don’t have a business open to you</h1>
+        <p className="mb-3 text-muted">The one you had is no longer open to <span className="break-all">{account.email}</span>. You may have left it, or its owner may have taken away your access.</p>
+        <p className="mb-6 text-muted">If that’s a mistake, ask the owner to invite you again.</p>
+        <FormError error={signOut.error} />
+        <div className="flex flex-wrap gap-x-6">
+          <button type="button" disabled={signOut.isPending} onClick={() => signOut.mutate()} className={textButton}>Sign out</button>
+          <button type="button" onClick={() => setOwnWanted(true)} className={textButton}>Set up a business of my own</button>
+        </div>
+      </>
+    );
+  }
   if (!templates.data) return <Loading error={templates.error} retry={templates.refetch} />;
   if (!mayAdd.data) return <Loading error={mayAdd.error} retry={mayAdd.refetch} />;
   const template = templates.data.find((t) => t.key === industry);
@@ -62,7 +79,7 @@ export function CreateBusiness() {
   return (
     <form onSubmit={submit}>
       <h1 className="mb-2 text-xl font-semibold">{businesses.length ? "Add a business" : "Set up your business"}</h1>
-      <p className="mb-6 text-muted">You can change all of this later.</p>
+      <p className="mb-6 text-muted">You can change all of this later.{businesses.length === 0 && " If you were expecting to see a business you work for, ask its owner to invite you instead."}</p>
       <FormError error={create.error ?? demo.error ?? signOut.error} />
       <Field label="Business name" name="name" maxLength={200} autoComplete="organization" />
       <Select label="Starting point" value={industry} onChange={(event) => setIndustry(event.target.value)}

@@ -28,6 +28,17 @@ export function useSelectBusiness() {
   return { businesses, selected, select: choose };
 }
 
+const openedKey = "vea-opened-by";
+
+/** Remembers, in this browser, that this person has had a business open. */
+export function rememberOpened(accountId: string) {
+  try { localStorage.setItem(openedKey, accountId); } catch { /* storage blocked */ }
+}
+
+export function hasOpened(accountId: string) {
+  try { return localStorage.getItem(openedKey) === accountId; } catch { return false; }
+}
+
 /** For pages inside `RequireBusiness`. Query keys must start with `key`, so businesses never mix. */
 export function useBusiness() {
   const { selected } = useSelectBusiness();

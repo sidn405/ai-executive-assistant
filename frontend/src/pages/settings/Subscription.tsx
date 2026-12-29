@@ -32,7 +32,8 @@ function Board({ owner }: { owner: boolean }) {
   const queryKey = [...key, "subscription"];
   const found = useQuery({ queryKey, queryFn: () => api.get<Found>("/subscription") });
   const [params, setParams] = useSearchParams();
-  const keep = (now: Found) => client.setQueryData(queryKey, now);
+  // A question asked earlier may be answered later, with what was true before.
+  const keep = (now: Found) => { void client.cancelQueries({ queryKey }).then(() => client.setQueryData(queryKey, now)); };
 
   // Back from the payment page. The provider can take a moment, so it is asked a few times.
   const confirm = useMutation({
