@@ -44,7 +44,7 @@ async function createBusiness(page: Page, name: string) {
   await page.getByLabel("Business name").fill(name);
   await page.getByLabel("Starting point").selectOption({ label: "Cleaning services" });
   await page.getByRole("button", { name: "Create business" }).click();
-  await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Set up your assistant" })).toBeVisible();
 }
 
 /** With the pretend payments, which ask for no card. */
@@ -778,4 +778,77 @@ test("only the operator opens the admin page, and what they do is logged", async
   await expect(page.getByText("Changed the Executive plan: newsletter emails from 5,000 to 5,250, Automations taken away").first()).toBeVisible();
   await page.getByRole("button", { name: "Lock now" }).click();
   await expect(page.getByRole("heading", { name: "Confirm it’s you" })).toBeVisible();
+});
+
+test("a new owner sets everything up on one page, picks a number and finishes", async ({ page }) => {
+  await signUp(page);
+  await createBusiness(page, "Harbor Setup");
+  const step = (name: RegExp) => page.getByRole("button", { name });
+  await expect(page.getByText("3 of 16 steps done")).toBeVisible();
+  await expect(step(/Describe your business/)).toHaveAttribute("aria-expanded", "true");
+
+  await page.getByLabel("What the business does").fill("We clean homes.");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText("Give a phone number or an email address.")).toBeVisible();
+  await page.getByLabel("Email", { exact: true }).fill("hello@example.com");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.getByRole("button", { name: "Next step" }).click();
+
+  await page.getByLabel("Assistant’s name").fill("Robin");
+  await page.getByRole("button", { name: "Save and continue" }).click();
+  await expect(step(/Choose its voice/)).toBeFocused();
+  await page.getByLabel("Voice", { exact: true }).selectOption({ label: "Male" });
+  await page.getByRole("button", { name: "Save and continue" }).click();
+
+  await page.getByRole("button", { name: "Start with Monday to Friday, 9 to 5" }).click();
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.getByRole("button", { name: "Next step" }).click();
+
+  await page.getByRole("button", { name: "Edit Standard home clean" }).click();
+  await page.getByLabel("Pricing").selectOption({ label: "Fixed price" });
+  await page.getByLabel("Price in US dollars").fill("120");
+  await page.getByLabel("We offer this service").check();
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.getByRole("button", { name: "Next step" }).click();
+
+  await page.getByRole("button", { name: /^Edit Do / }).first().click();
+  await page.getByLabel("Answer").fill("Yes, we bring everything.");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.getByRole("button", { name: "Next step" }).click();
+  await page.getByRole("button", { name: "This is right" }).click();
+
+  // Away to pay, and back.
+  await expect(step(/Choose a plan/)).toBeFocused();
+  await subscribe(page, "Professional");
+  await expect(page.getByText("Setting up: 11 of 16 steps done.")).toBeVisible();
+  await page.getByRole("link", { name: "Continue setting up" }).click();
+
+  await expect(step(/Get a phone number/)).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByText(/Practice numbers/)).toBeVisible();
+  await page.getByLabel("Area code").fill("312");
+  await page.getByRole("button", { name: "Find numbers" }).click();
+  await page.getByRole("list", { name: "Numbers you can have" }).getByRole("button").first().click();
+  await page.getByRole("button", { name: "Use this number" }).click();
+  await expect(page.getByText(/Your assistant answers \(312\) 555-01/)).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("button", { name: "Next step" }).click();
+
+  await expect(page.getByText("Waiting for your call.")).toBeVisible();
+  for (const later of [/Make a test call/, /Check emails/, /Connect your calendar/]) {
+    await expect(step(later)).toHaveAttribute("aria-expanded", "true");
+    await page.getByRole("button", { name: "Do this later" }).click();
+  }
+  await expect(page.getByText("You can come back to these whenever you like:")).toBeVisible();
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Finish setting up" })).toBeVisible();
+    for (const width of [375, 768, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth), `${colorScheme} at ${width} px`).toBe(width);
+    }
+  }
+  await page.getByRole("button", { name: "Finish setting up" }).click();
+  await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Get your assistant ready" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Continue setting up" })).toHaveCount(0);
 });

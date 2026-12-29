@@ -20,7 +20,7 @@ from app.auth.tokens import new_token
 from app.database import Database
 from app.errors import AppError
 from app.integrations.calendars import CalendarProviders
-from app.integrations.ports import BillingProvider, TransactionalMailer
+from app.integrations.ports import BillingProvider, CallProvider, TransactionalMailer
 from app.models import (
     AuditEntry,
     BillingAccount,
@@ -38,7 +38,7 @@ from app.models import (
     User,
     UserSession,
 )
-from app.services import audit, calendar_sync, outbox, payments, people, plans, quickbooks
+from app.services import audit, calendar_sync, numbers, outbox, payments, people, plans, quickbooks
 from app.services.quickbooks import QuickBooksAccess
 
 log = structlog.get_logger()
@@ -262,6 +262,7 @@ async def erase(
     billing: BillingProvider | None,
     calendars: CalendarProviders | None,
     books: QuickBooksAccess | None,
+    calls: CallProvider | None = None,
 ) -> None:
     """Once the 30 days are over. The database function checks that again, and does the erasing.
     A failure before it leaves everything in place for another try."""
@@ -288,6 +289,7 @@ async def erase(
     if has_books is not None:
         async with database.tenant_session(tenant_id) as session:
             await quickbooks.disconnect(Access(session, tenant_id, None, None, "owner"), books)
+    await numbers.give_up_all(database, calls, tenant_id)
     async with database.system_session() as session:
         erased = await session.scalar(select(func.erase_business(tenant_id)))
     if erased:

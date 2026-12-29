@@ -124,6 +124,25 @@ class CallRefused(Exception):
     """The telephone service refused to place a call, so nobody was rung."""
 
 
+@dataclass(frozen=True)
+class AvailableNumber:
+    e164: str
+    place: str | None  # such as "Chicago, IL"
+
+
+class NumberUnavailable(Exception):
+    """Someone else has the number, or it can't be had. Nothing was bought."""
+
+
+class NumberRefused(Exception):
+    """The telephone service won't sell us numbers at the moment, for a reason about our account.
+    Nothing was bought. `code` is its own number for the reason."""
+
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
+
+
 class CallProvider(Protocol):
     """A telephone service that sends us signed requests and takes instructions in reply."""
 
@@ -160,6 +179,26 @@ class CallProvider(Protocol):
         `fallback_url` when that does not answer. `keep_fallback`
         leaves the latter as it is. Returns the provider's id for the number. Raises LookupError
         if the account has no such number."""
+        ...
+
+    async def available_numbers(
+        self, *, area_code: str | None = None, exact: str | None = None
+    ) -> list[AvailableNumber]:
+        """US local numbers for sale that take calls and need no registered address: a few in an
+        area code, or the one number given if it is among them."""
+        ...
+
+    async def buy_number(
+        self, e164: str, *, reference: str, voice_url: str, fallback_url: str | None
+    ) -> str:
+        """Buys the number, which costs money every month, and sends its calls to `voice_url`.
+        Returns the provider's id. Asked again with the same `reference`, it finds the number
+        already bought and buys nothing. Raises NumberUnavailable or NumberRefused."""
+        ...
+
+    async def give_up_number(self, e164: str, *, reference: str) -> bool:
+        """Gives back the number bought with this `reference`, for good. False if we don't have
+        it. Never one that was bought any other way."""
         ...
 
     def say_and_hang_up(self, text: str, *, language: str) -> str:

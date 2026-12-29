@@ -2,10 +2,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { Field, FormError, SaveBar, Select, TextArea } from "../../components/Form";
 import { Loading, ReadOnlyNote } from "../../components/Status";
+import { VoiceSamples } from "../../components/VoiceSamples";
 import { useBusiness } from "../../hooks/useBusiness";
 import type { Assistant, AssistantChanges } from "../../services/api";
 
-const personalities: { value: Assistant["personality"]; label: string }[] = [
+export const personalities: { value: Assistant["personality"]; label: string }[] = [
   { value: "professional", label: "Professional: courteous, clear and efficient" },
   { value: "friendly", label: "Friendly: warm and upbeat" },
   { value: "formal", label: "Formal: polite, no slang or first names" },
@@ -112,7 +113,8 @@ function SettingsForm({ data, canEdit, save }: FormProps) {
           hint="Up to 10, one per line. The assistant asks the ones that apply, one at a time, and doesn’t insist." />
 
         <h2 className={heading}>Voice</h2>
-        <p className="-mt-3 mb-4 text-sm text-muted">On calls, US English with an American accent or no preference uses the female or male voice you choose. Other accents, Spanish and the speed aren’t available on calls yet: those calls use Twilio’s standard voice for the language, at its usual speed. Call your number to hear it.</p>
+        <p className="-mt-3 mb-4 text-sm text-muted">On calls, US English with an American accent or no preference uses the female or male voice you choose. Other accents, Spanish and the speed aren’t available on calls yet: those calls use Twilio’s standard voice for the language, at its usual speed.</p>
+        <VoiceSamples />
         <div className="grid gap-x-4 sm:grid-cols-3">
           <Select label="Voice" name="voice_gender" defaultValue={data.voice_gender}
             options={[{ value: "female", label: "Female" }, { value: "male", label: "Male" }]} />

@@ -13,6 +13,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.sql import false
 
 from app.models.base import Base, TenantOwned, Updated, one_of
 
@@ -20,20 +21,30 @@ E164 = r"^\+[1-9][0-9]{6,14}$"
 
 
 class PhoneNumber(Updated, TenantOwned, Base):
-    """A number that rings this business's assistant. Released numbers are kept for the record."""
+    """A number that rings this business's assistant. Released numbers are kept for the record.
+
+    `bought`: the app bought it for this business, and gives it back to the provider when it is
+    released. Others were connected by the operator, and stay in the provider account.
+    """
 
     __tablename__ = "phone_numbers"
     __table_args__ = (
         UniqueConstraint("tenant_id", "id"),  # lets calls reference both
         CheckConstraint(text(f"e164 ~ '{E164}'"), name="e164"),
         one_of("provider", "twilio"),
-        one_of("status", "active", "released"),
+        one_of("status", "buying", "active", "released", "failed"),
         # One business per number at a time, so a call can never reach two of them.
         Index(
             "uq_phone_numbers_active_e164",
             "e164",
             unique=True,
-            postgresql_where=text("status = 'active'"),
+            postgresql_where=text("status IN ('buying', 'active')"),
+        ),
+        Index(
+            "uq_phone_numbers_bought",
+            "tenant_id",
+            unique=True,
+            postgresql_where=text("bought AND status IN ('buying', 'active')"),
         ),
     )
 
@@ -42,6 +53,7 @@ class PhoneNumber(Updated, TenantOwned, Base):
     provider_sid: Mapped[str | None]  # the provider's own id, for managing the number later
     label: Mapped[str | None]
     status: Mapped[str] = mapped_column(server_default="active")
+    bought: Mapped[bool] = mapped_column(server_default=false())
 
 
 class Call(Updated, TenantOwned, Base):

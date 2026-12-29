@@ -52,6 +52,7 @@ from app.models.outbound import CallConsent, OutboundCall, OutboundRules
 from app.models.outbox import OutboxEvent
 from app.models.plans import BillingAccount, ExtraMinuteCharge, Plan, Subscription
 from app.models.platform import PlatformAccess
+from app.models.setup import SetupStep
 from app.models.supplies import Supplier, Supply, SupplyOrder, SupplyOrderLine
 from app.models.tasks import Task
 from app.models.telephony import (
@@ -125,6 +126,7 @@ __all__ = [
     "RecoveryCode",
     "SecondStep",
     "Service",
+    "SetupStep",
     "Subscription",
     "Supplier",
     "Supply",

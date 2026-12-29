@@ -45,6 +45,7 @@ import { BusinessDetails } from "./pages/settings/BusinessDetails";
 import { Calls } from "./pages/settings/Calls";
 import { Hours } from "./pages/settings/Hours";
 import { ConfirmNewEmail, ResetPassword, VerifyEmail } from "./pages/auth/EmailLink";
+import { Setup } from "./pages/setup/Setup";
 import { Subscription } from "./pages/settings/Subscription";
 import { Team } from "./pages/settings/Team";
 import { ForgotPassword } from "./pages/auth/ForgotPassword";
@@ -96,6 +97,7 @@ export function App() {
       <Route element={<AdminLayout />}><Route path="/admin" element={<Admin />} /></Route>
       <Route element={<RequireBusiness />}><Route element={<AppLayout />}>
         <Route index element={<Dashboard />} />
+        <Route path="/setup" element={<Setup />} />
         <Route path="/assistant" element={<Tabs title="My AI Assistant" tabs={assistantTabs} />}>
           <Route index element={<AssistantSettings />} />
           <Route path="permissions" element={<Permissions />} />

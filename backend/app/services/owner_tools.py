@@ -27,6 +27,7 @@ from app.models import (
 )
 from app.models.appointments import HOLDING
 from app.services import appointments, tasks
+from app.services.calls import lock_times
 from app.services.lookups import WEEKDAYS, Facts
 
 MOST = 20
@@ -335,6 +336,7 @@ def _refused(why: str) -> Facts:
 async def apply(access: Access, change: Change, language: str) -> str:
     """Carries out a change the owner confirmed. Returns what to tell them."""
     appointment_id = UUID(change.appointment_id)
+    await lock_times(access.session, access.tenant_id)
     start = await access.session.scalar(
         select(Appointment.starts_at).where(Appointment.id == appointment_id).with_for_update()
     )

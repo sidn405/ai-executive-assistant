@@ -199,6 +199,16 @@ async def lock_phone(session: AsyncSession, tenant_id: UUID, number: str) -> Non
     )
 
 
+async def lock_times(session: AsyncSession, tenant_id: UUID) -> None:
+    """Held until the transaction ends by anything that writes the business's appointments, and
+    taken before any row is locked. Two that write overlapping times at once would otherwise
+    each wait for the other in the exclusion constraint, and the database would end one of them
+    with a deadlock instead of saying that the time is taken."""
+    await session.execute(
+        select(func.pg_advisory_xact_lock(func.hashtextextended(f"times:{tenant_id}", 0)))
+    )
+
+
 async def _customer_for(session: AsyncSession, tenant_id: UUID, number: str) -> UUID:
     """The customer with this phone number, created if there is none."""
     # Two calls from a new number at once must not make two customers.

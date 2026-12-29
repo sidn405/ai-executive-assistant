@@ -190,7 +190,7 @@ function sentLine(email: CustomerEmail) {
   return <>Sent {how}, <time dateTime={at}>{when.format(new Date(at))}</time></>;
 }
 
-function Rules() {
+export function Rules() {
   const { api, key, business } = useBusiness();
   const queryClient = useQueryClient();
   const rules = useQuery({ queryKey: [...key, "emails", "rules"], queryFn: () => api.get<EmailRules>("/emails/rules") });

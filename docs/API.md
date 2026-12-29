@@ -113,7 +113,12 @@ Request bodies are limited to 4 MB, except an uploaded document (14 MB, a 10 MB 
 | `GET /knowledge/search` | Admin | `q`: what the assistant would read for that question, best first, at most 4. The same search as the assistant's `search_documents` tool |
 | `GET /approvals` | Admin | `status` = pending, approved or declined. Newest first, up to 200 |
 | `POST /approvals/{id}/decision` | Admin | `{"decision": "approved" \| "declined"}`. Records the decision once (`409 already_decided` after), audited. It books, sends and promises nothing |
-| `GET /phone-numbers` | Admin | The business's active numbers. Numbers are connected by the site's operator with `python -m app.operator connect-number`, which points the number at this site at Twilio, and is audited as `platform_admin` with a reason and the number's last four digits |
+| `GET /phone-numbers` | Admin | The business's active numbers |
+| `GET /phone-numbers/offer` | Owner | Whether a number can be picked now, and if not why (`standing`); whether the last one picked couldn't be bought; whether numbers are pretend |
+| `GET /phone-numbers/available?area_code=312` | Owner | Up to eight US local numbers for sale. With the next, at most 40 an hour for each business |
+| `POST /phone-numbers` | Owner | `{e164}`. `202`: a job buys it. Read the offer until it is no longer `buying`. `409 number_taken`, or `number_` and the standing |
+| `GET /setup` | Owner | The 16 steps of setting up in order, each `done`, `to_do`, `later` or `not_included`, and how many are done |
+| `PUT /setup/{step}` | Owner | `{choice}`. `done` only for steps that start with a usable choice and for `finish`; `later` only for those that can wait. Any other step is done by saving its details |
 | `GET /subscription` | Admin | The business's plan (or none), what it has used this period, every plan, whether it pays, and its `standing` (`ok`, `past_due`, `unpaid`, `ended`, `plan_needed`; the last three have no chats or live answering). Every `/subscription` address below that uses the payment service gets `409 payments_off` while payments are off. At most 30 requests in 10 minutes a person. The site's operator can give a plan to a business that doesn't pay on the admin page or with `python -m app.operator set-plan`, audited as `platform_admin` with a reason |
 | `POST /subscription/checkout` | Owner | `{"plan"}`. The address of the payment page; nothing changes until it is paid. `409 already_subscribed` |
 | `POST /subscription/refresh` | Owner | Asks the payment provider again, after coming back from its page. Returns the subscription |

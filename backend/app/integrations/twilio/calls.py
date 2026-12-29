@@ -1,6 +1,8 @@
 """Twilio Programmable Voice. The only module that imports Twilio's SDK."""
 
 import asyncio
+import random
+import re
 import secrets
 from collections.abc import Mapping
 from typing import Any
@@ -10,12 +12,25 @@ from twilio.request_validator import RequestValidator
 from twilio.rest import Client
 from twilio.twiml.voice_response import VoiceResponse
 
-from app.integrations.ports import CallRefused, Voice
+from app.integrations.ports import (
+    AvailableNumber,
+    CallRefused,
+    NumberRefused,
+    NumberUnavailable,
+    Voice,
+)
 from app.integrations.twilio.voices import twilio_voice
 
 RING_SECONDS = 25  # short of most voicemail that never answers; long enough to reach a phone
 MOST_SECONDS = 600  # an outbound call ends by itself, whatever happens
 MACHINE_SECONDS = 20  # to hear out a voicemail greeting
+OFFERED = 8  # numbers shown for an area code
+# Twilio's errors for a number that is taken, isn't valid, or isn't to be had.
+# https://www.twilio.com/docs/iam/test-credentials
+UNAVAILABLE = {21421, 21422, 21452}
+
+
+PRETEND = re.compile(r"\+1\d{3}55501\d{2}$")
 
 
 class TwilioCalls:
@@ -137,8 +152,7 @@ class TwilioCalls:
             raise  # it may have been placed all the same
 
     def _place(self, to: str, line: str, answer_url: str, status_url: str) -> str:
-        username, password = self._api_key or (self._account_sid, self._token)
-        call = Client(username, password, self._account_sid).calls.create(
+        call = self._client().calls.create(
             to=to,
             from_=line,
             url=answer_url,
@@ -162,13 +176,105 @@ class TwilioCalls:
         return await asyncio.to_thread(self._point, e164, changes)
 
     def _point(self, e164: str, changes: dict[str, Any]) -> str:
-        username, password = self._api_key or (self._account_sid, self._token)
-        client = Client(username, password, self._account_sid)
+        client = self._client()
         found = client.incoming_phone_numbers.list(phone_number=e164, limit=2)
         if len(found) != 1:
             raise LookupError("The Twilio account has no such number")
         number = found[0].update(**changes)
         return str(number.sid)
+
+    async def available_numbers(
+        self, *, area_code: str | None = None, exact: str | None = None
+    ) -> list[AvailableNumber]:
+        if self.name == "mock":  # numbers kept for fiction, so nobody has them
+            if exact:
+                return [AvailableNumber(exact, "Pretend number")] if PRETEND.match(exact) else []
+            return [
+                AvailableNumber(f"+1{area_code}55501{n:02}", "Pretend number")
+                for n in sorted(random.sample(range(100), OFFERED))
+            ]
+        return await asyncio.to_thread(self._available, area_code, exact)
+
+    def _client(self) -> Client:
+        username, password = self._api_key or (self._account_sid, self._token)
+        return Client(username, password, self._account_sid)
+
+    def _available(self, area_code: str | None, exact: str | None) -> list[AvailableNumber]:
+        found = (
+            self._client()
+            .available_phone_numbers("US")
+            .local.list(
+                **(
+                    {"contains": exact.removeprefix("+1")}
+                    if exact
+                    else {"area_code": int(area_code or 0)}
+                ),
+                voice_enabled=True,
+                exclude_all_address_required=True,
+                beta=False,
+                limit=OFFERED,
+            )
+        )
+        return [
+            AvailableNumber(
+                n.phone_number, ", ".join(p for p in (n.locality, n.region) if p) or None
+            )
+            for n in found
+            if exact in (None, n.phone_number)
+        ]
+
+    async def buy_number(
+        self, e164: str, *, reference: str, voice_url: str, fallback_url: str | None
+    ) -> str:
+        if self.name == "mock":
+            return "PN-MOCK-" + e164.removeprefix("+")  # labelled: nothing was bought
+        return await asyncio.to_thread(self._buy, e164, reference, voice_url, fallback_url)
+
+    def _bought(self, client: Client, e164: str, reference: str) -> Any:
+        """Our number, if it was bought with this reference. The name is compared here, so one the
+        operator bought by hand is never taken for it."""
+        for number in client.incoming_phone_numbers.list(phone_number=e164, limit=2):
+            if number.phone_number == e164 and number.friendly_name == reference:
+                return number
+        return None
+
+    def _buy(self, e164: str, reference: str, voice_url: str, fallback_url: str | None) -> str:
+        client = self._client()
+        # An earlier try may have bought it without our hearing back.
+        number = self._bought(client, e164, reference)
+        if number is None:
+            try:
+                number = client.incoming_phone_numbers.create(
+                    phone_number=e164,
+                    friendly_name=reference,
+                    voice_url=voice_url,
+                    voice_method="POST",
+                    **(
+                        {"voice_fallback_url": fallback_url, "voice_fallback_method": "POST"}
+                        if fallback_url
+                        else {}
+                    ),
+                )
+            except TwilioRestException as error:
+                if error.code in UNAVAILABLE:
+                    raise NumberUnavailable from error
+                if 400 <= error.status < 500 and error.status != 429:
+                    raise NumberRefused(str(error.code or error.status)) from error
+                raise  # it may have been bought all the same
+        return str(number.sid)
+
+    async def give_up_number(self, e164: str, *, reference: str) -> bool:
+        if self.name == "mock":
+            return True
+        return await asyncio.to_thread(self._give_up, e164, reference)
+
+    def _give_up(self, e164: str, reference: str) -> bool:
+        number = self._bought(self._client(), e164, reference)
+        if number is None:
+            return False
+        if not number.delete():
+            raise RuntimeError("Twilio kept the number")
+        return True
 
     def say_and_hang_up(self, text: str, *, language: str) -> str:
         response = VoiceResponse()

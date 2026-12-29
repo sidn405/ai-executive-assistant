@@ -26,6 +26,7 @@ from app.models import (
     Task,
 )
 from app.services import audit, customers
+from app.services.calls import lock_times
 from app.services.names import names_differ
 from app.services.relay import NOTE
 
@@ -180,6 +181,7 @@ async def settle_caller_name(access: Access, call_id: UUID, choice: NameChoice) 
     """The owner's answer when a caller gave another name than the customer the number belongs
     to: rename the customer, move this call and what came of it to a new customer, or keep it.
     The phone number stays with the customer it belongs to: a number is one customer's."""
+    await lock_times(access.session, access.tenant_id)
     row = (await get_call(access, call_id)).row
     if not row.caller_name_differs or row.call.customer_id is None or row.summary is None:
         raise AppError(409, "names_match", "This caller's name already matches the customer.")

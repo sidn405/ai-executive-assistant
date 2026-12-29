@@ -70,6 +70,11 @@ class Settings(BaseSettings):
     # Optional, for managing numbers: a restricted API key, preferred over the auth token.
     twilio_api_key_sid: str | None = None
     twilio_api_key_secret: SecretStr | None = None
+    # Phone numbers the app may buy for paying businesses, for the whole site. Each costs the site
+    # money every month. 0: owners can't pick one, and the operator connects them.
+    phone_number_limit: int = Field(default=0, ge=0, le=1000)
+    # What Twilio plays to callers of a bought number when this site is down.
+    twilio_fallback_url: str | None = None
 
     # Calls to customers. Off until the owner of the site has had the safeguards checked by counsel.
     outbound_calls: bool = False
@@ -223,6 +228,8 @@ class Settings(BaseSettings):
             problems.append(
                 "TELEPHONY_PROVIDER=twilio requires TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN"
             )
+        if self.twilio_fallback_url and not self.twilio_fallback_url.startswith("https://"):
+            problems.append("TWILIO_FALLBACK_URL must use https")
         if self.app_env == "production":
             if self.mocked_providers:
                 problems.append(f"mocks are refused in production: {self.mocked_providers}")

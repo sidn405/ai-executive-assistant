@@ -85,7 +85,7 @@ async def auth(migrated: TestDatabaseSettings, tmp_path: Path) -> AsyncIterator[
                 "OR kind LIKE 'billing\\_%' "
                 "OR kind LIKE 'payment\\_%' OR kind LIKE 'newsletter\\_%' "
                 "OR kind IN ('embed_document', 'calendar_sync', 'extra_minutes', 'example', "
-                "'quickbooks_invoice', 'zapier_event', 'outbound_call'))"
+                "'quickbooks_invoice', 'zapier_event', 'outbound_call', 'number_purchase'))"
             )
         )
     await engine.dispose()
@@ -105,6 +105,7 @@ async def auth(migrated: TestDatabaseSettings, tmp_path: Path) -> AsyncIterator[
             ORIGIN,
             lambda: resources.model,
             Limits.from_settings(settings),
+            buying=resources.buying,
         )
         yield Auth(app, worker, tmp_path)
 

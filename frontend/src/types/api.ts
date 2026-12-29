@@ -901,10 +901,86 @@ export interface paths {
         };
         /**
          * List Numbers
-         * @description The numbers that ring this business. The site's operator connects them.
+         * @description The numbers that ring this business.
          */
         get: operations["list_numbers_api_v1_phone_numbers_get"];
         put?: never;
+        /**
+         * Pick Number
+         * @description Has the number bought for this business. It costs the site money every month, so only the
+         *     owner of a paid plan with minutes can, once. Watch the offer until it is no longer `buying`.
+         */
+        post: operations["pick_number_api_v1_phone_numbers_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/phone-numbers/offer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Offer */
+        get: operations["get_offer_api_v1_phone_numbers_offer_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/phone-numbers/available": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search Numbers
+         * @description A few US local numbers for sale in an area code. Empty: there are none.
+         */
+        get: operations["search_numbers_api_v1_phone_numbers_available_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Setup */
+        get: operations["get_setup_api_v1_setup_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/setup/{step}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Choose */
+        put: operations["choose_api_v1_setup__step__put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -3972,6 +4048,13 @@ export interface components {
             /** Items */
             items: components["schemas"]["Automation"][];
         };
+        /** AvailableNumber */
+        AvailableNumber: {
+            /** E164 */
+            e164: string;
+            /** Place */
+            place: string | null;
+        };
         /** Bill */
         Bill: {
             /** Business */
@@ -5968,6 +6051,25 @@ export interface components {
             /** Number */
             number: string;
         };
+        /** NumberOffer */
+        NumberOffer: {
+            /**
+             * Standing
+             * @description ready: the owner may pick a number. buying: one is being bought. The rest say why one can't be picked. off: the site's operator connects numbers
+             * @enum {string}
+             */
+            standing: "ready" | "buying" | "connected" | "plan_needed" | "no_minutes" | "not_paid" | "full" | "off";
+            /**
+             * Failed
+             * @description The last one picked couldn't be bought. Nothing was charged
+             */
+            failed: boolean;
+            /**
+             * Pretend
+             * @description Numbers here are pretend, and nothing is bought
+             */
+            pretend: boolean;
+        };
         /** Offer */
         Offer: {
             /** Business Name */
@@ -6390,6 +6492,11 @@ export interface components {
              * Format: date-time
              */
             connected_at: string;
+        };
+        /** PickedNumber */
+        PickedNumber: {
+            /** E164 */
+            e164: string;
         };
         /** Picture */
         Picture: {
@@ -6977,6 +7084,48 @@ export interface components {
              * @description How far ahead the assistant offers times
              */
             booking_days_ahead: number;
+        };
+        /** Setup */
+        Setup: {
+            /**
+             * Steps
+             * @description In the order to show them
+             */
+            steps: components["schemas"]["SetupProgress"][];
+            /** Done */
+            done: number;
+            /** Total */
+            total: number;
+            /**
+             * Finished
+             * @description The owner has finished. Steps can still be changed
+             */
+            finished: boolean;
+        };
+        /** SetupChoice */
+        SetupChoice: {
+            /**
+             * Choice
+             * @description done: the owner has looked at a step that starts with a usable choice. later: for a step that can wait
+             * @enum {string}
+             */
+            choice: "done" | "later";
+        };
+        /** SetupProgress */
+        SetupProgress: {
+            /**
+             * Step
+             * @enum {string}
+             */
+            step: "account" | "email_confirmed" | "business" | "industry" | "assistant" | "voice" | "hours" | "services" | "knowledge" | "permissions" | "plan" | "number" | "test_call" | "customer_emails" | "calendar" | "finish";
+            /**
+             * State
+             * @description not_included: the plan has no phone answering, so it isn't counted
+             * @enum {string}
+             */
+            state: "done" | "to_do" | "later" | "not_included";
+            /** Can Wait */
+            can_wait: boolean;
         };
         /** SignInStart */
         SignInStart: {
@@ -9551,6 +9700,173 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PhoneNumber"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pick_number_api_v1_phone_numbers_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PickedNumber"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NumberOffer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_offer_api_v1_phone_numbers_offer_get: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NumberOffer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    search_numbers_api_v1_phone_numbers_available_get: {
+        parameters: {
+            query: {
+                area_code: string;
+            };
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AvailableNumber"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_setup_api_v1_setup_get: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Setup"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    choose_api_v1_setup__step__put: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-tenant-id": string;
+            };
+            path: {
+                step: "account" | "email_confirmed" | "business" | "industry" | "assistant" | "voice" | "hours" | "services" | "knowledge" | "permissions" | "plan" | "number" | "test_call" | "customer_emails" | "calendar" | "finish";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetupChoice"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Setup"];
                 };
             };
             /** @description Validation Error */

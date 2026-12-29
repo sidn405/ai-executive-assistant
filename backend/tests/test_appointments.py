@@ -2,21 +2,21 @@
 
 import asyncio
 import json
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from app.database import Database
 from app.errors import AppError
 from app.integrations.ports import ModelReply
-from app.models import AuditEntry, BusinessClosure, BusinessHours
+from app.models import Appointment, AuditEntry, BusinessClosure, BusinessHours
 from app.services import appointments, outbox
-from app.services.calls import CallerLine
+from app.services.calls import CallerLine, lock_times
 from tests.browser import Auth
 from tests.chat import ask, new_chat, says, use_model, uses
 from tests.database import TestDatabaseSettings
@@ -93,10 +93,42 @@ async def test_fifty_callers_asking_for_one_time_get_one_booking(
     results = await asyncio.gather(*(hold(wide, demo.id, at(10)) for _ in range(50)))
     assert sorted(set(results)) == ["held", "time_taken"]
     assert results.count("held") == 1
+    # Again where earlier ones were cancelled, as the table looks after a while.
+    for _ in range(3):
+        async with wide.tenant_session(UUID(demo.id)) as session:
+            await session.execute(update(Appointment).values(status="cancelled"))
+        results = await asyncio.gather(*(hold(wide, demo.id, at(10)) for _ in range(50)))
+        assert (results.count("held"), results.count("time_taken")) == (1, 49)
     # Times that only overlap are refused too; the next free one is not.
     starts = [at(9), at(11, 30), at(8, 30), at(11, 59)]
     assert await asyncio.gather(*(hold(wide, demo.id, s) for s in starts)) == ["time_taken"] * 4
     assert await hold(wide, demo.id, at(12)) == "held"
+
+
+async def test_whatever_changes_appointments_waits_its_turn(wide: Database, demo: Shop) -> None:
+    for hour in (8, 12, 16):
+        assert await hold(wide, demo.id, at(hour)) == "held"
+    async with wide.tenant_session(UUID(demo.id)) as session:
+        ids = list(await session.scalars(select(Appointment.id).order_by(Appointment.starts_at)))
+
+    async def change(what: Callable[..., Awaitable[None]], *given: Any) -> None:
+        async with CallerLine(wide, UUID(demo.id)).open("member") as access:
+            await what(access, *given)
+
+    async with wide.tenant_session(UUID(demo.id)) as session:
+        await lock_times(session, UUID(demo.id))
+        waiting = [
+            asyncio.create_task(work)
+            for work in (
+                hold(wide, demo.id, at(20)),
+                change(appointments.update, ids[0], {"starts_at": at(6)}),
+                change(appointments.decide, ids[1], "approved"),
+                change(appointments.cancel, ids[2]),
+            )
+        ]
+        done, _ = await asyncio.wait(waiting, timeout=0.5)
+        assert not done
+    await asyncio.gather(*waiting)
 
 
 async def free(database: Database, shop: Shop, day: date, now: datetime = NOW) -> list[datetime]:

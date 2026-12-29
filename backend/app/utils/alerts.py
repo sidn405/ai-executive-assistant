@@ -21,6 +21,7 @@ WARNINGS = {
     "call_fell_back",
     "dependency_down",
     "model_error",
+    "numbers_full",
     "spending_low",
     "webhook_rejected",
 }
@@ -36,6 +37,8 @@ TITLES = {
     "call_fell_back": "A caller was given the message-taking fallback",
     "dependency_down": "The app could not reach something it needs",
     "model_error": "Claude refused or failed a request",
+    "number_refused": "Twilio would not sell a phone number",
+    "numbers_full": "No more phone numbers can be bought: the site's limit is reached",
     "outbox_attempt_failed": "A background job failed for good",
     "spending_limit": "The site's daily Claude limit is used up",
     "spending_low": "Most of the site's daily Claude limit is used",

@@ -29,7 +29,7 @@ export function CreateBusiness() {
   const create = useMutation({
     mutationFn: (name: string) =>
       api.post<{ id: string }>("/tenants", { name, industry_key: industry, timezone }),
-    onSuccess: ({ id }) => open(id, "/settings/business"),
+    onSuccess: ({ id }) => open(id, "/setup"),
   });
   const demo = useMutation({
     mutationFn: () => api.post<{ id: string }>("/tenants/demo"),

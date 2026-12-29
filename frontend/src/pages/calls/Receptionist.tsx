@@ -20,7 +20,7 @@ function Overview() {
     <div className="space-y-6">
       <p>
         {numbers.data.length === 0
-          ? "No number is connected yet, so calls can’t reach the assistant."
+          ? <>No number is connected yet, so calls can’t reach the assistant. The owner can pick one under <Link to="/settings/calls" className={link}>Settings &gt; Calls</Link>.</>
           : <>Calls to <span className="font-medium">{numbers.data.map((n) => n.e164).join(", ")}</span> are answered by your assistant. It says it is an AI, answers from your saved records, and takes messages.</>}
       </p>
       <ul className="list-disc space-y-2 pl-5">

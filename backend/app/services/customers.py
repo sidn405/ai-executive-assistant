@@ -34,7 +34,7 @@ from app.models import (
 )
 from app.services import audit
 from app.services.automation_events import happened
-from app.services.calls import lock_phone
+from app.services.calls import lock_phone, lock_times
 
 LIMIT = 500
 Kind = Literal["phone", "email"]
@@ -254,6 +254,7 @@ async def merge(access: Access, keep_id: UUID, other_id: UUID) -> dict[str, int]
     """
     if keep_id == other_id:
         raise AppError(422, "same_customer", "Choose two different customers to merge.")
+    await lock_times(access.session, access.tenant_id)
     locked = (
         await access.session.scalars(
             select(Customer)

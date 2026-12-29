@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { MemoryRouter } from "react-router";
 import { afterEach, expect, test, vi } from "vitest";
 import { App } from "./App";
+import { VoiceSamples } from "./components/VoiceSamples";
 import { allSections } from "./navigation";
 import { formatPrice, parsePrice } from "./services/money";
 
@@ -61,6 +62,8 @@ const agree = async () => {
   await screen.findByRole("button", { name: /^Create account/ }); // once the version of the terms is known
   fireEvent.click(screen.getByRole("checkbox", { name: /I agree to the terms and refund rules/ }));
 };
+
+Element.prototype.scrollIntoView = vi.fn(); // the test browser has none
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
 
@@ -1165,7 +1168,7 @@ test("someone without a business is asked to create one first", async () => {
   });
   open("/");
   await fill({ "Business name": "Example Co", "Time zone": "America/Chicago" }, "Create business");
-  expect(await screen.findByRole("heading", { level: 1, name: "Settings" })).toBeTruthy();
+  expect(await screen.findByRole("heading", { level: 1, name: "Set up your assistant" })).toBeTruthy();
   expect(sent(fetch, "POST", "/tenants")?.body).toEqual({ name: "Example Co", industry_key: "general", timezone: "America/Chicago" });
 });
 
@@ -1475,6 +1478,7 @@ const callSettings = {
 test("answering rules are saved as the owner set them", async () => {
   const fetch = serve({
     "GET /phone-numbers": () => Response.json([]),
+    "GET /phone-numbers/offer": () => Response.json({ standing: "off", failed: false, pretend: false }),
     "GET /answering-rules": () => Response.json(rules),
     "PATCH /answering-rules": () => Response.json({ ...rules, transfer_number: "+12025550123", transfer_when: "open_hours", version: 1 }),
   });
@@ -2768,4 +2772,145 @@ test("deleting an account warns about a business only they can keep, and signs t
   refuse = false;
   fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
   await waitFor(() => expect(screen.queryByText("Example Co is being deleted")).toBeNull());
+});
+
+// The guided setup, and picking a phone number
+
+const stepOrder = ["account", "email_confirmed", "business", "industry", "assistant", "voice", "hours", "services", "knowledge", "permissions", "plan", "number", "test_call", "customer_emails", "calendar", "finish"];
+const canWait = ["number", "test_call", "customer_emails", "calendar"];
+const setupWith = (changes: Record<string, string> = {}) => {
+  const steps = stepOrder.map((step) => ({ step, state: changes[step] ?? "done", can_wait: canWait.includes(step) }));
+  const count = (state: string) => steps.filter((s) => s.state === state).length;
+  return { steps, done: count("done"), total: steps.length - count("not_included"), finished: (changes.finish ?? "done") === "done" };
+};
+const now = (value: object): Answer => () => Response.json(value);
+
+test("the dashboard and other pages lead back to an unfinished setup", async () => {
+  serve({ "GET /setup": now(setupWith({ voice: "to_do", finish: "to_do" })) });
+  open("/");
+  expect(await screen.findByRole("heading", { name: "Set up your assistant" })).toBeTruthy();
+  expect(screen.getByRole("progressbar", { name: "Setup" }).getAttribute("aria-valuenow")).toBe("14");
+  expect(screen.queryByRole("heading", { name: "Get your assistant ready" })).toBeNull();
+  cleanup();
+  open("/reports");
+  expect((await screen.findByRole("link", { name: "Continue setting up" })).getAttribute("href")).toBe("/setup");
+  expect(screen.getByText("Setting up: 14 of 16 steps done.")).toBeTruthy();
+});
+
+test("a finished setup, a demo and a colleague are not reminded", async () => {
+  const own = account.businesses[0];
+  for (const [business, setup] of [[own, setupWith()], [{ ...own, is_demo: true }, setupWith({ finish: "to_do" })], [{ ...own, role: "admin" }, setupWith({ finish: "to_do" })]]) {
+    const fetch = serve({ "GET /auth/me": now({ ...account, businesses: [business] }), "GET /setup": now(setup as object) });
+    open("/");
+    expect(await screen.findByRole("heading", { name: "Get your assistant ready" })).toBeTruthy();
+    await waitFor(() => expect(fetch.mock.calls.some(([url]) => url.endsWith("/setup"))).toBe((business as { role: string }).role === "owner"));
+    expect(screen.queryByRole("link", { name: "Continue setting up" })).toBeNull();
+    cleanup();
+  }
+});
+
+test("setup opens at the first step to do, and looking at a step moves on", async () => {
+  let state = setupWith({ permissions: "to_do", plan: "to_do", finish: "to_do" });
+  const fetch = serve({
+    "GET /setup": () => Response.json(state),
+    "GET /assistant/permissions": now([]),
+    "GET /subscription": now(onPlan({ plan: null, standing: "plan_needed" })),
+    "PUT /setup/permissions": () => { state = setupWith({ plan: "to_do", finish: "to_do" }); return Response.json(state); },
+  });
+  open("/setup");
+  const button = await screen.findByRole("button", { name: /Decide what it may do alone/ });
+  await waitFor(() => expect(button.getAttribute("aria-expanded")).toBe("true"));
+  expect(screen.queryByRole("button", { name: "Do this later" })).toBeNull(); // it can't wait
+  fireEvent.click(await screen.findByRole("button", { name: "This is right" }));
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: /Choose a plan/ })));
+  const sent = fetch.mock.calls.find(([, init]) => init?.method === "PUT");
+  expect(sent?.[1]?.body).toBe(JSON.stringify({ choice: "done" }));
+  expect((await screen.findByRole("link", { name: "See the plans" })).getAttribute("href")).toBe("/billing");
+});
+
+test("setup can't be finished while a needed step is left, and says which", async () => {
+  serve({ "GET /setup": now(setupWith({ hours: "to_do", calendar: "later", finish: "to_do" })) });
+  open("/setup?step=finish");
+  expect(await screen.findByText("These still need doing first:")).toBeTruthy();
+  expect(screen.getByText("Set your opening hours")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Finish setting up" })).toBeNull();
+});
+
+test("a plan without phone answering has no number to get or call to make", async () => {
+  serve({ "GET /setup": now(setupWith({ number: "not_included", test_call: "not_included", finish: "to_do" })) });
+  open("/setup?step=number");
+  expect(await screen.findByText(/Your plan has no phone answering/)).toBeTruthy();
+  expect(screen.getByText("13 of 14 steps done")).toBeTruthy();
+});
+
+test("only the owner can set up", async () => {
+  serve({ "GET /auth/me": now({ ...account, businesses: [{ ...account.businesses[0], role: "admin" }] }) });
+  open("/setup");
+  expect(await screen.findByText("Only the owner can set up the business.")).toBeTruthy();
+});
+
+const offerOf = (standing: string, more: object = {}) => ({ standing, failed: false, pretend: false, ...more });
+
+test("an owner finds a number, confirms it, and sees it being set up", async () => {
+  const fetch = serve({
+    "GET /setup": now(setupWith({ number: "to_do", finish: "to_do" })),
+    "GET /phone-numbers/offer": now(offerOf("ready", { failed: true })),
+    "GET /phone-numbers/available?area_code=312": now([{ e164: "+13125550142", place: "Chicago, IL" }]),
+    "POST /phone-numbers": now(offerOf("buying")),
+  });
+  open("/setup?step=number");
+  expect(await screen.findByText("That number couldn’t be set up. Please choose another.")).toBeTruthy();
+  expect(screen.queryByText(/Practice numbers/)).toBeNull();
+  await fill({ "Area code": "312" }, "Find numbers");
+  fireEvent.click(await screen.findByRole("button", { name: /\(312\) 555-0142/ }));
+  expect(fetch.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false); // choosing isn't buying
+  fireEvent.click(screen.getByRole("button", { name: "Use this number" }));
+  expect(await screen.findByText(/Setting up your number/)).toBeTruthy();
+  expect(fetch.mock.calls.find(([, init]) => init?.method === "POST")?.[1]?.body).toBe(JSON.stringify({ e164: "+13125550142" }));
+});
+
+test("an area code with nothing for sale says so, and pretend numbers are labelled", async () => {
+  serve({
+    "GET /setup": now(setupWith({ number: "to_do", finish: "to_do" })),
+    "GET /phone-numbers/offer": now(offerOf("ready", { pretend: true })),
+    "GET /phone-numbers/available?area_code=907": now([]),
+  });
+  open("/setup?step=number");
+  expect(await screen.findByText(/Practice numbers/)).toBeTruthy();
+  await fill({ "Area code": "907" }, "Find numbers");
+  expect(await screen.findByText(/No numbers are for sale in that area code/)).toBeTruthy();
+});
+
+test.each([
+  ["plan_needed", /comes with a plan that includes call minutes/], ["no_minutes", /no phone answering/], ["not_paid", /once a payment for your plan/],
+  ["full", /No more numbers can be added/], ["off", /The site’s operator connects one/],
+])("without a number to pick, the owner is told why: %s", async (standing, text) => {
+  serve({ "GET /setup": now(setupWith({ number: "to_do", finish: "to_do" })), "GET /phone-numbers/offer": now(offerOf(standing)) });
+  open("/setup?step=number");
+  expect(await screen.findByText(text)).toBeTruthy();
+  expect(screen.queryByLabelText("Area code")).toBeNull();
+});
+
+test("the test call names the number to ring, and says when it has been made", async () => {
+  const numbers = { "GET /phone-numbers": now([{ e164: "+13125550142", label: null, connected_at: "2027-01-01T00:00:00Z" }]) };
+  serve({ ...numbers, "GET /setup": now(setupWith({ test_call: "to_do", finish: "to_do" })) });
+  open("/setup?step=test_call");
+  expect((await screen.findByRole("link", { name: "(312) 555-0142" })).getAttribute("href")).toBe("tel:+13125550142");
+  cleanup();
+  serve({ ...numbers, "GET /setup": now(setupWith({ finish: "to_do" })) });
+  open("/setup?step=test_call");
+  expect(await screen.findByText(/Your assistant has answered a call/)).toBeTruthy();
+});
+
+test("only voices that were recorded can be played", () => {
+  const { rerender } = render(<VoiceSamples files={{}} />);
+  expect(screen.queryByRole("button")).toBeNull();
+  expect(screen.getByText(/You hear the voice when you call/)).toBeTruthy();
+  const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
+  rerender(<VoiceSamples files={{ "../assets/voices/male.mp3": "/male.mp3" }} />);
+  expect(screen.queryByRole("button", { name: "Hear the female voice" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Hear the male voice" }));
+  expect(play).toHaveBeenCalledOnce();
+  expect(screen.getByRole("button", { name: "Stop" })).toBeTruthy();
+  play.mockRestore();
 });
