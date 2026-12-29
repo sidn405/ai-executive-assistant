@@ -21,7 +21,7 @@ class User(Updated, Base):
     """A person who can sign in. Global: one person may belong to several businesses."""
 
     __tablename__ = "users"
-    __table_args__ = (one_of("status", "active", "disabled"),)
+    __table_args__ = (one_of("status", "active", "disabled", "deleted"),)
 
     email: Mapped[str] = mapped_column(CITEXT, unique=True)
     password_hash: Mapped[str]
@@ -34,13 +34,24 @@ class Tenant(Updated, Base):
     """One subscribing business. Row-level security applies to its `id`."""
 
     __tablename__ = "tenants"
-    __table_args__ = (one_of("status", "onboarding", "active", "suspended", "deleting"),)
+    __table_args__ = (
+        one_of("status", "onboarding", "active", "suspended", "deleting"),
+        CheckConstraint("(status = 'deleting') = (erase_after IS NOT NULL)", name="erase_after"),
+        CheckConstraint(
+            "status = 'deleting' OR (status = 'suspended') = (suspended_at IS NOT NULL)",
+            name="suspended_at",
+        ),
+    )
 
     name: Mapped[str]
     status: Mapped[str] = mapped_column(server_default="onboarding")
     is_demo: Mapped[bool] = mapped_column(server_default=false())
     # Set on businesses created once payments were switched on. Older ones work without a plan.
     plan_required: Mapped[bool] = mapped_column(server_default=false())
+    suspended_at: Mapped[datetime | None]  # kept while deleting, so undoing goes back to it
+    erase_after: Mapped[datetime | None]
+    # Closing it stopped its plan from renewing, so opening it again lets the plan renew.
+    renewal_stopped: Mapped[bool] = mapped_column(server_default=false())
 
 
 class Membership(Updated, TenantOwned, Base):

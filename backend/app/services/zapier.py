@@ -19,7 +19,7 @@ from uuid import UUID
 from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 
-from app.auth.tenancy import Access, Role
+from app.auth.tenancy import Access, Role, closed, is_closed
 from app.database import Database
 from app.errors import AppError
 from app.integrations.zapier import Zapier, is_zapier
@@ -60,6 +60,8 @@ class KeyHolder:
         if at_least != "member":
             raise AppError(403, "not_allowed", "Zapier can't do this.")
         async with self.database.tenant_session(self.tenant_id) as session:
+            if await is_closed(session):
+                raise closed()
             acting_for_zapier(session)
             yield Access(session, self.tenant_id, None, self.request_id, "zapier")
 

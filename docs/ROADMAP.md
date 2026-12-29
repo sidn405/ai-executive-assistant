@@ -15,8 +15,8 @@ A phase is complete when every criterion is demonstrated, its tests pass, and th
 
 Accounts, tenant isolation, business profile, assistant configuration, text assistant, initial dashboard. Details in [PHASE_1.md](PHASE_1.md).
 
-Known limits: businesses and conversations cannot be deleted, prices are in US dollars only, and the audit
-trail is recorded but has no page. None is scheduled yet except deletion, which production needs (Phase 5).
+Known limits: a single conversation cannot be deleted, prices are in US dollars only, and the audit
+trail is recorded but has no page (it is in the download). None is scheduled yet.
 
 ## Phase 2: AI telephone receptionist
 
@@ -61,7 +61,7 @@ Steps in [PHASE_4.md](PHASE_4.md).
 
 ## Phase 5: Production deployment
 
-A staging test copy was brought forward at the owner's request ([DEPLOYMENT.md](DEPLOYMENT.md)). Remaining: production on Railway, domain, security and load testing, backups, monitoring, full 16-step onboarding, optional MFA for subscribers, data export and deletion.
+A staging test copy was brought forward at the owner's request ([DEPLOYMENT.md](DEPLOYMENT.md)). Remaining: production on Railway, domain, security and load testing, full 16-step onboarding. Built so far: backups, monitoring, optional MFA, and data export and deletion ([PHASE_5.md](PHASE_5.md)).
 
 - [x] A backup has been restored and verified, with the time recorded ([BACKUPS.md](BACKUPS.md), 28 December 2026)
 - [ ] Security review has no open high or critical findings

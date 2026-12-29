@@ -81,8 +81,10 @@ EXTRA_POLICIES = {
 # Functions that run with the owner's rights. Adding one here is a security decision.
 OWNER_FUNCTIONS = {
     "claim_outbox_events",
+    "erase_business",  # only one its owner deleted, once its 30 days are over
     "erase_expired_call_transcripts",
     "queue_automations",
+    "queue_erasures",
     "queue_supplies",
     "queue_missing_embeddings",
     "queue_briefings",

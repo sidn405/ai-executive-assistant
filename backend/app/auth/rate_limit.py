@@ -36,6 +36,7 @@ CONFIRM_PASSWORD = Limit("confirm-password", 10, 15 * 60)
 SECOND_STEP = Limit("second-step", 5, 15 * 60)
 SECOND_STEP_DAY = Limit("second-step-day", 30, 24 * 60 * 60)
 INVITE = Limit("invite", 20, 24 * 60 * 60)  # emails to people who may not know the business
+DOWNLOAD = Limit("download", 5, 60 * 60)  # everything a business has, per business
 CREATE_BUSINESS = Limit("create-business", 10, 24 * 60 * 60)
 ADMIN_UNLOCK = Limit("admin-unlock", 5, 15 * 60)
 ADMIN_CODE = Limit("admin-code", 1, 5 * 60)  # longer than a code is accepted for

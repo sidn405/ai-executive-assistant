@@ -17,7 +17,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.instructions import opening, owner_opening
-from app.auth.tenancy import Access, OpensBusiness, Role
+from app.auth.tenancy import CLOSED, Access, OpensBusiness, Role
 from app.database import Database
 from app.errors import AppError
 from app.integrations.ports import Voice
@@ -39,7 +39,6 @@ from app.utils.cards import hide_card_numbers
 
 log = structlog.get_logger()
 
-CLOSED_STATUSES = ("suspended", "deleting")
 E164_PATTERN = re.compile(E164)
 
 
@@ -150,7 +149,7 @@ async def find(database: Database, dialled: str) -> Business | None:
         )
     if (
         tenant is None
-        or tenant.status in CLOSED_STATUSES
+        or tenant.status in CLOSED
         or profile is None
         or assistant is None
         or number_id is None

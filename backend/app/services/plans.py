@@ -92,15 +92,18 @@ class MayAdd:
     plans: list[str]  # names of the plans that allow it
 
 
-async def may_add_business(database: Database, owned: Sequence[UUID]) -> MayAdd:
+async def may_add_business(
+    database: Database, owned: Sequence[UUID], working: Sequence[UUID]
+) -> MayAdd:
     """Whether the owner of these businesses may add another: the first is always allowed, and
-    then one of them must be on a plan that allows more, and in force.
+    then one of the `working` ones, which aren't closed, must be on a plan that allows more, and in
+    force.
 
     Two added at the same moment can both pass. Each still needs a plan of its own to do anything.
     """
     async with database.system_session() as session:
         names = [p.name for p in await every_plan(session) if p.more_businesses]
-    for tenant_id in owned:
+    for tenant_id in working:
         async with database.tenant_session(tenant_id) as session:
             found = await current(session)
             if (

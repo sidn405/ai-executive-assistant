@@ -22,6 +22,18 @@ async def send_account_email(
     database: Database, mailer: TransactionalMailer, origin: str, payload: dict[str, Any]
 ) -> None:
     email, purpose = payload["email"], payload["purpose"]
+    if purpose == "account_deleted":  # there is no account left to look up
+        await mailer.send(
+            to=email,
+            subject="Your account was deleted",
+            text=(
+                "Your account was deleted, along with your name, email address and password. "
+                "This address no longer signs in.\n\n"
+                "If this was not you, someone knew your password: change it anywhere else you "
+                "use it."
+            ),
+        )
+        return
     async with database.system_session() as session:
         user = await session.scalar(
             select(User).where(User.email == email, User.status == "active")

@@ -98,6 +98,8 @@ class Details:
     status: str
     is_demo: bool
     created_at: datetime
+    suspended_at: datetime | None
+    erase_after: datetime | None
     plan: Plan | None
     standing: plans.Standing
     pays: bool
@@ -246,6 +248,8 @@ async def details(
             business.status,
             business.is_demo,
             business.created_at,
+            business.suspended_at,
+            business.erase_after,
             found.plan,
             found.standing,
             found.pays,

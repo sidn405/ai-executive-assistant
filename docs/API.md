@@ -39,7 +39,8 @@ Request bodies are limited to 4 MB, except an uploaded document (14 MB, a 10 MB 
 | `POST /auth/two-step/start` | User | `password`. The key for an authenticator app, as text, link and QR code. Nothing changes until `/confirm` |
 | `POST /auth/two-step/confirm` | User | `code` from the app, within an hour. Turns it on and returns ten recovery codes, shown once |
 | `POST /auth/two-step/recovery-codes`, `/off` | User | `password`, `code`. New codes in place of the old, or turned off |
-| `GET /auth/me` | User | User and memberships |
+| `POST /auth/delete-account` | User | `password`, and `code` if on. Erases the person at once. `409 only_owner` while a business that isn't being deleted has no other owner; `409 operator_account` for the site operator's |
+| `GET /auth/me` | User | User and memberships, each with the business's `status` and, while it is being deleted, `erase_after` |
 | `GET /auth/sessions`, `DELETE /auth/sessions/{id}` | User | Review and revoke sessions |
 | `POST /tenants` | Verified user | Create a business, become its owner |
 | `POST /tenants/demo` | Signed in | Adds the fictional demonstration business, filled in and marked `is_demo`. Counts towards the same daily limit as `POST /tenants` |
@@ -47,7 +48,10 @@ Request bodies are limited to 4 MB, except an uploaded document (14 MB, a 10 MB 
 | `POST /team/invitations` | Owner | `email`, `role` (admin, member). Emails a link that works once, for 7 days. The same address again replaces it. 20 a day for each business. `402 plan_no_colleagues`, `409 already_here` |
 | `DELETE /team/invitations/{id}` | Owner | Takes it back |
 | `PATCH`, `DELETE /team/{user_id}` | Owner | Changes a role, or removes someone, from their next request on. `409 last_owner` |
-| `POST /team/leave` | Member | Leaves the business. Works on any plan |
+| `POST /team/leave` | Member | Leaves the business. Works on any plan, and while the business is closed |
+| `POST /business/download` | Owner | `password`, and `code` if on. A zip file of everything the business has. 5 an hour. Works while it is closed |
+| `POST /business/delete` | Owner | `password`, and `code` if on. Closes it now, erases it after 30 days, and returns `erase_after`. `409 already_deleting` |
+| `POST /business/keep` | Owner | Undoes deleting it. `409` `not_deleting`, `too_late` |
 | `POST /invitations/look` | Public | `token`. The business's name, the address, the role, and whether the address has an account |
 | `POST /invitations/accept` | User | `token`. Only for the invited address: `403 other_account` |
 | `POST /invitations/accept-as-new` | Public | `token`, `full_name`, `password`. Makes the account, joins and signs in: the link proves the address. `409 has_account` |
@@ -165,6 +169,7 @@ Request bodies are limited to 4 MB, except an uploaded document (14 MB, a 10 MB 
 | `GET /platform-admin/businesses` | Operator, unlocked | Every business with its plan, usage this period and Claude's cost this month, the plans, and the site's spending today. Logged. `403 admin_locked` while locked, as for all below |
 | `POST /platform-admin/businesses/{id}/view` | Operator, unlocked | `{"reason"}` (5 to 200 characters). Owners, last four digits of numbers, usage, costs by month and the operator's changes. Logged with the reason. Never customers, calls, messages or emails |
 | `PUT /platform-admin/businesses/{id}/plan` | Operator, unlocked | `{"plan", "reason"}`; null takes the plan away. Logged, and audited in the business's own log |
+| `POST /platform-admin/businesses/{id}/suspend`, `/reinstate` | Operator, unlocked | `{"reason"}`. Closes the business, or opens it again; owners are emailed, without the reason. `409 already_so`. Logged, and audited in the business's own log |
 | `POST /platform-admin/businesses/{id}/resume-newsletters` | Operator, unlocked | `{"reason"}`. Ends a pause; `409 not_paused` if there is none. Logged, and audited in the business's own log |
 | `PUT /platform-admin/plans/{key}` | Operator, unlocked | `price_cents`, `call_minutes`, `chats`, `extra_minute_cents` (null exactly when there are no call minutes), `daily_ai_limit_micros`, `newsletter_emails`, the extras `more_businesses`, `automations`, `supplies`, `quickbooks`, `zapier` and `outbound_calls`, and `reason`; all needed. At once, for businesses already on it too. Logged with the old and new values |
 | `GET /platform-admin/log` | Operator, unlocked | The access log, newest first, up to 200 |

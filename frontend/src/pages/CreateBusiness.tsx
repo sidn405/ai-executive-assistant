@@ -42,8 +42,8 @@ export function CreateBusiness() {
     return (
       <>
         <h1 className="mb-2 text-xl font-semibold">You don’t have a business open to you</h1>
-        <p className="mb-3 text-muted">The one you had is no longer open to <span className="break-all">{account.email}</span>. You may have left it, or its owner may have taken away your access.</p>
-        <p className="mb-6 text-muted">If that’s a mistake, ask the owner to invite you again.</p>
+        <p className="mb-3 text-muted">The one you had is no longer open to <span className="break-all">{account.email}</span>. You may have left it, its owner may have taken away your access, or it was deleted.</p>
+        <p className="mb-6 text-muted">If you should still have access, ask the owner to invite you again.</p>
         <FormError error={signOut.error} />
         <div className="flex flex-wrap gap-x-6">
           <button type="button" disabled={signOut.isPending} onClick={() => signOut.mutate()} className={textButton}>Sign out</button>

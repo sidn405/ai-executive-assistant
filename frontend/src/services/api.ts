@@ -174,6 +174,17 @@ export const api = {
   delete: (path: string) => request<undefined>("DELETE", path),
 };
 
+/** A file the server makes. */
+async function file(path: string, body: unknown, businessId: string): Promise<Blob> {
+  const response = await send("POST", path, body, businessId);
+  if (!response.ok || isJson(response)) throw await failure(response);
+  try {
+    return await response.blob();
+  } catch {
+    throw new ApiError(0, "interrupted", "The connection was lost before the file was complete. Try again.");
+  }
+}
+
 /** Calls about one business. The server checks that the signed-in person belongs to it. */
 export function businessApi(id: string) {
   return {
@@ -182,6 +193,7 @@ export function businessApi(id: string) {
     put: <T>(path: string, body: unknown) => request<T>("PUT", path, body, id),
     patch: <T>(path: string, body: unknown) => request<T>("PATCH", path, body, id),
     delete: (path: string) => request<undefined>("DELETE", path, undefined, id),
+    download: (path: string, body: unknown) => file(path, body, id),
     stream: (path: string, body: unknown, signal: AbortSignal) => stream(path, body, id, signal),
   };
 }

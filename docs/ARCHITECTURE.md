@@ -417,6 +417,19 @@ the change does. The work is done later by the worker, and a slow or broken serv
 - **On Twilio's side** our own number is `From` on these calls, so the webhooks look there when `Direction` starts with `outbound`. The live connection carries it as a parameter of our own.
 - These calls use the plan's minutes but aren't counted as callers, and make no leads.
 
+## 7i. Closing a business, and leaving (step 5.4)
+
+`services/leaving.py` and `services/business_download.py`. A business is closed while its status is `suspended` (the operator, with a reason) or `deleting` (an owner, with the password).
+
+- **One rule, `tenancy.CLOSED`.** `CurrentBusiness.open` answers `403 business_closed` unless a route says `even_if_closed`: downloading, deleting, keeping and leaving. The ways in without an account check it themselves: calls, payment links, Zapier and invitations. Unsubscribe links go on working. A call already under way is allowed to finish.
+- **Jobs wait.** `claim_outbox_events` passes over a closed business's jobs, all but those for its plan, its notices and its erasing. They run once it is open again, so nothing is lost, and late things may go out then. They don't count as overdue. The hourly and daily sweeps make no new ones.
+- **The plan** stops renewing at the end of what is paid, by `payments.sync`, and goes on when the business opens. `renewal_stopped` tells our stop from an owner's own cancellation, which is left alone.
+- **Undoing** a deletion returns to `suspended` if the operator had suspended it. Reinstating doesn't undo a deletion.
+- **Erasing** is a job made by the hourly sweep. It first makes sure that the plan won't renew, and fails to try again if it can't; then it disconnects calendars and QuickBooks; then the database erases.
+- **Owners are emailed** when a business is suspended, reinstated, being deleted (and again 5 days before the end) or kept. A notice that is no longer true isn't sent.
+- **The download** has one spreadsheet for each table, made from the models, so a new table is included unless it is in `LEFT_OUT`. Secret columns are in `HIDDEN`; a test fails when a new column looks like one. Text that a spreadsheet would run as a formula gets an apostrophe.
+- **Not undone by us:** the Stripe customer and invoices, the owner's own Stripe account for card payments, and the phone number, which stays in our Twilio account and **goes on costing money until the operator releases it**. Step 5.6 is where numbers are bought, so releasing them belongs there.
+
 ## 8. Security baseline
 
 | Area | Control |

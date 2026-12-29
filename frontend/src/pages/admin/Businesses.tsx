@@ -13,6 +13,7 @@ const of = (used: number, included: number | undefined) => included === undefine
 
 const paying = (b: Listed) => b.pays && b.plan_status !== "ended";
 const paymentNotes = { off: "Payments are off", mock: "Practice payments", test: "Test mode: no real money", live: "Real payments" };
+const closed: Record<string, string | undefined> = { suspended: "Suspended", deleting: "Being deleted" };
 const problems = { active: undefined, past_due: "Payment declined", ended: "Ended" };
 
 export function Businesses({ board }: { board: AdminBoard }) {
@@ -46,6 +47,7 @@ export function Businesses({ board }: { board: AdminBoard }) {
                     <th scope="row" className="px-4 font-medium">
                       <button type="button" className={`${textButton} text-left`} onClick={() => setChosen(b)}>{b.name}</button>
                       {b.is_demo && <span className="ml-2 text-xs text-warn">Demo</span>}
+                      {closed[b.status] && <span className="block pb-2 text-xs text-bad">{closed[b.status]}</span>}
                       {b.newsletters_paused && <span className="block pb-2 text-xs text-bad">Newsletters paused</span>}
                     </th>
                     <td className="px-4">{plan?.name ?? <span className="text-muted">No plan</span>}{b.plan_status && problems[b.plan_status] && <span className="block text-xs text-warn">{problems[b.plan_status]}</span>}</td>
@@ -106,6 +108,8 @@ function Business({ listed, board, back }: { listed: Listed; board: AdminBoard; 
 const actions: Record<string, string> = {
   "subscription.set_plan": "Plan changed",
   "newsletter.resume": "Newsletters turned back on",
+  "business.suspend": "Suspended",
+  "business.reinstate": "Suspension ended",
   "phone_number.connect": "Phone number connected",
   "phone_number.release": "Phone number released",
 };
@@ -136,6 +140,8 @@ function Opened({ found, board, reason, reload, error }: { found: AdminBusiness;
         </dl>
         <p className="mt-4 text-sm text-muted">Customers, calls, messages and emails are never shown here.</p>
       </section>
+      {found.erase_after && <p className="rounded-lg border border-bad bg-surface p-5">Its owner is deleting this business. Everything in it is erased on {utcDay.format(new Date(found.erase_after))}, unless they choose to keep it before then.</p>}
+      <Suspension id={found.id} since={found.suspended_at} reload={reload} />
       {found.newsletter_pause && <Paused id={found.id} pause={found.newsletter_pause} reload={reload} />}
       <section aria-labelledby="change-plan" className="rounded-lg border border-line bg-surface p-5">
         <h3 id="change-plan" className="mb-4 font-medium">Change the plan</h3>
@@ -187,6 +193,35 @@ function Paused({ id, pause, reload }: { id: string; pause: NonNullable<AdminBus
         <Field label="Why it’s safe to turn them back on" name="resume-reason" minLength={5} maxLength={200} value={why} onChange={(e) => setWhy(e.target.value)} />
         <button type="submit" disabled={resume.isPending} className="min-h-11 rounded-md bg-accent px-5 font-medium text-surface disabled:opacity-60">{resume.isPending ? "One moment…" : "Turn newsletters back on"}</button>
       </form>
+    </section>
+  );
+}
+
+function Suspension({ id, since, reload }: { id: string; since: string | null; reload: () => void }) {
+  const client = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [why, setWhy] = useState("");
+  const change = useMutation({
+    mutationFn: () => api.post(`/platform-admin/businesses/${id}/${since ? "reinstate" : "suspend"}`, { reason: why }),
+    onSuccess: () => { setOpen(false); setWhy(""); reload(); void client.invalidateQueries({ queryKey: ["admin"] }); },
+  });
+  return (
+    <section aria-labelledby="suspension" className={`rounded-lg border bg-surface p-5 ${since ? "border-bad" : "border-line"}`}>
+      <h3 id="suspension" className={`mb-2 font-medium ${since ? "text-bad" : ""}`}>{since ? `Suspended since ${utcDay.format(new Date(since))}` : "Suspend this business"}</h3>
+      <p className="text-muted">{since
+        ? "Reinstating it lets it work again at once. Emails and other jobs that were waiting are then sent."
+        : "Its calls aren’t answered, nothing is sent, its team can’t open it, and its plan won’t renew. Its records are kept."}</p>
+      {!open ? <button type="button" className={textButton} onClick={() => { change.reset(); setOpen(true); }}>{since ? "Reinstate" : "Suspend"}</button> : (
+        <form className="mt-4" onSubmit={(event) => { event.preventDefault(); change.mutate(); }}>
+          <FormError error={change.error} />
+          <Field label={since ? "Why it may work again" : "Why it is being suspended"} name="suspension-reason" minLength={5} maxLength={200} value={why} onChange={(e) => setWhy(e.target.value)}
+            hint="Its owners are emailed that this happened, but not this reason. Tell them yourself." />
+          <div className="flex flex-wrap items-center gap-4">
+            <button type="submit" disabled={change.isPending} className={`min-h-11 rounded-md px-5 font-medium text-surface disabled:opacity-60 ${since ? "bg-accent" : "bg-bad"}`}>{change.isPending ? "One moment…" : since ? "Reinstate now" : "Suspend now"}</button>
+            <button type="button" className={textButton} onClick={() => setOpen(false)}>Go back</button>
+          </div>
+        </form>
+      )}
     </section>
   );
 }

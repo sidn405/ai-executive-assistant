@@ -1660,6 +1660,31 @@ test("the admin list counts demos apart, and a business opens only with a reason
   expect(screen.getByText(/Callers will be asked to leave a message/)).toBeTruthy();
 });
 
+test("the operator suspends a business with a reason of its own, and reinstates it", async () => {
+  let since: string | null = null;
+  const fetch = serve({
+    ...unlocked,
+    "GET /platform-admin/businesses": () => Response.json({ ...board, businesses: [{ ...listed, status: since ? "suspended" : "active" }] }),
+    "POST /platform-admin/businesses/b7/view": () => Response.json({
+      ...listed, plan: adminPlans[1], usage: { starts_at: "2027-01-02T00:00:00Z", ends_at: "2027-02-02T00:00:00Z", call_minutes: 12, chats: 30 },
+      owners: [], numbers: [], costs: [], changes: [], suspended_at: since, erase_after: null,
+    }),
+    "POST /platform-admin/businesses/b7/suspend": () => { since = "2027-01-03T00:00:00Z"; return done(); },
+    "POST /platform-admin/businesses/b7/reinstate": () => { since = null; return done(); },
+  });
+  open("/admin");
+  fireEvent.click(await screen.findByRole("button", { name: "Harbor Co" }));
+  await fill({ "Why are you opening this business?": "Asked about a bill" }, "Open");
+  fireEvent.click(await screen.findByRole("button", { name: "Suspend" }));
+  expect(screen.getByLabelText<HTMLInputElement>("Why it is being suspended").value).toBe("");
+  await fill({ "Why it is being suspended": "Sends spam" }, "Suspend now");
+  expect(await screen.findByText("Suspended since Jan 3, 2027")).toBeTruthy();
+  expect(fetch.mock.calls.find(([url]) => url.endsWith("/suspend"))?.[1]?.body).toBe(JSON.stringify({ reason: "Sends spam" }));
+  fireEvent.click(screen.getByRole("button", { name: "Reinstate" }));
+  await fill({ "Why it may work again": "They stopped" }, "Reinstate now");
+  expect(await screen.findByRole("heading", { name: "Suspend this business" })).toBeTruthy();
+});
+
 test("the operator can't change a plan that is paid for", async () => {
   const pays = { ...listed, pays: true };
   serve({
@@ -2547,4 +2572,108 @@ test("someone new isn't told they lost a business, even where another person had
   open("/");
   expect(await screen.findByRole("heading", { name: "Set up your business" })).toBeTruthy();
   expect(screen.getByText(/ask its owner to invite you instead/)).toBeTruthy();
+});
+
+const oneStep = { "GET /auth/two-step": () => Response.json({ on: false, available: true, recovery_codes_left: 0 }), "GET /auth/sessions": () => Response.json([]) };
+const mine = (changes: object, ...others: object[]) => () => Response.json({ ...account, businesses: [{ ...account.businesses[0], erase_after: null, ...changes }, ...others] });
+const ahead = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString();
+
+test("an owner deletes a business with the password, and can keep it", async () => {
+  let state: object = {};
+  const fetch = serve({
+    ...oneStep,
+    "GET /auth/me": () => mine(state)(),
+    "POST /business/delete": () => { state = { status: "deleting", erase_after: ahead(30) }; return Response.json(state); },
+    "POST /business/keep": () => { state = {}; return done(); },
+  });
+  open("/settings");
+  fireEvent.click(await screen.findByRole("button", { name: "Delete this business" }));
+  expect(screen.getByText(/turn that off first/)).toBeTruthy();
+  expect(fetch.mock.calls.some(([url]) => url.endsWith("/business/delete"))).toBe(false);
+  await waitFor(() => expect(screen.getByRole<HTMLButtonElement>("button", { name: "Delete Example Co" }).disabled).toBe(false));
+  await fill({ "Current password": "secret words" }, "Delete Example Co");
+  expect(await screen.findByRole("heading", { name: "Example Co is being deleted" })).toBeTruthy();
+  expect(screen.queryByRole("navigation")).toBeNull();
+  expect(fetch.mock.calls.find(([url]) => url.endsWith("/business/delete"))?.[1]).toMatchObject({ body: JSON.stringify({ password: "secret words" }), headers: { "X-Tenant-Id": "b1" } });
+  expect(screen.queryByRole("button", { name: "Delete this business" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Keep this business" }));
+  expect(await screen.findByRole("heading", { name: "Settings" })).toBeTruthy();
+});
+
+test("the download is saved as a file, and a refusal is shown", async () => {
+  const [make, click] = [vi.fn(() => "blob:made"), vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined)];
+  vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: make, revokeObjectURL: vi.fn() }));
+  let right = false;
+  serve({
+    ...oneStep,
+    "GET /auth/me": mine({}),
+    "POST /business/download": () => right ? new Response("PK", { headers: { "content-type": "application/zip" } }) : problem(403, "wrong_password", "That password is wrong.")(),
+  });
+  open("/settings");
+  fireEvent.click(await screen.findByRole("button", { name: "Download everything" }));
+  await waitFor(() => expect(screen.getByRole<HTMLButtonElement>("button", { name: "Download" }).disabled).toBe(false));
+  await fill({ "Current password": "wrong" }, "Download");
+  expect(await screen.findByText("That password is wrong.")).toBeTruthy();
+  expect(make).not.toHaveBeenCalled();
+  right = true;
+  fireEvent.click(screen.getByRole("button", { name: "Download" }));
+  expect(await screen.findByText(/^Downloaded/)).toBeTruthy();
+  expect(click).toHaveBeenCalledOnce();
+  click.mockRestore();
+});
+
+test("a suspended business shows only why, and what its owner may still do", async () => {
+  const second = { id: "b2", name: "Second Co", status: "active", role: "owner", is_demo: false, erase_after: null };
+  serve({ ...oneStep, "GET /auth/me": mine({ status: "suspended" }, second) });
+  open("/customers");
+  expect(await screen.findByRole("heading", { name: "Example Co is suspended" })).toBeTruthy();
+  for (const name of ["Download everything", "Delete this business", "Delete your account", "Sign out"]) expect(screen.getByRole("button", { name })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Keep this business" })).toBeNull();
+  fireEvent.change(screen.getByLabelText("Business"), { target: { value: "b2" } });
+  expect(await screen.findByRole("navigation", { name: "Main" })).toBeTruthy();
+});
+
+test("a colleague can’t keep, download or delete a business, and nobody can once the days are over", async () => {
+  serve({ ...oneStep, "GET /auth/me": mine({ status: "deleting", role: "admin", erase_after: ahead(3) }) });
+  open("/");
+  expect(await screen.findByText("An owner can still keep it until then.")).toBeTruthy();
+  for (const name of ["Keep this business", "Download everything", "Delete this business"]) expect(screen.queryByRole("button", { name })).toBeNull();
+  cleanup();
+  serve({ ...oneStep, "GET /auth/me": mine({ status: "deleting", erase_after: ahead(-1) }) });
+  open("/");
+  expect(await screen.findByText(/The 30 days are over/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Keep this business" })).toBeNull();
+});
+
+test("a business closed while its page was open says so", async () => {
+  let state: object = {};
+  serve({
+    ...oneStep,
+    "GET /auth/me": () => mine(state)(),
+    "GET /dashboard/summary": () => { state = { status: "suspended" }; return problem(403, "business_closed", "This business is closed at the moment.")(); },
+  });
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter initialEntries={["/"]}><App /></MemoryRouter>
+    </QueryClientProvider>,
+  );
+  expect(await screen.findByRole("heading", { name: "Example Co is suspended" })).toBeTruthy();
+});
+
+test("deleting an account warns about a business only they can keep, and signs them out", async () => {
+  let refuse = true;
+  serve({
+    ...oneStep,
+    "GET /auth/me": mine({ status: "deleting", erase_after: ahead(9) }),
+    "POST /auth/delete-account": () => refuse ? problem(409, "only_owner", "You are the only owner of Second Co.")() : done(),
+  });
+  open("/");
+  fireEvent.click(await screen.findByRole("button", { name: "Delete your account" }));
+  expect(screen.getByText(/Example Co is being deleted. Unless it has another owner/)).toBeTruthy();
+  await waitFor(() => expect(screen.getByRole<HTMLButtonElement>("button", { name: "Delete my account" }).disabled).toBe(false));
+  await fill({ "Current password": "secret words" }, "Delete my account");
+  expect(await screen.findByText("You are the only owner of Second Co.")).toBeTruthy();
+  refuse = false;
+  fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
+  await waitFor(() => expect(screen.queryByText("Example Co is being deleted")).toBeNull());
 });

@@ -25,6 +25,8 @@ BILLING_CHECK = "billing_check"  # hourly, for each business with a plan
 BILLING_SYNC = "billing_sync"  # after the payment provider says something changed
 BILLING_EMAIL = "billing_email"
 EXTRA_MINUTES = "extra_minutes"
+BUSINESS_NOTICE = "business_notice"  # its owners are told it is being deleted, or suspended
+ERASE_BUSINESS = "erase_business"  # once the 30 days after asking are over
 PAYMENT_SYNC = "payment_sync"  # after a customer pays an invoice, or might have
 PAYMENT_EMAIL = "payment_email"
 AUTOMATION_DUE = "automation_due"  # a scheduled one's time has come, which makes a run:
@@ -49,6 +51,7 @@ AccountEmailPurpose = Literal[
     "two_step_on",
     "two_step_off",
     "recovery_code_used",
+    "account_deleted",
 ]
 
 

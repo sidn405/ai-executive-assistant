@@ -22,7 +22,7 @@ import structlog
 from sqlalchemy import func, select, text
 from sqlalchemy.dialects.postgresql import insert
 
-from app.auth.tenancy import Access, OpensBusiness
+from app.auth.tenancy import Access, OpensBusiness, is_closed
 from app.auth.tokens import new_token
 from app.database import Database
 from app.errors import AppError
@@ -231,9 +231,12 @@ async def _find(database: Database, token: str) -> tuple[CallerLine, UUID]:
                 {"token": token},
             )
         ).first()
-    if row is None:
-        raise AppError(404, "no_such_link", "This payment link isn't valid. Check the address.")
-    return CallerLine(database, row.tenant_id), row.document_id
+    if row is not None:
+        line = CallerLine(database, row.tenant_id)
+        async with line.open("member") as access:
+            if not await is_closed(access.session):
+                return line, row.document_id
+    raise AppError(404, "no_such_link", "This payment link isn't valid. Check the address.")
 
 
 async def _bill(access: Access, document: BillingDocument, mode: str) -> Bill:

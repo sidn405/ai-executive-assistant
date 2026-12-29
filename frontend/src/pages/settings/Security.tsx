@@ -1,33 +1,10 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { Field, FormError, NewPasswordField, SaveBar, textButton } from "../../components/Form";
+import { given, Identity, text, twoStepKey, useTwoStep, type Given } from "../../components/Identity";
 import { Loading } from "../../components/Status";
 import { api, type RecoveryCodes, type TwoStep, type TwoStepSetup } from "../../services/api";
 import { quiet } from "../customers/Customers";
-
-type Given = { password: string; code?: string };
-const twoStepKey = ["two-step"];
-const useTwoStep = () => useQuery({ queryKey: twoStepKey, queryFn: () => api.get<TwoStep>("/auth/two-step") });
-
-const text = (form: FormData, name: string) => {
-  const value = form.get(name);
-  return typeof value === "string" ? value : "";
-};
-
-function given(form: FormData): Given {
-  const code = text(form, "code");
-  return { password: text(form, "current_password"), ...(code && { code }) };
-}
-
-/** The password again, and a code if two-step sign-in is on: a browser may have been left open. */
-function Identity({ on }: { on: boolean }) {
-  return (
-    <>
-      <Field label="Current password" name="current_password" type="password" autoComplete="current-password" maxLength={128} />
-      {on && <Field label="Code from your authenticator app, or a recovery code" name="code" autoComplete="one-time-code" autoCapitalize="off" maxLength={40} />}
-    </>
-  );
-}
 
 function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
