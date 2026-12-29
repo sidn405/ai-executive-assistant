@@ -31,6 +31,7 @@ from app.models import (
 from app.models.appointments import HOLDING
 from app.services import audit, customer_emails
 from app.services.automation_events import finish_key, happened
+from app.services.calls import lock_times
 from app.services.customers import changeable
 from app.services.integration_events import tell_zapier
 
@@ -144,6 +145,7 @@ async def book(
     service_id: UUID | None = None,
     call_id: UUID | None = None,
 ) -> Appointment:
+    await lock_times(access.session, access.tenant_id)
     if customer_id is not None and source == "manual":
         await changeable(access, customer_id)
     buffer = (await calendar(access)).buffer
@@ -261,6 +263,7 @@ async def get_appointment(access: Access, appointment_id: UUID) -> AppointmentRo
 
 
 async def _locked(access: Access, appointment_id: UUID) -> Appointment:
+    await lock_times(access.session, access.tenant_id)
     found = await access.session.scalar(
         select(Appointment).where(Appointment.id == appointment_id).with_for_update()
     )

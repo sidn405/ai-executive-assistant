@@ -51,6 +51,7 @@ from app.models import (
 )
 from app.models.appointments import HOLDING
 from app.services import appointments, audit
+from app.services.calls import lock_times
 
 log = structlog.get_logger()
 
@@ -687,6 +688,7 @@ async def _record(
 ) -> None:
     async with database.tenant_session(tenant_id) as session:
         access = Access(session, tenant_id, None, None, "caller")
+        await lock_times(session, tenant_id)
         connection = await session.scalar(
             select(CalendarConnection)
             .where(CalendarConnection.id == connection_id)
