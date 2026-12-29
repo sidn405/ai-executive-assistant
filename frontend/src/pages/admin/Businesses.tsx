@@ -94,10 +94,12 @@ function Business({ listed, board, back }: { listed: Listed; board: AdminBoard; 
           open.mutate(reason);
         }}>
           <FormError error={open.error} />
-          <Field label="Why are you opening this business?" name="reason" minLength={5} maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)}
-            hint="Saved in the access log, which can’t be edited." />
+          <h3 className="mb-1 font-medium">Manage this business</h3>
+          <p className="mb-4 text-muted">See its owners and usage, change its plan, or suspend it.</p>
+          <Field label="Reason" name="reason" minLength={5} maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)}
+            hint="A few words, such as “Owner asked about a bill”. Saved in the access log, which can’t be edited." />
           <button type="submit" disabled={open.isPending} className="min-h-11 rounded-md bg-accent px-5 font-medium text-surface disabled:opacity-60">
-            {open.isPending ? "Opening…" : "Open"}
+            {open.isPending ? "Opening…" : "Continue"}
           </button>
         </form>
       )}

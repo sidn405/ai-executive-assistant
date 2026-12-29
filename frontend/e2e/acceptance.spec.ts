@@ -710,8 +710,8 @@ test("only the operator opens the admin page, and what they do is logged", async
 
   await page.getByLabel("Find a business").fill(name);
   await page.getByRole("button", { name }).click();
-  await page.getByLabel("Why are you opening this business?").fill("Trying the admin page");
-  await page.getByRole("button", { name: "Open", exact: true }).click();
+  await page.getByLabel("Reason", { exact: true }).fill("Trying the admin page");
+  await page.getByRole("button", { name: "Continue" }).click();
   await page.getByLabel("Plan", { exact: true }).selectOption({ label: "Executive, $129.99 a month" });
   await page.getByRole("button", { name: "Change plan" }).click();
   await expect(page.getByText("0 of 300")).toBeVisible();

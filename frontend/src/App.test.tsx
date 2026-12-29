@@ -1654,7 +1654,7 @@ test("the admin list counts demos apart, and a business opens only with a reason
   fireEvent.click(screen.getByRole("button", { name: "Harbor Co" }));
   expect(screen.queryByText(/pat@example.com/)).toBeNull();
   expect(fetch.mock.calls.some(([url]) => url.endsWith("/view"))).toBe(false);
-  await fill({ "Why are you opening this business?": "Asked about a bill" }, "Open");
+  await fill({ Reason: "Asked about a bill" }, "Continue");
   expect(await screen.findByText(/pat@example.com/)).toBeTruthy();
   fireEvent.change(screen.getByLabelText("Plan"), { target: { value: "essential" } });
   expect(screen.getByText(/Callers will be asked to leave a message/)).toBeTruthy();
@@ -1674,7 +1674,7 @@ test("the operator suspends a business with a reason of its own, and reinstates 
   });
   open("/admin");
   fireEvent.click(await screen.findByRole("button", { name: "Harbor Co" }));
-  await fill({ "Why are you opening this business?": "Asked about a bill" }, "Open");
+  await fill({ Reason: "Asked about a bill" }, "Continue");
   fireEvent.click(await screen.findByRole("button", { name: "Suspend" }));
   expect(screen.getByLabelText<HTMLInputElement>("Why it is being suspended").value).toBe("");
   await fill({ "Why it is being suspended": "Sends spam" }, "Suspend now");
@@ -1699,7 +1699,7 @@ test("the operator can't change a plan that is paid for", async () => {
   expect((await screen.findByText("Paying")).parentElement?.textContent).toMatch(/^Paying1.*Test mode: no real money/);
   expect(screen.getByText("Ended")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Harbor Co" }));
-  await fill({ "Why are you opening this business?": "Asked about a bill" }, "Open");
+  await fill({ Reason: "Asked about a bill" }, "Continue");
   expect(await screen.findByText(/pays for its Professional plan, so only its owner can change/)).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Change plan" })).toBeNull();
 });
@@ -1718,7 +1718,7 @@ test("the operator sees a pause and lifts it with a reason", async () => {
   expect(await screen.findByText("Newsletters paused")).toBeTruthy();
   expect(screen.getByText(/aren’t being reported to this site yet/)).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Harbor Co" }));
-  await fill({ "Why are you opening this business?": "Asked about a pause" }, "Open");
+  await fill({ Reason: "Asked about a pause" }, "Continue");
   expect(await screen.findByText(/3 of 200 emails were marked as spam/)).toBeTruthy();
   await fill({ "Why it’s safe to turn them back on": "They removed the old list" }, "Turn newsletters back on");
   await waitFor(() => {
