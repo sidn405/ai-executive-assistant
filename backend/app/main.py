@@ -25,6 +25,7 @@ from app.api import (
     integrations,
     knowledge,
     leads,
+    leaving,
     newsletters,
     numbers,
     outbound_calls,
@@ -113,6 +114,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     v1.include_router(auth.router)
     v1.include_router(business.router)
     v1.include_router(people.router)
+    v1.include_router(leaving.router)
     v1.include_router(catalog.router)
     v1.include_router(assistant.router)
     v1.include_router(answering.router)

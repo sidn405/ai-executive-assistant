@@ -35,6 +35,7 @@ from app.services import (
     customer_emails,
     document_emails,
     knowledge_documents,
+    leaving,
     newsletters,
     outbound_calls,
     payments,
@@ -56,12 +57,14 @@ from app.services.outbox import (
     BILLING_SYNC,
     BRIEFING,
     BRIEFING_EMAIL,
+    BUSINESS_NOTICE,
     CALENDAR_SYNC,
     CALL_EMAIL,
     CALL_SUMMARY,
     CUSTOMER_EMAIL,
     DOCUMENT_EMAIL,
     EMBED_DOCUMENT,
+    ERASE_BUSINESS,
     EXTRA_MINUTES,
     INVITATION,
     NEWSLETTER_BATCH,
@@ -166,10 +169,11 @@ class OutboxWorker:
                 await asyncio.sleep(POLL_SECONDS)
 
     async def clean_up(self) -> None:
-        """Hourly: expired sign-in data, what callers said once its time is up, and a check of
-        each plan's usage and payment."""
+        """Hourly: expired sign-in data, what callers said once its time is up, businesses
+        whose 30 days are over, and a check of each plan's usage and payment."""
         await delete_expired(self._database)
         await erase_expired_transcripts(self._database)
+        await leaving.queue_erasures(self._database)
         async with self._database.system_session() as session:
             await queue_billing_checks(session)
         if self._embedder:  # documents uploaded while embeddings were off, or by another model
@@ -316,6 +320,23 @@ class OutboxWorker:
                 self._origin,
                 event.tenant_id,
                 UUID(event.payload["invitation_id"]),
+            )
+        elif event.kind == BUSINESS_NOTICE and event.tenant_id:
+            await leaving.send_notice(
+                self._database,
+                self._mailer,
+                self._origin,
+                event.tenant_id,
+                event.id,
+                event.payload,
+            )
+        elif event.kind == ERASE_BUSINESS and event.tenant_id:
+            await leaving.erase(
+                self._database,
+                event.tenant_id,
+                billing=self._billing,
+                calendars=self._calendars,
+                books=self._quickbooks,
             )
         elif event.kind == NEWSLETTER_BATCH and event.tenant_id:
             await newsletters.send_batch(

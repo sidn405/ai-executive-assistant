@@ -41,6 +41,7 @@ async def test_creating_a_business_makes_its_creator_the_owner(shop: Shop) -> No
             "status": "onboarding",
             "role": "owner",
             "is_demo": False,
+            "erase_after": None,
         }
     ]
     profile = await shop.get("business-profile")

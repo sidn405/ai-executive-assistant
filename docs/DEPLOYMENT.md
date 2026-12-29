@@ -49,6 +49,12 @@ help. First make sure it is them by something other than an email, for example b
 `railway ssh --service app python -m app.operator turn-off-two-step --email THEIR_ADDRESS`. They are emailed, signed out everywhere, and can
 sign in with their password alone.
 
+## Suspending a business, and phone numbers left behind
+
+**Site administration**, open the business, **Suspend**. It needs a reason, which the owners aren't told, so write to them yourself. Reinstating
+sends whatever was waiting. When a business is erased, its phone number stays in the Twilio account and is charged for every month: the log
+line `business_erased` says when, and the number is then under **Active numbers** in Twilio with no business here. Release it there.
+
 ## Moving the site to its own domain
 
 `PUBLIC_APP_URL` is in every link the app makes and in the check that a request came from the site, so it changes only

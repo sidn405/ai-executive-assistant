@@ -3,8 +3,10 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { FormError, textButton } from "../../components/Form";
 import { accountKey, useAccount } from "../../hooks/useAccount";
+import { useBusiness } from "../../hooks/useBusiness";
 import { api, businessApi, type BusinessSummary, type SessionInfo } from "../../services/api";
 import { quiet } from "../customers/Customers";
+import { DeleteAccount, DeleteBusiness, DownloadRecords } from "./Leaving";
 import { Security } from "./Security";
 
 function deviceName(agent: string | null) {
@@ -47,6 +49,7 @@ function Business({ business }: { business: BusinessSummary }) {
 
 export function Account() {
   const { data: account } = useAccount();
+  const { business } = useBusiness();
   const queryClient = useQueryClient();
   const sessions = useQuery({ queryKey: ["sessions"], queryFn: () => api.get<SessionInfo[]>("/auth/sessions") });
   const revoke = useMutation({
@@ -91,6 +94,12 @@ export function Account() {
           </li>
         ))}
       </ul>
+
+      <h2 className="mt-8 mb-3 font-medium">Leaving</h2>
+      <div className="rounded-lg border border-line bg-surface px-5 py-1">
+        {business.role === "owner" && <><DownloadRecords business={business} /><DeleteBusiness business={business} /></>}
+        <DeleteAccount />
+      </div>
     </>
   );
 }

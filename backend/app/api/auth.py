@@ -97,6 +97,7 @@ class BusinessSummary(BaseModel):
     status: str
     role: str
     is_demo: bool
+    erase_after: datetime | None = Field(description="Set while it is being deleted")
 
 
 class Account(BaseModel):

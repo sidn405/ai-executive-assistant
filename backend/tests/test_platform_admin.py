@@ -102,6 +102,8 @@ ROUTES = [
     ("POST", "businesses/{id}/view", {"reason": WHY}),
     ("PUT", "businesses/{id}/plan", {"plan": "premier", "reason": WHY}),
     ("POST", "businesses/{id}/resume-newsletters", {"reason": WHY}),
+    ("POST", "businesses/{id}/suspend", {"reason": WHY}),
+    ("POST", "businesses/{id}/reinstate", {"reason": WHY}),
     ("PUT", "plans/essential", VALUES | {"reason": WHY}),
     ("GET", "log", None),
 ]

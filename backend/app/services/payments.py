@@ -17,7 +17,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth.tenancy import Access, OpensBusiness
+from app.auth.tenancy import CLOSED, Access, OpensBusiness, is_closed
 from app.database import Database
 from app.errors import AppError
 from app.integrations.ports import (
@@ -211,8 +211,37 @@ async def receive(database: Database, notice: BillingNotice) -> None:
 
 
 async def sync(database: Database, provider: BillingProvider, tenant_id: UUID) -> None:
+    """Also sees to it that a closed business's plan doesn't renew, and does again once it is open.
+    A plan its owner had already cancelled is left as it is."""
     async with database.tenant_session(tenant_id) as session:
         await _sync(session, tenant_id, provider)
+        business = (await session.scalars(select(Tenant))).one()
+        plan = await session.scalar(select(Subscription))
+        ending = bool(plan and plan.ends_at)
+        pays = plan is not None and plans.paying(plan)
+        if business.status in CLOSED:
+            cancel = pays and not ending
+            # Noted before the provider is asked. Not noting one that was stopped would leave it
+            # stopped for good.
+            business.renewal_stopped = business.renewal_stopped or cancel
+            resume = False
+        else:
+            cancel, resume = False, business.renewal_stopped and pays and ending
+            if not resume:
+                business.renewal_stopped = False
+    if not (cancel or resume):
+        return
+    async with database.tenant_session(tenant_id) as session:
+        await _sync(session, tenant_id, provider)
+        plan = await _paid(session)
+        assert plan.provider_subscription_id  # noqa: S101 - `_paid` checked it
+        if await is_closed(session) != cancel:
+            return  # opened or closed meanwhile, which queued another of these
+        await provider.set_cancelled(plan.provider_subscription_id, cancel)
+        if resume:
+            (await session.scalars(select(Tenant))).one().renewal_stopped = False
+        await _sync(session, tenant_id, provider)
+    log.info("renewal_stopped" if cancel else "renewal_resumed", tenant_id=str(tenant_id))
 
 
 async def _sync(session: AsyncSession, tenant_id: UUID, provider: BillingProvider) -> str | None:
@@ -453,7 +482,12 @@ async def send_email(
         )
         name = await session.scalar(select(BusinessProfile.display_name))
         found = await plans.overview(session)
-    written = _letter(payload, found, " ".join((name or "Your business").split()), origin + PAGE)
+        shut = await is_closed(session)  # its owners were told about that, and what it means
+    written = (
+        None
+        if shut
+        else _letter(payload, found, " ".join((name or "Your business").split()), origin + PAGE)
+    )
     if email is None or written is None:
         log.info("billing_email_skipped", letter=payload["letter"])
         return

@@ -17,10 +17,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth.dependencies import AppDatabase, CurrentUser
 from app.database import Database
 from app.errors import AppError
-from app.models import Membership, Plan, Subscription
+from app.models import Membership, Plan, Subscription, Tenant
 
 Role = Literal["owner", "admin", "member"]
 RANK: dict[str, int] = {"member": 0, "admin": 1, "owner": 2}
+CLOSED = ("suspended", "deleting")  # the business's status: nothing works until it is open again
 
 
 @dataclass(frozen=True)
@@ -52,20 +53,37 @@ class SelectedBusiness:
     plans_on: bool = False  # whether this site sells plans, so that they limit what works
 
     @asynccontextmanager
-    async def open(self, at_least: Role, *, even_if_paused: bool = False) -> AsyncIterator[Access]:
+    async def open(
+        self, at_least: Role, *, even_if_paused: bool = False, even_if_closed: bool = False
+    ) -> AsyncIterator[Access]:
         async with self.database.tenant_session(self.tenant_id, user_id=self.user_id) as session:
-            role: Role | None = await session.scalar(
-                select(Membership.role).where(
-                    Membership.user_id == self.user_id, Membership.status == "active"
+            found = (
+                await session.execute(
+                    select(Membership.role, Tenant.status)
+                    .join(Tenant, Tenant.id == Membership.tenant_id)
+                    .where(Membership.user_id == self.user_id, Membership.status == "active")
                 )
-            )
-            if role is None:  # the same answer whether or not the business exists
+            ).first()
+            if found is None:  # the same answer whether or not the business exists
                 raise AppError(404, "business_not_found", "That business was not found.")
+            role: Role = found.role
+            if found.status in CLOSED and not even_if_closed:
+                raise closed()
             if RANK[role] < RANK[at_least]:
                 raise AppError(403, "not_allowed", "Your role doesn't allow this change.")
             if role != "owner" and self.plans_on and not even_if_paused:
                 await _refuse_paused(session)
             yield Access(session, self.tenant_id, self.user_id, self.request_id, role)
+
+
+def closed() -> AppError:
+    return AppError(403, "business_closed", "This business is closed at the moment.")
+
+
+async def is_closed(session: AsyncSession) -> bool:
+    """Whether the business this session is open for is suspended or being deleted."""
+    status = await session.scalar(select(Tenant.status))
+    return status is None or status in CLOSED
 
 
 async def _refuse_paused(session: AsyncSession) -> None:

@@ -9,7 +9,7 @@ from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
 import pytest
-from sqlalchemy import insert, select, update
+from sqlalchemy import func, insert, select, update
 from sqlalchemy.exc import IntegrityError
 from twilio.base.exceptions import TwilioRestException
 
@@ -642,7 +642,7 @@ async def test_a_closed_business_a_moved_number_or_no_line_stops_a_call(
     line: Line, demo: Shop, own: str, phones: Provider
 ) -> None:
     for statement, reason in (
-        (update(Tenant).values(status="suspended"), "closed"),
+        (update(Tenant).values(status="suspended", suspended_at=func.now()), "closed"),
         (
             update(CustomerContact)
             .values(value="+13125550111")
@@ -659,7 +659,7 @@ async def test_a_closed_business_a_moved_number_or_no_line_stops_a_call(
         await change(line, demo, statement)
         found = await dial(line, demo, call)
         assert found.reason == reason
-        await change(line, demo, update(Tenant).values(status="active"))
+        await change(line, demo, update(Tenant).values(status="active", suspended_at=None))
     assert phones.asked == []
 
 

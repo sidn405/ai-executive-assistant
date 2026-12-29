@@ -25,7 +25,7 @@ from app.auth.service import (
     invalid_link,
     start_session,
 )
-from app.auth.tenancy import Access, Role
+from app.auth.tenancy import Access, Role, is_closed
 from app.auth.tokens import hash_token, new_token
 from app.database import Database
 from app.errors import AppError
@@ -242,7 +242,7 @@ async def _waiting(session: AsyncSession, token_hash: bytes, *, lock: bool = Fal
         Invitation.token_hash == token_hash, Invitation.expires_at > func.now()
     )
     found: Invitation | None = await session.scalar(query.with_for_update() if lock else query)
-    if found is None:
+    if found is None or await is_closed(session):
         raise invalid_link()
     return found
 

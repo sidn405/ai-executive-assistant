@@ -305,6 +305,54 @@ test("a colleague joins from an email, and once removed loses access at once on 
   }
 });
 
+test("an owner downloads everything, deletes the business, keeps it, and deletes the account", async ({ page, browser }) => {
+  const { email, password } = await signUp(page);
+  await addDemo(page);
+  await page.goto("/settings");
+  await page.getByRole("button", { name: "Download everything" }).click();
+  await page.getByLabel("Current password").fill(password);
+  const saving = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download", exact: true }).click();
+  const file = await saving;
+  expect(file.suggestedFilename()).toBe("business-records.zip");
+  const list = execFileSync("unzip", ["-l", await file.path()]).toString();
+  for (const name of ["README.txt", "team.csv", "customers.csv", "services.csv"]) expect(list).toContain(name);
+
+  await page.getByRole("button", { name: "Delete your account" }).click();
+  await page.getByLabel("Current password").fill(password);
+  await page.getByRole("button", { name: "Delete my account" }).click();
+  await expect(page.getByText(/You are the only owner of Bright Harbor Cleaning/)).toBeVisible();
+  await page.getByRole("button", { name: "Go back" }).click();
+
+  const remove = async () => {
+    await page.getByRole("button", { name: "Delete this business" }).click();
+    await page.getByLabel("Current password").fill(password);
+    await page.getByRole("button", { name: "Delete Bright Harbor Cleaning" }).click();
+    await expect(page.getByRole("heading", { name: "Bright Harbor Cleaning is being deleted" })).toBeVisible();
+  };
+  await remove();
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await page.reload(); // the theme is chosen as the page loads
+    await expect(page.getByRole("button", { name: "Keep this business" })).toBeVisible();
+    for (const width of [375, 768, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth), `${colorScheme} at ${width} px`).toBe(width);
+    }
+  }
+  await page.getByRole("button", { name: "Keep this business" }).click();
+  await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
+  await remove();
+  await page.getByRole("button", { name: "Delete your account" }).click();
+  await page.getByLabel("Current password").fill(password);
+  await page.getByRole("button", { name: "Delete my account" }).click();
+  await expect(page.getByRole("heading", { name: /is being deleted/ })).toHaveCount(0);
+
+  const elsewhere = await newPage(browser);
+  await signIn(elsewhere, email, password);
+  await expect(elsewhere.getByRole("alert")).not.toBeEmpty();
+});
+
 test("a visitor reads the home page, sees the prices and goes to sign up", async ({ page }) => {
   const problems: string[] = [];
   page.on("pageerror", (error) => problems.push(error.message));
@@ -669,6 +717,20 @@ test("only the operator opens the admin page, and what they do is logged", async
   await expect(page.getByText("0 of 300")).toBeVisible();
   await owner.goto("/billing");
   await expect(owner.getByRole("heading", { name: "Executive plan" })).toBeVisible();
+
+  // Suspended, it closes for its owner at once, wherever they are.
+  await page.getByRole("button", { name: "Suspend", exact: true }).click();
+  await page.getByLabel("Why it is being suspended").fill("Trying a suspension");
+  await page.getByRole("button", { name: "Suspend now" }).click();
+  await expect(page.getByRole("heading", { name: /^Suspended since/ })).toBeVisible();
+  await owner.getByRole("link", { name: "Customers" }).click();
+  await expect(owner.getByRole("heading", { name: `${name} is suspended` })).toBeVisible();
+  await page.getByRole("button", { name: "Reinstate", exact: true }).click();
+  await page.getByLabel("Why it may work again").fill("The trial is over");
+  await page.getByRole("button", { name: "Reinstate now" }).click();
+  await expect(page.getByRole("heading", { name: "Suspend this business" })).toBeVisible();
+  await owner.reload();
+  await expect(owner.getByRole("heading", { name: "Customers" })).toBeVisible();
 
   for (const [section, words] of [["Plans", "Premier"], ["Access log", `Moved ${name} from no plan to Executive`]] as const) {
     await page.getByRole("button", { name: section }).click();

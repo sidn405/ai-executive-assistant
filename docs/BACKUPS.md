@@ -89,7 +89,7 @@ A backup remembers jobs that were waiting then, and some have been done since. T
 1. Set `WORKER_IN_API=false` on `app` before it uses the restored database.
 2. Look through the waiting jobs. Mark those already done as `done`.
 3. Compare subscriptions and payments with Stripe, whose record counts. The hourly check brings ours up to date once the worker runs.
-4. Anyone erased, unsubscribed or who withdrew consent since the backup is back as before. Repeat those changes before sending anything.
+4. Anyone erased, unsubscribed or who withdrew consent since the backup is back as before. Repeat those changes before sending anything. A business that was being deleted is erased by itself once its date has passed; one erased since the backup is back **with the earlier date**, so the first hourly sweep erases it again. One that was open in the backup and deleted since must be deleted again by hand: the log line `business_erased` has its id.
 5. Set `WORKER_IN_API=true`.
 
 ## Restores that have been tried

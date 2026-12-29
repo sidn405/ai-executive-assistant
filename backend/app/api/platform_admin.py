@@ -12,9 +12,10 @@ from app.api.newsletters import Pause
 from app.api.subscription import FromService, Usage
 from app.api.subscription import Plan as PublicPlan
 from app.auth.dependencies import AppDatabase, AppSettings, CurrentUser, Limiter
+from app.database import Database
 from app.errors import AppError
 from app.integrations.ports import BillingProvider
-from app.services import newsletter_delivery
+from app.services import leaving, newsletter_delivery
 from app.services import plans as plan_service
 from app.services import platform as service
 from app.services.spending import Limits
@@ -112,6 +113,8 @@ class BusinessDetails(FromService):
     status: str
     is_demo: bool
     created_at: datetime
+    suspended_at: datetime | None
+    erase_after: datetime | None = Field(description="Set while its owner is deleting it")
     plan: AdminPlan | None
     standing: plan_service.Standing
     pays: bool
@@ -234,6 +237,40 @@ async def resume_newsletters(
     await newsletter_delivery.resume(
         database,
         tenant_id=business_id,
+        reason=body.reason,
+        operator_id=operator.user_id,
+        request_id=getattr(request.state, "request_id", None),
+    )
+
+
+@router.post("/businesses/{business_id}/suspend", status_code=204)
+async def suspend(
+    business_id: UUID, body: Why, request: Request, operator: Unlocked, database: AppDatabase
+) -> None:
+    """It stops working until it is reinstated. Its owners are told, but not the reason."""
+    await _set_suspended(business_id, body, request, operator, database, suspended=True)
+
+
+@router.post("/businesses/{business_id}/reinstate", status_code=204)
+async def reinstate(
+    business_id: UUID, body: Why, request: Request, operator: Unlocked, database: AppDatabase
+) -> None:
+    await _set_suspended(business_id, body, request, operator, database, suspended=False)
+
+
+async def _set_suspended(
+    business_id: UUID,
+    body: Why,
+    request: Request,
+    operator: service.Operator,
+    database: Database,
+    *,
+    suspended: bool,
+) -> None:
+    await leaving.set_suspended(
+        database,
+        tenant_id=business_id,
+        suspended=suspended,
         reason=body.reason,
         operator_id=operator.user_id,
         request_id=getattr(request.state, "request_id", None),

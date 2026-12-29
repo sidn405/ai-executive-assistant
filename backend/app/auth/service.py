@@ -50,6 +50,7 @@ class Business:
     status: str
     role: str
     is_demo: bool
+    erase_after: datetime | None
 
 
 def invalid_link() -> AppError:
@@ -312,7 +313,14 @@ async def account(database: Database, user_id: UUID) -> tuple[User, list[Busines
     async with database.user_session(user_id) as session:
         user = (await session.scalars(select(User).where(User.id == user_id))).one()
         rows = await session.execute(
-            select(Tenant.id, Tenant.name, Tenant.status, Membership.role, Tenant.is_demo)
+            select(
+                Tenant.id,
+                Tenant.name,
+                Tenant.status,
+                Membership.role,
+                Tenant.is_demo,
+                Tenant.erase_after,
+            )
             .join(Membership, Membership.tenant_id == Tenant.id)
             .order_by(Tenant.name)
         )

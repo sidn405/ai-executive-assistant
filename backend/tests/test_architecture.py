@@ -83,12 +83,15 @@ def test_routes_reach_business_data_only_through_the_membership_check() -> None:
     # services/people.py finds an invitation by the 256-bit token in its link, and sends one in a
     # background job for the business the job row belongs to.
     # services/platform.py opens one business for the operator, unlocked, with a reason, logged.
+    # services/leaving.py emails a closed business's owners and erases one, in background jobs for
+    # the business the job row belongs to. The database refuses to erase one that isn't due.
     assert users == {
         "auth/tenancy.py",
         "services/business.py",
         "services/calendar_sync.py",
         "services/calls.py",
         "services/knowledge_documents.py",
+        "services/leaving.py",
         "services/newsletter_delivery.py",
         "services/numbers.py",
         "services/payments.py",

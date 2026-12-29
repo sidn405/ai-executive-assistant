@@ -86,7 +86,7 @@ async def test_released_numbers_and_suspended_businesses_are_not_in_service(
     async with line.database.tenant_session(UUID(first.id)) as session:
         await session.execute(update(PhoneNumber).values(status="released"))
     async with line.database.tenant_session(UUID(second.id)) as session:
-        await session.execute(update(Tenant).values(status="suspended"))
+        await session.execute(update(Tenant).values(status="suspended", suspended_at=func.now()))
     for number in (released, suspended):
         assert "not in service" in (await line.post(line.params(number))).text
 

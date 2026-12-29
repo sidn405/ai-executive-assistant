@@ -152,7 +152,7 @@ async def remove(user_id: UUID, current: CurrentBusiness) -> None:
 
 @router.post("/team/leave", status_code=204)
 async def leave(current: CurrentBusiness) -> None:
-    async with current.open("member", even_if_paused=True) as access:
+    async with current.open("member", even_if_paused=True, even_if_closed=True) as access:
         await service.remove(access, current.user_id)
 
 

@@ -107,7 +107,8 @@ async def test_customer_details_never_leave(inbox: Inbox) -> None:
     [event] = inbox.items
     assert event["tags"] == {"event": "unhandled_error", "kind": "customer_email"}
     assert event["extra"] == {"at": ["services/calls.py:10 answer"]}
-    for private in ("Mia", "504", "Oak", "0198c0de", "abc123", "example.com"):
+    # Not only "504": the random id and the time of a report have those digits now and then.
+    for private in ("Mia", "5045550100", "Oak", "0198c0de", "abc123", "example.com"):
         assert private not in inbox.raw
 
 
@@ -129,7 +130,7 @@ async def test_a_crash_says_where_without_the_address_or_the_message(inbox: Inbo
     assert event["tags"]["error_type"] == "AttributeError"
     assert event["extra"]["at"][-1].startswith("services/spending.py:")
     assert event["extra"]["at"][-1].endswith(" from_settings")
-    assert "mia" not in inbox.raw and "504" not in inbox.raw
+    assert "mia" not in inbox.raw and "5045550100" not in inbox.raw
 
 
 def test_only_our_own_code_is_named() -> None:

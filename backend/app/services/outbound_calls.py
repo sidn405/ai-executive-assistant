@@ -32,7 +32,7 @@ from sqlalchemy.dialects.postgresql import insert
 
 from app.agents.instructions import outbound_opening, voicemail_words
 from app.agents.purpose import CHECK_RULES, DESCRIPTION, TOOL, Check
-from app.auth.tenancy import Access, OpensBusiness
+from app.auth.tenancy import CLOSED, Access, OpensBusiness
 from app.database import Database
 from app.errors import AppError
 from app.integrations.ports import (
@@ -60,7 +60,7 @@ from app.models import (
 from app.services import audit, call_consents, outbox, plans, spending
 from app.services.billing import number_text
 from app.services.call_consents import ZONES
-from app.services.calls import CLOSED_STATUSES, Business, CallerLine
+from app.services.calls import Business, CallerLine
 from app.services.document_pdf import day, money, phone
 from app.services.lookups import WEEKDAYS
 from app.services.model_failures import FAILURES
@@ -354,7 +354,7 @@ async def _problem(
     if not (await plans.includes(session, "outbound_calls", plans_on=plans_on)).allowed:
         return "plan"
     status = await session.scalar(select(Tenant.status).where(Tenant.id == access.tenant_id))
-    if status is None or status in CLOSED_STATUSES:
+    if status is None or status in CLOSED:
         return "closed"
     if not await plans.takes_calls(session):
         return "minutes"

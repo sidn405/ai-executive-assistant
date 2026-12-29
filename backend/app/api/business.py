@@ -219,8 +219,12 @@ async def _may_add(request: Request, database: AppDatabase, user: CurrentUser) -
     if request.app.state.resources.billing is None:
         return plans.MayAdd(True, [])  # nobody can buy a plan, so none is asked for
     _, businesses = await accounts.account(database, user.user_id)
-    owned = [b.id for b in businesses if b.role == "owner" and not b.is_demo]
-    return await plans.may_add_business(database, owned)
+    # One being deleted doesn't count: its owner may be starting again.
+    owned = [
+        b for b in businesses if b.role == "owner" and not b.is_demo and b.status != "deleting"
+    ]
+    working = [b.id for b in owned if b.status != "suspended"]
+    return await plans.may_add_business(database, [b.id for b in owned], working)
 
 
 @router.get("/tenants/may-add")
