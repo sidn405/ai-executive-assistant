@@ -36,6 +36,7 @@ from app.api import (
     platform_admin,
     records,
     resend,
+    setup,
     site,
     stripe,
     subscription,
@@ -81,6 +82,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 quickbooks=resources.quickbooks,
                 zapier=resources.zapier,
                 calls=resources.calls if resources.outbound else None,
+                buying=resources.buying,
                 signature=legal.signature(settings),
             )
             worker = asyncio.create_task(outbox.run())
@@ -122,6 +124,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     v1.include_router(answering.router)
     v1.include_router(owner_line.router)
     v1.include_router(numbers.router)
+    v1.include_router(setup.router)
     v1.include_router(records.router)
     v1.include_router(outbound_calls.router)
     v1.include_router(customers.router)

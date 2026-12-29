@@ -39,6 +39,7 @@ from app.services import (
     knowledge_documents,
     leaving,
     newsletters,
+    numbers,
     outbound_calls,
     payments,
     people,
@@ -71,6 +72,7 @@ from app.services.outbox import (
     INVITATION,
     NEWSLETTER_BATCH,
     NEWSLETTER_TEST,
+    NUMBER_PURCHASE,
     OUTBOUND_CALL,
     PAYMENT_EMAIL,
     PAYMENT_SYNC,
@@ -165,6 +167,7 @@ class OutboxWorker:
         quickbooks: QuickBooksAccess | None = None,
         zapier: Zapier | None = None,
         calls: CallProvider | None = None,
+        buying: numbers.Buying | None = None,
         signature: str = "",
     ) -> None:
         # For what the site itself writes. Not for what a business sends, or is told about its work.
@@ -177,6 +180,7 @@ class OutboxWorker:
         self._card_payments = card_payments
         self._quickbooks, self._zapier = quickbooks, zapier
         self._calls = calls  # None: this site calls no customers
+        self._buying = buying  # phone numbers
 
     async def run(self) -> None:
         """Run until cancelled."""
@@ -370,6 +374,7 @@ class OutboxWorker:
                 billing=self._billing,
                 calendars=self._calendars,
                 books=self._quickbooks,
+                calls=self._buying.provider if self._buying else None,
             )
         elif event.kind == NEWSLETTER_BATCH and event.tenant_id:
             await newsletters.send_batch(
@@ -456,6 +461,15 @@ class OutboxWorker:
                 event=event.payload["event"],
                 subject_id=UUID(event.payload["subject_id"]),
                 plans_on=self._billing is not None,
+            )
+        elif event.kind == NUMBER_PURCHASE and event.tenant_id:
+            await numbers.carry_out(
+                self._database,
+                self._buying,
+                self._origin,
+                event.tenant_id,
+                UUID(event.payload["number_id"]),
+                last_try=event.attempts >= MAX_ATTEMPTS,
             )
         elif event.kind == OUTBOUND_CALL and event.tenant_id:
             await outbound_calls.dial(

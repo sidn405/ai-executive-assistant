@@ -12,6 +12,7 @@
     python -m app.operator admin-key
     python -m app.operator test-alert
 
+`release-number` also gives a number that the app bought back to Twilio, for good.
 `admin-key` makes the key for the admin page's codes. It changes and stores nothing. `test-alert`
 sends a pretend fault, to see that the email arrives.
 `turn-off-two-step` is for someone who lost both their authenticator app and their recovery codes.
@@ -117,10 +118,19 @@ async def main(arguments: list[str]) -> int:
             mock = " (MOCK: nothing was changed at Twilio)" if sid.startswith("PN-MOCK") else ""
             print(f"Moved. Calls now go to {settings.origin}{numbers.VOICE_PATH}{mock}")
         else:
-            await numbers.release(
-                database, tenant_id=given.business, e164=given.number, reason=given.reason
+            given_up = await numbers.release(
+                database,
+                tenant_id=given.business,
+                e164=given.number,
+                reason=given.reason,
+                provider=build_calls(settings),
             )
             print("Released. The number no longer rings this business.")
+            print(
+                "The app bought it, so it was given back to Twilio, and its monthly charge ends."
+                if given_up
+                else "It is still in the Twilio account. Release it there to stop its charge."
+            )
     except AppError as error:
         print(error.detail, file=sys.stderr)
         return 1

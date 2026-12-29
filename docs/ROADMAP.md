@@ -61,7 +61,7 @@ Steps in [PHASE_4.md](PHASE_4.md).
 
 ## Phase 5: Production deployment
 
-A staging test copy was brought forward at the owner's request ([DEPLOYMENT.md](DEPLOYMENT.md)). Remaining: production on Railway, domain, security and load testing, full 16-step onboarding. Built so far: backups, monitoring, optional MFA, data export and deletion, and draft terms and privacy pages ([PHASE_5.md](PHASE_5.md)).
+A staging test copy was brought forward at the owner's request ([DEPLOYMENT.md](DEPLOYMENT.md)). Remaining: production on Railway, domain, security and load testing. Built so far: guided 16-step setup, backups, monitoring, optional MFA, data export and deletion, and draft terms and privacy pages ([PHASE_5.md](PHASE_5.md)).
 
 - [x] A backup has been restored and verified, with the time recorded ([BACKUPS.md](BACKUPS.md), 28 December 2026)
 - [ ] Security review has no open high or critical findings

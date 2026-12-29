@@ -35,6 +35,7 @@ from app.integrations.stripe.connect import StripeConnect
 from app.integrations.twilio.calls import TwilioCalls
 from app.integrations.voyage import VoyageEmbedder
 from app.integrations.zapier import Zapier
+from app.services.numbers import Buying
 from app.services.quickbooks import QuickBooksAccess
 from app.utils.alerts import Alerts
 
@@ -153,6 +154,8 @@ class Resources:
     zapier: Zapier | None = None
     sealer: Sealer | None = None  # None: two-step sign-in can't be set up
     breached: BreachedPasswords | None = None  # None: not checked
+    number_limit: int = 0  # numbers the site may buy, for every business together
+    number_fallback_url: str | None = None
     outbound: bool = False  # whether this site calls customers
     running: set[asyncio.Task[None]] = field(default_factory=set)  # replies being written
 
@@ -185,12 +188,23 @@ class Resources:
                 else None
             ),
             breached=PwnedPasswords() if settings.breached_password_check else None,
+            number_limit=settings.phone_number_limit,
+            number_fallback_url=settings.twilio_fallback_url,
             outbound=settings.outbound_calls,
             mail_notices=(
                 ResendNotices(settings.resend_webhook_secret.get_secret_value())
                 if settings.resend_webhook_secret
                 else None
             ),
+        )
+
+    @property
+    def buying(self) -> Buying:
+        return Buying(
+            self.calls,
+            self.number_limit,
+            self.number_fallback_url,
+            sells_plans=self.billing is not None,
         )
 
     async def close(self) -> None:

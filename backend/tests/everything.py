@@ -144,6 +144,7 @@ async def plant(session: AsyncSession, tenant_id: UUID, owner_id: UUID) -> None:
         position=0,
         text=NOTE.decode(),
     )
+    await add("setup_steps", step="voice", choice="done")
     await add("leads", customer_id=customer, title="Office", source="manual")
     await add("newsletter_pauses", reason="bounces", emails=100, harmed=5)
     await add(

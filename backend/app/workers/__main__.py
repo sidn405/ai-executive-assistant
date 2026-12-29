@@ -31,6 +31,7 @@ async def main() -> None:
             quickbooks=resources.quickbooks,
             zapier=resources.zapier,
             calls=resources.calls if resources.outbound else None,
+            buying=resources.buying,
             signature=legal.signature(settings),
         ).run()
     finally:

@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import { Checkbox, Field, FormError, SaveBar, Select, TextArea } from "../../components/Form";
 import { Loading } from "../../components/Status";
 import { useBusiness } from "../../hooks/useBusiness";
+import { NumberPicker } from "../calls/NumberPicker";
 import { OwnerLine } from "./OwnerLine";
 import type { AnsweringRules, AnsweringChanges, PhoneNumber } from "../../services/api";
 
@@ -25,10 +26,7 @@ function PhoneNumbers() {
     <section aria-label="Phone numbers" className="mb-8">
       <h2 className="mb-4 text-lg font-medium">Your number</h2>
       {numbers.data.length === 0 ? (
-        <p className="text-muted">
-          No number is connected yet, so calls can’t reach the assistant. The site’s operator connects one,
-          using your business ID.
-        </p>
+        <NumberPicker />
       ) : (
         <ul className="space-y-1">
           {numbers.data.map((n) => (

@@ -3,9 +3,11 @@ import { ChevronRight, Circle, CircleCheck } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { Loading } from "../components/Status";
+import { SetupProgress } from "../components/SetupProgress";
 import { SystemStatus } from "../components/SystemStatus";
 import { useBusiness } from "../hooks/useBusiness";
-import type { DashboardSummary } from "../services/api";
+import { useUnfinishedSetup } from "../hooks/useSetup";
+import type { DashboardSummary, Setup } from "../services/api";
 import { MorningBriefing } from "./MorningBriefing";
 import { formatCents as money, formatCost, formatMoney } from "../services/money";
 
@@ -29,8 +31,10 @@ export function Dashboard() {
 
 function Overview({ data }: { data: DashboardSummary }) {
   const { knowledge, spending } = data;
+  const unfinished = useUnfinishedSetup();
   return (
     <>
+      {unfinished && <SetupCard setup={unfinished} />}
       {data.briefing && <MorningBriefing briefing={data.briefing} />}
       <dl className={`grid grid-cols-1 gap-4 sm:grid-cols-2 ${spending ? "xl:grid-cols-4" : "xl:grid-cols-3"}`}>
         <Figure label="Opening hours" value={openings[data.opening]} note="In your business’s time zone" />
@@ -47,7 +51,7 @@ function Overview({ data }: { data: DashboardSummary }) {
       {data.tasks && <TaskFigures tasks={data.tasks} />}
       {data.leads && <LeadFigures leads={data.leads} />}
       <div className="mt-8 grid grid-cols-1 items-start gap-8 lg:grid-cols-2">
-        <Readiness data={data} />
+        {!unfinished && <Readiness data={data} />}
         <Recent conversations={data.recent_conversations} />
       </div>
     </>
@@ -195,6 +199,17 @@ function Readiness({ data: { knowledge, recent_conversations } }: { data: Dashbo
         </p>
       )}
       {!canEdit && <p className="mt-3 text-sm text-muted">Only an owner or admin can change these settings.</p>}
+    </section>
+  );
+}
+
+function SetupCard({ setup }: { setup: Setup }) {
+  return (
+    <section aria-labelledby="set-up" className="mb-8 rounded-lg border border-line bg-surface p-5">
+      <h2 id="set-up" className="mb-3 font-medium">Set up your assistant</h2>
+      <SetupProgress setup={setup} />
+      <p className="mt-3 text-sm text-muted">One page takes you through it. What you’ve done is kept, so you can stop and come back.</p>
+      <Link to="/setup" className="mt-4 inline-flex min-h-11 items-center rounded-md bg-accent px-5 font-medium text-surface hover:bg-accent-strong">Continue setting up</Link>
     </section>
   );
 }

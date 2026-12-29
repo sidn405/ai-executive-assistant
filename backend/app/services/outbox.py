@@ -38,6 +38,7 @@ NEWSLETTER_TEST = "newsletter_test"
 QUICKBOOKS_INVOICE = "quickbooks_invoice"  # after an invoice is issued, paid or voided
 ZAPIER_EVENT = "zapier_event"
 INVITATION = "invitation"
+NUMBER_PURCHASE = "number_purchase"  # a phone number an owner picked
 OUTBOUND_CALL = "outbound_call"  # an approved call to a customer, at its time
 # The caller's last words can still be being stored when Twilio reports the end of the call.
 SUMMARY_DELAY = timedelta(seconds=15)
@@ -257,6 +258,19 @@ async def enqueue_zapier_event(
             kind=ZAPIER_EVENT,
             payload={"hook_id": str(hook_id), "event": event, "subject_id": str(subject_id)},
             dedupe_key=f"{hook_id}:{subject_id}",
+        )
+        .on_conflict_do_nothing(index_elements=["tenant_id", "kind", "dedupe_key"])
+    )
+
+
+async def enqueue_number(session: AsyncSession, tenant_id: UUID, number_id: UUID) -> None:
+    await session.execute(
+        pg_insert(OutboxEvent)
+        .values(
+            tenant_id=tenant_id,
+            kind=NUMBER_PURCHASE,
+            payload={"number_id": str(number_id)},
+            dedupe_key=str(number_id),
         )
         .on_conflict_do_nothing(index_elements=["tenant_id", "kind", "dedupe_key"])
     )

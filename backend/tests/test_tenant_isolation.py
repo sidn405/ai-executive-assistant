@@ -94,6 +94,7 @@ OWNER_FUNCTIONS = {
     "request_calendar_sync",
     "finish_outbox_event",
     "overdue_outbox_events",  # only a count
+    "bought_numbers",  # likewise
     "platform_businesses",  # both refuse a session the operator hasn't unlocked, and log
     "platform_change_plan",
     "tenant_for_number",
@@ -265,6 +266,7 @@ ROWS: dict[str, Callable[[Business], dict[str, Any]]] = {
         "subject": "Hello",
         "body": "Hello.",
     },
+    "setup_steps": lambda b: {"step": "voice", "choice": "done"},
     "email_rules": lambda b: {"category": "appointment_reminder", "mode": "send"},
     "automations": lambda b: {
         "id": b.automation_id,
