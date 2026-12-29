@@ -300,7 +300,7 @@ test("a colleague joins from an email, and once removed loses access at once on 
   await expect(page.getByText(email)).toHaveCount(0);
   for (const device of [laptop, phone]) {
     await device.goto("/customers");
-    await expect(device.getByRole("heading", { name: "Set up your business" })).toBeVisible();
+    await expect(device.getByRole("heading", { name: "You don’t have a business open to you" })).toBeVisible();
     await expect(device.getByText(name)).toHaveCount(0);
   }
 });

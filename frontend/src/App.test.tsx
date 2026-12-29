@@ -57,7 +57,7 @@ async function fill(values: Record<string, string>, button: string) {
   fireEvent.click(screen.getByRole("button", { name: button }));
 }
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
 
 test("shows dependency status from a 503 answer", async () => {
   const body = { status: "not_ready", database: "down", redis: "not_configured", mocked_providers: ["llm"], faults: [] };
@@ -200,6 +200,20 @@ test("an upgrade shows what is due now before it is paid", async () => {
   expect(sent(fetch, "POST", "/subscription/change")).toBeUndefined();
   fireEvent.click(screen.getByRole("button", { name: "Pay and upgrade" }));
   expect(await screen.findByText(/Your card was declined/)).toBeTruthy();
+});
+
+test("an older answer that arrives late doesn't hide the plan just paid for", async () => {
+  let late: (response: Response) => void = () => undefined;
+  const slow = new Promise<Response>((resolve) => { late = resolve; });
+  serve({
+    "GET /subscription": () => slow as unknown as Response,
+    "POST /subscription/refresh": () => Response.json(onPlan(paying)),
+  });
+  open("/billing?paid=1");
+  expect(await screen.findByRole("heading", { name: "Professional plan" })).toBeTruthy();
+  late(Response.json(onPlan({ plan: null, payments: "live", standing: "plan_needed" })));
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  expect(screen.getByRole("heading", { name: "Professional plan" })).toBeTruthy();
 });
 
 test("a smaller plan waits for the next period and can be undone", async () => {
@@ -2469,6 +2483,8 @@ test("admins look at the team, members don't, and a member can leave", async () 
   fireEvent.click(screen.getByRole("link", { name: "Account" }));
   fireEvent.click(await screen.findByRole("button", { name: "Leave Example Co" }));
   fireEvent.click(screen.getByRole("button", { name: "Leave this business" }));
+  expect(await screen.findByText(/ask the owner to invite you again/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Set up a business of my own" }));
   expect(await screen.findByRole("heading", { name: "Set up your business" })).toBeTruthy();
   expect(sent(fetch, "POST", "/team/leave")?.headers).toMatchObject({ "X-Tenant-Id": "b1" });
 });
@@ -2520,4 +2536,15 @@ test("moving down to a plan for one person says colleagues will wait", async () 
   open("/billing");
   fireEvent.click(await screen.findByRole("button", { name: "Move down to Essential" }));
   expect(screen.getByText(/Colleagues you invited can’t open the business while you’re on it/)).toBeTruthy();
+});
+
+test("someone new isn't told they lost a business, even where another person had one open", async () => {
+  serve({});
+  open("/");
+  expect(await screen.findByText("Closed now")).toBeTruthy();
+  cleanup();
+  serve({ "GET /auth/me": () => Response.json({ ...account, id: "9", businesses: [] }), "GET /industry-templates": () => Response.json(templates) });
+  open("/");
+  expect(await screen.findByRole("heading", { name: "Set up your business" })).toBeTruthy();
+  expect(screen.getByText(/ask its owner to invite you instead/)).toBeTruthy();
 });
