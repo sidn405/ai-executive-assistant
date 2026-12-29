@@ -22,9 +22,9 @@ We send this ourselves instead of using Sentry's own package, which collects muc
 1. At Sentry, on the free Developer plan, make a project: platform **Python**, no framework. Skip its installation steps. Copy the **DSN** (Settings, Projects, the project, Client Keys).
 2. On Railway, set `SENTRY_DSN` to it on **app** and on **backup**, and deploy. It lets its holder send reports, not read them.
 3. Send a test: `railway ssh --service app python -m app.operator test-alert`. It should appear in Sentry within a minute.
-4. **Alerts:** make sure one emails you when **a new issue is created**, in every environment. If the test didn't arrive by email, this is why.
-5. **Uptime monitor:** address `https://www.example.com/api/v1/health/working`, every minute, timeout 10 seconds, 3 failures in a row. Give it an alert that emails you.
-6. **Backups:** run the backup once (`railway cron run --service backup --yes`). The schedule check `nightly-backup` then appears by itself. Give it an alert that emails you.
+4. **Alerts:** make sure one emails you when **a new issue is created** and also when **a resolved issue regresses** (either one, not both together), in every environment. Without the first, the test doesn't arrive by email. Without the second, only the first time the site goes down is emailed: Sentry counts every later one as the same issue coming back.
+5. **Uptime monitor:** address `https://www.example.com/api/v1/health/working`, every minute, timeout 10 seconds, 3 failures in a row. Give it that alert too.
+6. **Backups:** run the backup once (`railway cron run --service backup --yes`). The schedule check `nightly-backup` then appears by itself. Give it that alert too.
 
 Labels at Sentry change; these are from its documentation on 28 December 2026.
 
@@ -33,9 +33,11 @@ Labels at Sentry change; these are from its documentation on 28 December 2026.
 | Fault | How | Expected |
 |---|---|---|
 | A report | `test-alert`, above | An email |
-| A stopped app | Point the uptime monitor at `/api/v1/health/nothing-here` for five minutes, then back. This stops nothing | An email, then one that it is over |
-| A stuck job | `WORKER_IN_API=false` on **app** for 20 minutes, at a quiet time, with a reminder or sync due. Emails wait until it is `true` again | An email that the address fails |
-| A missed backup | Remove the schedule on **backup** for a day, then put it back | An email an hour after its time |
+| A stopped app | Change the uptime monitor's URL, not only its name, to `/api/v1/health/nothing-here` for five minutes, then back. Do it twice: the second time tests the "regresses" trigger. This stops nothing | An email each time, then one that it is over |
+| A stuck job | `WORKER_IN_API=false` on **app**, at a quiet time. Then ask for a password email, as the regular jobs aren't queued while it is off. Wait 20 minutes from then. Emails wait until it is `true` again | An email that the address fails. Once it is `true`, the password email |
+| A missed backup | At Sentry, move the time of `nightly-backup` to a few minutes from now (UTC), with a 1 minute grace period. The next real backup puts both back | An email a few minutes after that time |
+
+All four were tried on the live site on 28 and 29 December 2026. In the stuck-job trial the address failed as it should, but no email came, most likely because the alert had only the "new issue" trigger and an earlier trial had used that up. With the second trigger added, a repeat of the stopped-app trial was emailed. It is the same monitor and alert, so the stuck job wasn't tried again.
 
 ## When the app freezes
 
