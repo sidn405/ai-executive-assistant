@@ -39,7 +39,6 @@ def matching_step(key: bytes, code: str, now: float | None = None) -> int | None
     return None
 
 
-def setup_link(key: str, account: str) -> str:
+def setup_link(key: str, account: str, issuer: str = "Assistant admin") -> str:
     """What an authenticator app opens or scans."""
-    issuer = "Assistant admin"
     return f"otpauth://totp/{quote(issuer)}:{quote(account)}?secret={key}&issuer={quote(issuer)}"

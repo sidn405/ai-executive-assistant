@@ -1,7 +1,9 @@
-"""Sealing calendar credentials, and signing the calendar sign-in's round trip.
+"""Sealing calendar credentials and authenticator keys, and signing the calendar sign-in's round
+trip.
 
-One secret, CALENDAR_CREDENTIALS_KEY, gives two keys. Sealed values are bound to the business and
-connection they belong to, so one can't be moved to another row and still open.
+One secret, CALENDAR_CREDENTIALS_KEY, gives a key for each use. Sealed values are bound to
+the business and connection, or the person, they belong to, so one can't be moved to another row and
+still open.
 """
 
 import base64
@@ -57,6 +59,7 @@ def _unb64(text: str) -> bytes:
 class Sealer:
     def __init__(self, key: bytes) -> None:
         self._aead = AESGCM(_derive(key, b"calendar credentials"))
+        self._people = AESGCM(_derive(key, b"authenticator keys"))
         self._mac = _derive(key, b"calendar sign-in state")
 
     def seal(self, value: dict[str, Any], tenant_id: UUID, connection_id: UUID) -> bytes:
@@ -73,6 +76,18 @@ class Sealer:
             raise SealError from error
         value: dict[str, Any] = json.loads(data)
         return value
+
+    def seal_code_key(self, code_key: bytes, user_id: UUID) -> bytes:
+        nonce = secrets.token_bytes(12)
+        return VERSION + nonce + self._people.encrypt(nonce, code_key, user_id.bytes)
+
+    def open_code_key(self, sealed: bytes, user_id: UUID) -> bytes:
+        if sealed[:1] != VERSION:
+            raise SealError
+        try:
+            return self._people.decrypt(sealed[1:13], sealed[13:], user_id.bytes)
+        except InvalidTag as error:
+            raise SealError from error
 
     def sign_state(self, state: "SignInState") -> str:
         body = _b64(

@@ -40,6 +40,7 @@ VALUES = {
     "quickbooks": False,
     "zapier": False,
     "outbound_calls": False,
+    "colleagues": False,
 }
 EXTRAS = [name for name, value in VALUES.items() if value is False]
 
@@ -440,7 +441,7 @@ async def test_the_database_itself_refuses_a_locked_session(locked: Admin, shop:
     calls = (
         "SELECT * FROM platform_businesses(:s)",
         "SELECT platform_change_plan(:s, 'essential', 1, 0, 1, NULL, 1, 0, "
-        "false, false, false, false, false, false, 'no reason')",
+        "false, false, false, false, false, false, false, 'no reason')",
     )
     for call in calls:
         for session_id in (ids[-1], uuid4()):

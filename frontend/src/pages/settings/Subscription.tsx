@@ -209,6 +209,7 @@ function Plans({ found, owner, keep }: { found: Found; owner: boolean; keep: (no
                 <li>{p.call_minutes ? `${number(p.call_minutes)} call minutes` : "No phone answering"}</li>
                 {p.extra_minute_cents !== null && <li>{formatCents(p.extra_minute_cents)} for each extra minute</li>}
                 <li>{number(p.chats)} chats with your assistant</li>
+                {p.colleagues && <li>Invite colleagues, each with their own sign-in</li>}
                 {p.newsletter_emails > 0 && <li>Newsletters and flyers: {number(p.newsletter_emails)} emails a month</li>}
                 {p.automations && <li>Automations that email, add tasks and prepare documents for you</li>}
                 {p.supplies && <li>Supply lists and recurring orders, each approved by you</li>}
@@ -247,7 +248,7 @@ function Confirm({ plan, found, bigger, close, done }: { plan: Plan; found: Foun
   const price = `${formatCents(plan.price_cents)} a month`;
   const text = !pays ? `${price}, renewing each month until you cancel.${plan.extra_minute_cents !== null ? ` Extra call minutes are ${formatCents(plan.extra_minute_cents)} each; you can set a limit.` : " Callers can only leave a message."}`
     : plan.key === found.plan?.key ? `You stay on ${plan.name}, and nothing changes.`
-    : !bigger ? `${plan.name} starts on ${date(usage.ends_at)}, at ${price}. Until then you keep ${found.plan?.name}.${plan.call_minutes ? "" : " It has no phone answering: callers can only leave a message."}`
+    : !bigger ? `${plan.name} starts on ${date(usage.ends_at)}, at ${price}. Until then you keep ${found.plan?.name}.${plan.call_minutes ? "" : " It has no phone answering: callers can only leave a message."}${found.plan?.colleagues && !plan.colleagues ? " Colleagues you invited can’t open the business while you’re on it; owners still can." : ""}`
     : cost.data ? `You pay ${formatCents(cost.data.due_now_cents)} now for the rest of this period, then ${price}.`
     : cost.error ? "" : "Working out the difference…";
   return (

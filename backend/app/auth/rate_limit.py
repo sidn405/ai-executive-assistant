@@ -28,6 +28,14 @@ REGISTER_IP = Limit("register-ip", 10, 60 * 60)
 EMAIL_IP = Limit("email-ip", 20, 60 * 60)
 EMAIL_ADDRESS = Limit("email-address", 5, 60 * 60)
 TOKEN_IP = Limit("token-ip", 30, 15 * 60)
+# New passwords looked up in the list of breached ones. Being refused isn't an attempt to register.
+PASSWORD_CHECK = Limit("password-check", 30, 15 * 60)
+# Asking a signed-in person for their password again.
+CONFIRM_PASSWORD = Limit("confirm-password", 10, 15 * 60)
+# Codes for the second step, per person. Three codes in a million are right at any moment.
+SECOND_STEP = Limit("second-step", 5, 15 * 60)
+SECOND_STEP_DAY = Limit("second-step-day", 30, 24 * 60 * 60)
+INVITE = Limit("invite", 20, 24 * 60 * 60)  # emails to people who may not know the business
 CREATE_BUSINESS = Limit("create-business", 10, 24 * 60 * 60)
 ADMIN_UNLOCK = Limit("admin-unlock", 5, 15 * 60)
 ADMIN_CODE = Limit("admin-code", 1, 5 * 60)  # longer than a code is accepted for

@@ -165,7 +165,7 @@ class Included:
 
 async def includes(
     session: AsyncSession,
-    feature: Literal["quickbooks", "zapier", "outbound_calls"],
+    feature: Literal["quickbooks", "zapier", "outbound_calls", "colleagues"],
     *,
     plans_on: bool,
 ) -> Included:

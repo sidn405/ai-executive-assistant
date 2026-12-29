@@ -32,6 +32,7 @@ from app.integrations.weasyprint import render_one_page
 from app.models import (
     BusinessProfile,
     DocumentSettings,
+    Membership,
     Newsletter,
     NewsletterSend,
     NewsletterSubscription,
@@ -428,7 +429,11 @@ async def send_test(
 ) -> None:
     async with CallerLine(database, tenant_id).open("member") as access:
         newsletter = await access.session.get(Newsletter, newsletter_id)
-        to = await access.session.scalar(select(User.email).where(User.id == user_id))
+        to = await access.session.scalar(
+            select(User.email)
+            .join(Membership, Membership.user_id == User.id)
+            .where(User.id == user_id, Membership.status == "active")
+        )
         if newsletter is None or to is None:
             return
         business = await _sender(access, f"{_files(origin, newsletter)}/logo")

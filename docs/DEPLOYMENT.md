@@ -32,6 +32,8 @@ and must finish before an `app` version that needs a new table serves requests.
 | `app` | `RESEND_WEBHOOK_SECRET` | the signing secret of the webhook endpoint at Resend ([PHASE_4.md](PHASE_4.md)) |
 | `app` | `QUICKBOOKS_MODE`, `QUICKBOOKS_CLIENT_ID`, `QUICKBOOKS_CLIENT_SECRET` | optional: `sandbox` or `live`, and the matching keys ([PHASE_4.md](PHASE_4.md)). Also needs `CALENDAR_CREDENTIALS_KEY` |
 | `app`, `backup` | `SENTRY_DSN` | optional: where faults are reported ([ALERTS.md](ALERTS.md)) |
+| `app` | `CALENDAR_CREDENTIALS_KEY` | seals calendar and QuickBooks sign-ins, and the keys of people's authenticator apps ([PHASE_3.md](PHASE_3.md)). Changing it leaves people with two-step sign-in only their recovery codes |
+| `app` | `BREACHED_PASSWORD_CHECK` | `true` to refuse new passwords found in known data breaches. Needs no key or account |
 | `app` | `ZAPIER_APP_URL` | optional: the invitation link of the app at Zapier |
 
 Health check path: `/api/v1/health/ready`. Not `/working`, which also fails when background jobs are late: Railway would then refuse the version that fixes them.
@@ -39,6 +41,13 @@ Health check path: `/api/v1/health/ready`. Not `/working`, which also fails when
 Both `app` and `release` deploy from `main`, at the same time. For a few seconds the new `app` may run before its tables exist. Pushes deploy automatically only when Railway's
 GitHub app has access to this repository. Without it, run `railway redeploy --from-source --service <name>` for each service. A pushed
 documentation change also redeploys both. Railway names the environment "production"; the app itself runs as `staging`.
+
+## Someone who can't sign in
+
+Someone with two-step sign-in who has lost both their authenticator app and their recovery codes can't get in, and a password reset doesn't
+help. First make sure it is them by something other than an email, for example by ringing the number their business has on file. Then:
+`railway ssh --service app python -m app.operator turn-off-two-step --email THEIR_ADDRESS`. They are emailed, signed out everywhere, and can
+sign in with their password alone.
 
 ## Moving the site to its own domain
 

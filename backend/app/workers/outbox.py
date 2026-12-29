@@ -38,6 +38,7 @@ from app.services import (
     newsletters,
     outbound_calls,
     payments,
+    people,
     quickbooks,
     supplies,
     tasks,
@@ -62,6 +63,7 @@ from app.services.outbox import (
     DOCUMENT_EMAIL,
     EMBED_DOCUMENT,
     EXTRA_MINUTES,
+    INVITATION,
     NEWSLETTER_BATCH,
     NEWSLETTER_TEST,
     OUTBOUND_CALL,
@@ -306,6 +308,14 @@ class OutboxWorker:
                 event.tenant_id,
                 UUID(event.payload["order_id"]),
                 last_try=event.attempts >= MAX_ATTEMPTS,
+            )
+        elif event.kind == INVITATION and event.tenant_id:
+            await people.send_invitation(
+                self._database,
+                self._mailer,
+                self._origin,
+                event.tenant_id,
+                UUID(event.payload["invitation_id"]),
             )
         elif event.kind == NEWSLETTER_BATCH and event.tenant_id:
             await newsletters.send_batch(

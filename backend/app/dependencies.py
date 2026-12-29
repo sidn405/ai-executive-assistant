@@ -19,12 +19,14 @@ from app.integrations.mock.model import MockModel
 from app.integrations.ports import (
     BillingProvider,
     Books,
+    BreachedPasswords,
     CallProvider,
     CardPayments,
     Embedder,
     LanguageModel,
     MailNotices,
 )
+from app.integrations.pwned import PwnedPasswords
 from app.integrations.quickbooks import QuickBooks
 from app.integrations.resend.notices import ResendNotices
 from app.integrations.sentry import Sentry
@@ -149,6 +151,8 @@ class Resources:
     mail_notices: MailNotices | None = None  # None: what became of emails isn't known
     quickbooks: QuickBooksAccess | None = None
     zapier: Zapier | None = None
+    sealer: Sealer | None = None  # None: two-step sign-in can't be set up
+    breached: BreachedPasswords | None = None  # None: not checked
     outbound: bool = False  # whether this site calls customers
     running: set[asyncio.Task[None]] = field(default_factory=set)  # replies being written
 
@@ -175,6 +179,12 @@ class Resources:
             card_payments=build_card_payments(settings),
             quickbooks=build_quickbooks(settings),
             zapier=Zapier(settings.zapier_app_url) if settings.zapier_app_url else None,
+            sealer=(
+                Sealer(decode_key(settings.calendar_credentials_key.get_secret_value()))
+                if settings.calendar_credentials_key
+                else None
+            ),
+            breached=PwnedPasswords() if settings.breached_password_check else None,
             outbound=settings.outbound_calls,
             mail_notices=(
                 ResendNotices(settings.resend_webhook_secret.get_secret_value())
@@ -196,6 +206,8 @@ class Resources:
             await self.billing.close()
         if self.card_payments:
             await self.card_payments.close()
+        if self.breached:
+            await self.breached.close()
         if self.redis:
             await self.redis.aclose()
         if self.database:

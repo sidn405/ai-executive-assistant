@@ -6,9 +6,11 @@ from fastapi import Depends, Request
 
 from app.auth import service
 from app.auth.rate_limit import RateLimiter, network
+from app.auth.sealed import Sealer
 from app.config import Settings
 from app.database import Database
 from app.errors import AppError
+from app.integrations.ports import BreachedPasswords
 
 SESSION_COOKIE = "vea_session"
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
@@ -42,6 +44,18 @@ def get_device(request: Request) -> service.Device:
     )
 
 
+def get_sealer(request: Request) -> Sealer | None:
+    sealer: Sealer | None = request.app.state.resources.sealer
+    return sealer
+
+
+def get_breached(request: Request) -> BreachedPasswords | None:
+    breached: BreachedPasswords | None = request.app.state.resources.breached
+    return breached
+
+
+AppSealer = Annotated[Sealer | None, Depends(get_sealer)]
+Breached = Annotated[BreachedPasswords | None, Depends(get_breached)]
 AppSettings = Annotated[Settings, Depends(get_settings)]
 AppDatabase = Annotated[Database, Depends(get_database)]
 Limiter = Annotated[RateLimiter, Depends(get_limiter)]

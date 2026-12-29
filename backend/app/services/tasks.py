@@ -197,14 +197,15 @@ async def send_reminder(
             if task.customer_id
             else None
         )
-        people = select(User.id, User.email).where(User.status == "active")
-        if task.created_by is not None:
-            people = people.where(User.id == task.created_by)
-        else:
-            people = people.join(Membership, Membership.user_id == User.id).where(
-                Membership.role == "owner", Membership.status == "active"
-            )
-        recipients = (await session.execute(people)).all()
+        people = (
+            select(User.id, User.email)
+            .join(Membership, Membership.user_id == User.id)
+            .where(User.status == "active", Membership.status == "active")
+        )
+        # Whoever made it, or the owners: for a caller's task, or after its maker has left.
+        recipients = (await session.execute(people.where(User.id == task.created_by))).all() or (
+            await session.execute(people.where(Membership.role == "owner"))
+        ).all()
         subject, text = _email(task, customer, profile.display_name, profile.timezone, origin)
         key = f"task-{task_id}-{remind_at.isoformat()}"
         for user_id, email in recipients:

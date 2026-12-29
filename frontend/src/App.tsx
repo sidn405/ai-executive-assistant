@@ -41,9 +41,11 @@ import { Account } from "./pages/settings/Account";
 import { BusinessDetails } from "./pages/settings/BusinessDetails";
 import { Calls } from "./pages/settings/Calls";
 import { Hours } from "./pages/settings/Hours";
-import { ResetPassword, VerifyEmail } from "./pages/auth/EmailLink";
+import { ConfirmNewEmail, ResetPassword, VerifyEmail } from "./pages/auth/EmailLink";
 import { Subscription } from "./pages/settings/Subscription";
+import { Team } from "./pages/settings/Team";
 import { ForgotPassword } from "./pages/auth/ForgotPassword";
+import { Invitation } from "./pages/auth/Invitation";
 import { Login } from "./pages/auth/Login";
 import { Register } from "./pages/auth/Register";
 
@@ -54,6 +56,7 @@ const assistantTabs = [
 ];
 const settingsTabs = [
   { path: "/settings", label: "Account" },
+  { path: "/settings/team", label: "Team" },
   { path: "/settings/business", label: "Business details" },
   { path: "/settings/hours", label: "Hours" },
   { path: "/settings/calls", label: "Calls" },
@@ -73,6 +76,8 @@ export function App() {
         <Route path="/verify-email" element={<VerifyEmail />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/reset-password" element={<ResetPassword />} />
+        <Route path="/change-email" element={<ConfirmNewEmail />} />
+        <Route path="/invitation" element={<Invitation />} />
         <Route path="/pay" element={<Pay />} />
         <Route path="/unsubscribe" element={<Unsubscribe />} />
       </Route>
@@ -89,6 +94,7 @@ export function App() {
         </Route>
         <Route path="/settings" element={<Tabs title="Settings" tabs={settingsTabs} />}>
           <Route index element={<Account />} />
+          <Route path="team" element={<Team />} />
           <Route path="business" element={<BusinessDetails />} />
           <Route path="hours" element={<Hours />} />
           <Route path="calls" element={<Calls />} />

@@ -199,6 +199,112 @@ test("resetting the password signs out other devices", async ({ page, browser })
   await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
 });
 
+/** What an authenticator app shows for this key, `later` steps of 30 seconds from now. */
+function appCode(key: string, later = 0) {
+  const bits = [...key.replaceAll(" ", "")].map((c) => "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(c).toString(2).padStart(5, "0")).join("");
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000) + later));
+  const mac = createHmac("sha1", Buffer.from((bits.match(/.{8}/g) ?? []).map((b) => parseInt(b, 2)))).update(counter).digest();
+  return String((mac.readUInt32BE((mac.at(-1) ?? 0) & 15) & 0x7fffffff) % 1_000_000).padStart(6, "0");
+}
+
+async function signIn(page: Page, email: string, password: string) {
+  await page.goto("/login");
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill(password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+}
+
+test("a person turns on two-step sign-in, changes password and address, and signs in with a code", async ({ page, browser }) => {
+  const { email, password } = await signUp(page);
+  await addDemo(page);
+  await page.goto("/settings");
+  await page.getByRole("button", { name: "Turn on two-step sign-in" }).click();
+  await page.getByLabel("Current password").fill(password);
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("img", { name: /QR code/ })).toBeVisible();
+  const key = await page.locator(".font-mono").innerText();
+  await page.getByLabel("6-digit code from the app").fill(appCode(key, -1));
+  await page.getByRole("button", { name: "Turn on" }).click();
+  const list = page.getByRole("list", { name: "Recovery codes" }).getByRole("listitem");
+  await expect(list).toHaveCount(10);
+  const codes = await list.allInnerTexts();
+  await page.getByRole("button", { name: "I’ve saved them" }).click();
+  await expect(page.getByText("10 recovery codes left.")).toBeVisible();
+
+  const elsewhere = await newPage(browser);
+  await signIn(elsewhere, email, password);
+  await elsewhere.getByLabel("Code").fill(appCode(key));
+  await elsewhere.getByRole("button", { name: "Sign in" }).click();
+  await expect(elsewhere.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+
+  const changed = randomUUID();
+  await page.getByRole("button", { name: "Change password" }).click();
+  await page.getByLabel("Current password").fill(password);
+  await page.getByLabel(/Code from your authenticator app/).fill(codes[0] ?? "");
+  await page.getByLabel("New password").fill(changed);
+  await page.getByRole("button", { name: "Save new password" }).click();
+  await expect(page.getByText("Password changed. Your other devices were signed out.")).toBeVisible();
+  await elsewhere.goto("/calls");
+  await expect(elsewhere.getByRole("heading", { name: "Sign in" })).toBeVisible();
+
+  const address = `${randomUUID()}@example.com`;
+  await page.getByRole("button", { name: "Change email address" }).click();
+  await page.getByLabel("New email address").fill(address);
+  await page.getByLabel("Current password").fill(changed);
+  await page.getByLabel(/Code from your authenticator app/).fill(codes[1] ?? "");
+  await page.getByRole("button", { name: "Send the link" }).click();
+  await expect(page.getByText(/We sent a link to/)).toBeVisible();
+  await openEmailedLink(page, address, /new email/i);
+  await page.getByLabel("Password").fill(changed);
+  await page.getByRole("button", { name: "Change my address" }).click();
+  await expect(page.getByRole("heading", { name: "Your email address is changed" })).toBeVisible();
+
+  await signIn(elsewhere, address, changed);
+  await elsewhere.getByLabel("Code").fill((codes[2] ?? "").toLowerCase());
+  await elsewhere.getByRole("button", { name: "Sign in" }).click();
+  await expect(elsewhere.getByRole("heading", { name: "Call History" })).toBeVisible(); // the page it was asked for before
+});
+
+test("a colleague joins from an email, and once removed loses access at once on every device", async ({ page, browser }) => {
+  await signUp(page);
+  const name = `Harbor ${randomUUID().slice(0, 8)}`;
+  await createBusiness(page, name);
+  await page.goto("/settings/team");
+  await expect(page.getByText(/Inviting colleagues comes with the Professional, Executive and Premier plans/)).toBeVisible();
+  await subscribe(page, "Professional");
+  await page.goto("/settings/team");
+  const email = `${randomUUID()}@example.com`;
+  await page.getByLabel("Their email address").fill(email);
+  await page.getByLabel("Role", { exact: true }).selectOption("admin");
+  await page.getByRole("button", { name: "Send invitation" }).click();
+  await expect(page.getByText(`Invitation sent to ${email}.`)).toBeVisible();
+
+  const laptop = await newPage(browser);
+  const password = randomUUID();
+  await openEmailedLink(laptop, email, /invited/i);
+  await expect(laptop.getByRole("heading", { name: `Join ${name}` })).toBeVisible();
+  await laptop.getByLabel("Your name").fill("Sam Field");
+  await laptop.getByLabel("Choose a password").fill(password);
+  await laptop.getByRole("button", { name: "Create account and join" }).click();
+  await expect(laptop.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+  const phone = await newPage(browser);
+  await signIn(phone, email, password);
+  await expect(phone.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+  await laptop.goto("/customers");
+  await expect(laptop.getByRole("heading", { name: "Customers", level: 1 })).toBeVisible();
+
+  await page.reload();
+  await page.getByRole("button", { name: "Remove Sam Field" }).click();
+  await page.getByRole("button", { name: "Take away access" }).click();
+  await expect(page.getByText(email)).toHaveCount(0);
+  for (const device of [laptop, phone]) {
+    await device.goto("/customers");
+    await expect(device.getByRole("heading", { name: "Set up your business" })).toBeVisible();
+    await expect(device.getByText(name)).toHaveCount(0);
+  }
+});
+
 test("a visitor reads the home page, sees the prices and goes to sign up", async ({ page }) => {
   const problems: string[] = [];
   page.on("pageerror", (error) => problems.push(error.message));
@@ -520,7 +626,7 @@ test("every page fits a phone, a tablet and a desktop in both themes", async ({ 
   await page.goto("/assistant/chat");
   await ask(page, "Do you bring your own supplies, and could somebody come every second Thursday afternoon from January?");
   const pages = ["/", "/assistant", "/assistant/permissions", "/assistant/chat", "/knowledge", "/knowledge/faqs",
-    "/settings", "/settings/business", "/settings/hours", "/settings/payments", "/automations", "/supplies", "/outbound", "/integrations", "/newsletters", "/unsubscribe", "/calls", "/pay", "/new-business"];
+    "/settings", "/settings/team", "/settings/business", "/settings/hours", "/settings/payments", "/automations", "/supplies", "/outbound", "/integrations", "/newsletters", "/unsubscribe", "/calls", "/pay", "/new-business"];
   for (const theme of ["light", "dark"]) {
     await page.evaluate((value) => localStorage.setItem("vea-theme", value), theme);
     for (const path of pages) {
@@ -538,15 +644,6 @@ test("every page fits a phone, a tablet and a desktop in both themes", async ({ 
 });
 
 /** The authenticator app's code for the current half minute. */
-function operatorCode() {
-  const bits = [...(process.env.E2E_OPERATOR_KEY ?? "")].map((c) => "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(c).toString(2).padStart(5, "0")).join("");
-  const key = Buffer.from((bits.match(/.{8}/g) ?? []).map((byte) => parseInt(byte, 2)));
-  const step = Buffer.alloc(8);
-  step.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000)));
-  const digest = createHmac("sha1", key).update(step).digest();
-  return String((digest.readUInt32BE((digest.at(-1) ?? 0) & 15) & 0x7fffffff) % 1_000_000).padStart(6, "0");
-}
-
 test("only the operator opens the admin page, and what they do is logged", async ({ page, browser }) => {
   const owner = await newPage(browser);
   await signUp(owner);
@@ -560,7 +657,7 @@ test("only the operator opens the admin page, and what they do is logged", async
   await addDemo(page);
   await page.getByRole("link", { name: "Site administration" }).click();
   await page.getByLabel("Password").fill(password);
-  await page.getByLabel("6-digit code").fill(operatorCode());
+  await page.getByLabel("6-digit code").fill(appCode(process.env.E2E_OPERATOR_KEY ?? ""));
   await page.getByRole("button", { name: "Open the admin page" }).click();
 
   await page.getByLabel("Find a business").fill(name);

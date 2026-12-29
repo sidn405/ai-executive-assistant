@@ -80,6 +80,8 @@ def test_routes_reach_business_data_only_through_the_membership_check() -> None:
     # business the job row belongs to.
     # services/newsletter_delivery.py ends a pause for the operator, likewise unlocked and logged.
     # services/zapier.py opens the business whose key was given, and no other.
+    # services/people.py finds an invitation by the 256-bit token in its link, and sends one in a
+    # background job for the business the job row belongs to.
     # services/platform.py opens one business for the operator, unlocked, with a reason, logged.
     assert users == {
         "auth/tenancy.py",
@@ -90,6 +92,7 @@ def test_routes_reach_business_data_only_through_the_membership_check() -> None:
         "services/newsletter_delivery.py",
         "services/numbers.py",
         "services/payments.py",
+        "services/people.py",
         "services/plans.py",
         "services/platform.py",
         "services/zapier.py",

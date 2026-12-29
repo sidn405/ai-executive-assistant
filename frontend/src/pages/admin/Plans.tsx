@@ -10,7 +10,7 @@ type Plan = AdminBoard["plans"][number];
 
 export const extras = {
   more_businesses: "Adding more businesses", automations: "Automations", supplies: "Supplies and orders",
-  quickbooks: "QuickBooks", zapier: "Zapier", outbound_calls: "Outbound calls",
+  quickbooks: "QuickBooks", zapier: "Zapier", outbound_calls: "Outbound calls", colleagues: "Inviting colleagues",
 } as const;
 type Extra = keyof typeof extras;
 const every = Object.keys(extras) as Extra[];

@@ -7,11 +7,15 @@
 
     python -m app.operator set-plan --business ID --plan professional --reason "..."
 
+    python -m app.operator turn-off-two-step --email person@example.com
+
     python -m app.operator admin-key
     python -m app.operator test-alert
 
 `admin-key` makes the key for the admin page's codes. It changes and stores nothing. `test-alert`
 sends a pretend fault, to see that the email arrives.
+`turn-off-two-step` is for someone who lost both their authenticator app and their recovery codes.
+Make sure it is them first, by something other than an email. They are told, and signed out.
 `--plan none` takes the plan away. The business ID is on the dashboard, under Settings > Calls.
 """
 
@@ -20,7 +24,7 @@ import asyncio
 import sys
 from uuid import UUID, uuid4
 
-from app.auth import totp
+from app.auth import second_step, totp
 from app.config import Settings, get_settings
 from app.database import Database
 from app.dependencies import build_calls
@@ -60,6 +64,8 @@ async def main(arguments: list[str]) -> int:
     command.add_argument("--business", type=UUID, required=True)
     command.add_argument("--plan", required=True)
     command.add_argument("--reason", required=True)
+    command = commands.add_parser("turn-off-two-step")
+    command.add_argument("--email", required=True)
     commands.add_parser("admin-key")
     commands.add_parser("test-alert")
     given = parser.parse_args(arguments)
@@ -83,6 +89,9 @@ async def main(arguments: list[str]) -> int:
                 database, tenant_id=given.business, plan_key=key, reason=given.reason
             )
             print(f"Done. The business's plan is now: {given.plan}.")
+        elif given.command == "turn-off-two-step":
+            await second_step.turn_off_for(database, given.email.strip())
+            print("Done. They were signed out, and can sign in with their password alone.")
         elif given.command == "connect-number":
             sid = await numbers.connect(
                 database,

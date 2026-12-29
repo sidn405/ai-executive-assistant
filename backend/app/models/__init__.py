@@ -1,4 +1,13 @@
-from app.models.accounts import EmailToken, Membership, Tenant, User, UserSession
+from app.models.accounts import (
+    EmailToken,
+    Invitation,
+    Membership,
+    RecoveryCode,
+    SecondStep,
+    Tenant,
+    User,
+    UserSession,
+)
 from app.models.appointments import Appointment
 from app.models.assistant import Assistant, AssistantPermission
 from app.models.audit import AuditEntry
@@ -88,6 +97,7 @@ __all__ = [
     "ExtraMinuteCharge",
     "Faq",
     "IndustryTemplate",
+    "Invitation",
     "InvoicePayment",
     "KnowledgeChunk",
     "KnowledgeDocument",
@@ -111,6 +121,8 @@ __all__ = [
     "QuickBooksConnection",
     "QuickBooksCustomer",
     "QuickBooksInvoice",
+    "RecoveryCode",
+    "SecondStep",
     "Service",
     "Subscription",
     "Supplier",
