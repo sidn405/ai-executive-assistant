@@ -40,8 +40,9 @@ class Settings(BaseSettings):
     embeddings_provider: Literal["off", "mock", "voyage"] = "off"
     voyage_api_key: SecretStr | None = None
     voyage_model: str = "voyage-4-lite"
-    # Seals calendar passwords and sign-ins, and QuickBooks': 32 random bytes in base64. Without it
-    # neither can be connected. Changing it disconnects every calendar and QuickBooks company.
+    # Seals calendar passwords and sign-ins, QuickBooks', and the keys of people's authenticator
+    # apps: 32 random bytes in base64. Without it none can be set up. Changing it disconnects every
+    # calendar and QuickBooks company, and leaves people with two-step sign-in their recovery codes.
     calendar_credentials_key: SecretStr | None = None
     # A labelled practice calendar, for trying sync without an account. Refused in production.
     calendar_mock: bool = False
@@ -69,6 +70,10 @@ class Settings(BaseSettings):
 
     # Calls to customers. Off until the owner of the site has had the safeguards checked by counsel.
     outbound_calls: bool = False
+
+    # Refuses new passwords found in known data breaches. Sends Have I Been Pwned the first 5
+    # characters of a password's SHA-1, never the password.
+    breached_password_check: bool = False
 
     # The site's operator: the one account that may open the admin page, and the key its
     # authenticator app makes codes from. Without both there is no admin page.

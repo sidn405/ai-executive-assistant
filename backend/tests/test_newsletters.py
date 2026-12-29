@@ -492,6 +492,14 @@ async def test_a_test_copy_goes_only_to_whoever_asked(auth: Auth, line: Line, sh
     assert await all_of(line, shop, NewsletterSend) == []
 
 
+async def test_a_test_copy_isnt_sent_to_someone_who_has_left(auth: Auth, shop: Shop) -> None:
+    made = await draft(shop)
+    me = (await shop.http.get("auth/me")).json()["email"]
+    assert (await shop.http.post(f"newsletters/{made}/test")).status_code == 204
+    await set_membership(auth.app.state.resources.database, shop, status="disabled")
+    assert not [e for e in await auth.emails(me) if "Spring news" in e["subject"]]
+
+
 # The plan
 
 

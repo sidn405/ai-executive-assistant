@@ -10,12 +10,17 @@ from uuid import UUID
 import structlog
 from sqlalchemy import ColumnElement, delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.auth import second_step
 from app.auth.passwords import hash_password, password_problem, verify_password
+from app.auth.rate_limit import RateLimiter
+from app.auth.sealed import Sealer
 from app.auth.tokens import hash_token, new_token
 from app.database import Database
 from app.errors import AppError
+from app.integrations.ports import BreachedPasswords
 from app.models import EmailToken, Membership, Tenant, User, UserSession
 from app.services.outbox import enqueue_account_email
 
@@ -60,6 +65,19 @@ def check_password(password: str, email: str = "") -> None:
         raise AppError(422, "weak_password", problem)
 
 
+async def check_new_password(
+    breached: BreachedPasswords | None, password: str, email: str = ""
+) -> None:
+    check_password(password, email)
+    if breached is not None and await breached.has(password):
+        raise AppError(
+            422,
+            "weak_password",
+            "This password has appeared in a data breach at another site, so others may try it. "
+            "Choose a different one.",
+        )
+
+
 async def register(database: Database, *, email: str, password: str, full_name: str) -> None:
     check_password(password, email)
     password_hash = await hash_password(password)
@@ -79,7 +97,15 @@ async def request_email(database: Database, *, email: str, reset: bool) -> None:
 
 
 async def login(
-    database: Database, *, email: str, password: str, device: Device, replaces: str | None
+    database: Database,
+    sealer: Sealer | None,
+    limiter: RateLimiter,
+    *,
+    email: str,
+    password: str,
+    code: str | None,
+    device: Device,
+    replaces: str | None,
 ) -> str:
     """Returns the new cookie value."""
     async with database.system_session() as session:
@@ -90,9 +116,15 @@ async def login(
     if user.email_verified_at is None:
         # Safe to say: only someone with the right password gets here.
         raise AppError(403, "email_not_verified", "Confirm your email address first.")
+    checked = await second_step.check(database, sealer, limiter, user.id, code)
     async with database.system_session() as session:
-        return await _start_session(
-            session, user.id, user.password_hash, device=device, replaces=replaces
+        return await start_session(
+            session,
+            user.id,
+            user.password_hash,
+            code_checked=checked,
+            device=device,
+            replaces=replaces,
         )
 
 
@@ -121,24 +153,31 @@ async def verify_email(
             .where(User.id == user.id, User.email_verified_at.is_(None))
             .values(email_verified_at=func.now())
         )
-        cookie = await _start_session(
-            session, user.id, user.password_hash, device=device, replaces=replaces
+        cookie = await start_session(
+            session,
+            user.id,
+            user.password_hash,
+            code_checked=False,
+            device=device,
+            replaces=replaces,
         )
     log.info("email_verified", user_id=str(user.id))
     return cookie
 
 
-async def reset_password(database: Database, *, token: str, password: str) -> str:
-    """Set a new password and sign out everywhere. Returns the account's email address."""
+async def reset_password(
+    database: Database, breached: BreachedPasswords | None, *, token: str, password: str
+) -> User:
+    """Set a new password and sign out everywhere. Returns the account."""
     async with database.system_session() as session:
-        email = await session.scalar(
-            select(User.email)
+        user = await session.scalar(
+            select(User)
             .join(EmailToken, EmailToken.user_id == User.id)
             .where(*_usable(token, "reset"))
         )
-    if email is None:
+    if user is None:
         raise invalid_link()
-    check_password(password, email)
+    await check_new_password(breached, password, user.email)
     password_hash = await hash_password(password)
     async with database.system_session() as session:
         user_id = await _consume(session, token, "reset")
@@ -151,19 +190,101 @@ async def reset_password(database: Database, *, token: str, password: str) -> st
                 email_verified_at=func.coalesce(User.email_verified_at, func.now()),
             )
         )
-        await session.execute(
-            update(EmailToken)
-            .where(EmailToken.user_id == user_id, EmailToken.consumed_at.is_(None))
-            .values(consumed_at=func.now())
-        )
-        await session.execute(
-            update(UserSession)
-            .where(UserSession.user_id == user_id, UserSession.revoked_at.is_(None))
-            .values(revoked_at=func.now())
-        )
-        await enqueue_account_email(session, email, "password_changed")
+        await end_links(session, user_id)
+        await end_sessions(session, user_id)
+        await enqueue_account_email(session, user.email, "password_changed")
     log.info("password_reset", user_id=str(user_id))
-    return email
+    return user
+
+
+async def change_password(
+    database: Database,
+    breached: BreachedPasswords | None,
+    *,
+    user: User,
+    session_id: UUID,
+    password: str,
+) -> None:
+    """For someone signed in who has just given their password. Every other device is signed out,
+    and links sent earlier stop working."""
+    await check_new_password(breached, password, user.email)
+    password_hash = await hash_password(password)
+    async with database.system_session() as session:
+        changed = await session.scalar(
+            update(User)
+            .where(User.id == user.id, User.password_hash == user.password_hash)
+            .values(password_hash=password_hash)
+            .returning(User.id)
+        )
+        if changed is None:  # it was changed or reset elsewhere meanwhile
+            raise AppError(409, "try_again", "Your password was changed elsewhere. Try again.")
+        await end_links(session, user.id)
+        await end_sessions(session, user.id, but=session_id)
+        await enqueue_account_email(session, user.email, "password_changed")
+    log.info("password_changed", user_id=str(user.id))
+
+
+async def ask_to_change_email(database: Database, *, user: User, email: str) -> None:
+    """The address changes only once its link is opened and the password given again. Whether
+    another account has it is told to that address, not to the person asking."""
+    if email.casefold() == user.email.casefold():
+        raise AppError(422, "same_email", "That is already your email address.")
+    async with database.system_session() as session:
+        await enqueue_account_email(session, email, "change_email", user_id=user.id)
+        await enqueue_account_email(session, user.email, "change_email_asked")
+    log.info("email_change_asked", user_id=str(user.id))
+
+
+async def confirm_new_email(database: Database, *, token: str, password: str) -> None:
+    """The password is required because the address may have been mistyped: without it, whoever
+    got the link could take over the account."""
+    async with database.system_session() as session:
+        found = (
+            await session.execute(
+                select(User, EmailToken.new_email)
+                .join(EmailToken, EmailToken.user_id == User.id)
+                .where(*_usable(token, "change"), User.status == "active")
+            )
+        ).first()
+    if found is None:
+        raise invalid_link()
+    user, email = found
+    if not await verify_password(user.password_hash, password):
+        raise AppError(403, "wrong_password", "The password is incorrect.")
+    try:
+        async with database.system_session() as session:
+            await _consume(session, token, "change")
+            changed = await session.scalar(
+                update(User)
+                .where(User.id == user.id, User.password_hash == user.password_hash)
+                .values(email=email, email_verified_at=func.now())
+                .returning(User.id)
+            )
+            if changed is None:
+                raise invalid_link()
+            # A reset link sent to the old address must not open the account any more.
+            await end_links(session, user.id)
+            await enqueue_account_email(session, user.email, "email_changed", user_id=user.id)
+    except IntegrityError as error:  # someone registered it since the link was sent
+        raise invalid_link() from error
+    log.info("email_changed", user_id=str(user.id))
+
+
+async def end_links(session: AsyncSession, user_id: UUID) -> None:
+    await session.execute(
+        update(EmailToken)
+        .where(EmailToken.user_id == user_id, EmailToken.consumed_at.is_(None))
+        .values(consumed_at=func.now())
+    )
+
+
+async def end_sessions(session: AsyncSession, user_id: UUID, *, but: UUID | None = None) -> None:
+    ended = update(UserSession).where(
+        UserSession.user_id == user_id, UserSession.revoked_at.is_(None)
+    )
+    if but is not None:
+        ended = ended.where(UserSession.id != but)
+    await session.execute(ended.values(revoked_at=func.now()))
 
 
 async def authenticate(database: Database, cookie: str) -> SignedIn | None:
@@ -260,11 +381,12 @@ async def _consume(session: AsyncSession, token: str, purpose: str) -> UUID:
     return user_id
 
 
-async def _start_session(
+async def start_session(
     session: AsyncSession,
     user_id: UUID,
     verified_hash: str,
     *,
+    code_checked: bool,
     device: Device,
     replaces: str | None,
 ) -> str:
@@ -277,6 +399,9 @@ async def _start_session(
     )
     if current != verified_hash:
         raise invalid_credentials()
+    # Every way in passes here, so none can skip the second step.
+    if not code_checked and await second_step.is_on(session, user_id):
+        raise second_step.code_needed()
     if replaces:
         await session.execute(
             update(UserSession)

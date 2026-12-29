@@ -421,7 +421,10 @@ the change does. The work is done later by the worker, and a slow or broken serv
 
 | Area | Control |
 |---|---|
-| Passwords | Argon2id, 12-character minimum, common-password rejection |
+| Passwords | Argon2id, 12-character minimum, common-password rejection. With `BREACHED_PASSWORD_CHECK` on, a new one is also looked up in Have I Been Pwned's list of breached passwords: only the first 5 characters of its SHA-1 are sent, and the comparison is made here. If that service doesn't answer, the password is allowed and a warning logged |
+| Second sign-in step | Optional. Codes from an authenticator app; each works once, even sent twice together. The key is sealed and bound to the person. Checked where sessions are started, so no way in skips it. Five tries in 15 minutes and 30 a day for each person, from any network; a password reset starts the count again but doesn't turn it off. Ten recovery codes, kept as hashes, work once each and without the sealing key. The operator can turn it off for someone who lost both (`app.operator turn-off-two-step`), which signs them out and tells them |
+| Changing a password or address | Needs the present password, and a code if two-step is on: a browser may have been left open. A new password ends every other session and every link sent before. A new address must be confirmed from its own mailbox with the password, as it may have been mistyped, and the present address is told as soon as it is asked for |
+| Colleagues | Only owners invite, change roles and remove, and one owner always remains: the owners' rows are locked while deciding. The membership is read on every request, so removal works at once on every device. An invitation's link holds the business and a 256-bit token stored as a hash; it works for the invited address only. On a plan without colleagues, everyone but the owners is refused, and is back when the plan changes |
 | Sessions | 256-bit random token, only its SHA-256 stored; expires after 7 idle days or 30 days; rotated at login |
 | CSRF | `SameSite=Lax`, `Origin` check and a required custom header on state-changing requests |
 | Email links | Single-use, expiring, stored hashed. Created when the email is sent, so no usable link sits in the outbox. Responses do not reveal whether an account exists |

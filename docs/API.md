@@ -28,14 +28,29 @@ Request bodies are limited to 4 MB, except an uploaded document (14 MB, a 10 MB 
 | `POST /auth/register` | Public | Create account, send verification email |
 | `POST /auth/verify-email` | Public | Consume verification token. Needs the password, and signs in |
 | `POST /auth/resend-verification` | Public | Uniform response |
-| `POST /auth/login` | Public | Start session |
+| `POST /auth/login` | Public | Start session. Someone with two-step sign-in gets `403 code_needed` once the password is right, and sends all three again with `code`: from the app, or a recovery code. `403 wrong_code` |
 | `POST /auth/logout` | User | Revoke current session |
 | `POST /auth/forgot-password` | Public | Uniform response |
 | `POST /auth/reset-password` | Public | Consume token, revoke all sessions |
+| `POST /auth/change-password` | User | `password`, `new_password`, and `code` if two-step sign-in is on. Signs out every other device and ends links sent before |
+| `POST /auth/change-email` | User | `password`, `email`, and `code` if on. Emails a link to the new address and a notice to the present one. The answer is the same if another account has the address. `409 operator_email` for the site's operator |
+| `POST /auth/confirm-new-email` | Public | `token`, `password`. The address changes only now |
+| `GET /auth/two-step` | User | `on`, `recovery_codes_left`, `available` (false when the site has no key to seal with) |
+| `POST /auth/two-step/start` | User | `password`. The key for an authenticator app, as text, link and QR code. Nothing changes until `/confirm` |
+| `POST /auth/two-step/confirm` | User | `code` from the app, within an hour. Turns it on and returns ten recovery codes, shown once |
+| `POST /auth/two-step/recovery-codes`, `/off` | User | `password`, `code`. New codes in place of the old, or turned off |
 | `GET /auth/me` | User | User and memberships |
 | `GET /auth/sessions`, `DELETE /auth/sessions/{id}` | User | Review and revoke sessions |
 | `POST /tenants` | Verified user | Create a business, become its owner |
 | `POST /tenants/demo` | Signed in | Adds the fictional demonstration business, filled in and marked `is_demo`. Counts towards the same daily limit as `POST /tenants` |
+| `GET /team` | Admin | `people` with their role, `invitations` still waiting, whether the plan includes colleagues (`can_invite`) and which `plans` do |
+| `POST /team/invitations` | Owner | `email`, `role` (admin, member). Emails a link that works once, for 7 days. The same address again replaces it. 20 a day for each business. `402 plan_no_colleagues`, `409 already_here` |
+| `DELETE /team/invitations/{id}` | Owner | Takes it back |
+| `PATCH`, `DELETE /team/{user_id}` | Owner | Changes a role, or removes someone, from their next request on. `409 last_owner` |
+| `POST /team/leave` | Member | Leaves the business. Works on any plan |
+| `POST /invitations/look` | Public | `token`. The business's name, the address, the role, and whether the address has an account |
+| `POST /invitations/accept` | User | `token`. Only for the invited address: `403 other_account` |
+| `POST /invitations/accept-as-new` | Public | `token`, `full_name`, `password`. Makes the account, joins and signs in: the link proves the address. `409 has_account` |
 | `GET`, `PATCH /business-profile` | Member / admin | Business details, policies, hours and closures. `hours` and `closures` replace the whole list. `email_silent_calls` (default false): whether a call where the caller said nothing is emailed; it is always in call history. `briefing_at` (default null, off): when the owners' morning email goes out, in the business's time zone, on the hour or half hour from 04:00 to 12:00 |
 | `GET`, `POST /services`; `PATCH`, `DELETE /services/{id}` | Member / admin | Offerings and approved prices. Names are unique within a business. `price_type` per_unit has a rate in `price_minor`, a `unit_name` (sq ft, room) and an optional `minimum_minor`; tiered has a `unit_name` and `price_tiers`, 1 to 10 bands of `up_to` (whole, rising) and `price_minor`, and no `price_minor` |
 | `GET`, `POST /faqs`; `PATCH`, `DELETE /faqs/{id}` | Member / admin | Approved answers. One without an answer cannot be active |

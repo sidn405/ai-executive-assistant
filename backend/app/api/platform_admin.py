@@ -145,6 +145,7 @@ class PlanValues(BaseModel):
     quickbooks: StrictBool
     zapier: StrictBool
     outbound_calls: StrictBool
+    colleagues: StrictBool
     reason: Reason
 
 

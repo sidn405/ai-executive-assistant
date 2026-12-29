@@ -8,17 +8,17 @@ function passwordFrom(form: HTMLFormElement) {
   return String(new FormData(form).get("password"));
 }
 
-function BadLink({ to, action }: { to: string; action: string }) {
+export function BadLink({ to, action, children = "It has expired, was already used, or is incomplete." }: { to: string; action: string; children?: string }) {
   return (
     <>
       <h1 className="text-2xl font-semibold">This link doesn’t work</h1>
-      <p className="mt-2 text-muted">It has expired, was already used, or is incomplete.</p>
+      <p className="mt-2 text-muted">{children}</p>
       <Link to={to} className="mt-5 inline-block text-accent underline">{action}</Link>
     </>
   );
 }
 
-function isBadLink(error: Error | null) {
+export function isBadLink(error: Error | null) {
   return error instanceof ApiError && (error.code === "invalid_link" || error.code === "validation_failed");
 }
 
@@ -34,7 +34,9 @@ export function VerifyEmail() {
     },
   });
   // Signing in offers a new confirmation link to anyone who still needs one.
-  if (!token || isBadLink(verify.error)) return <BadLink to="/login" action="Sign in to get a new link" />;
+  // So does someone who confirmed before and has turned on two-step sign-in since.
+  const elsewhere = verify.error instanceof ApiError && verify.error.code === "code_needed";
+  if (!token || elsewhere || isBadLink(verify.error)) return <BadLink to="/login" action="Sign in to get a new link" />;
   return (
     <>
       <h1 className="text-2xl font-semibold">Confirm your email</h1>
@@ -69,6 +71,36 @@ export function ResetPassword() {
         <NewPasswordField label="New password" />
         <FormError error={reset.error} />
         <SubmitButton pending={reset.isPending}>Change password</SubmitButton>
+      </form>
+    </>
+  );
+}
+
+export function ConfirmNewEmail() {
+  const token = useLocation().hash.slice(1);
+  const queryClient = useQueryClient();
+  const confirm = useMutation({
+    mutationFn: (password: string) => api.post("/auth/confirm-new-email", { token, password }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: accountKey }),
+  });
+  if (!token || isBadLink(confirm.error)) return <BadLink to="/settings" action="Go to your account" />;
+  if (confirm.isSuccess) {
+    return (
+      <>
+        <h1 className="text-2xl font-semibold">Your email address is changed</h1>
+        <p role="status" className="mt-2 text-muted">Use the new address to sign in from now on.</p>
+        <Link to="/" className="mt-5 inline-block text-accent underline">Continue</Link>
+      </>
+    );
+  }
+  return (
+    <>
+      <h1 className="text-2xl font-semibold">Confirm your new email</h1>
+      <p className="mt-2 mb-5 text-muted">Enter your password to start signing in with this address.</p>
+      <form onSubmit={(event) => { event.preventDefault(); confirm.mutate(passwordFrom(event.currentTarget)); }}>
+        <Field label="Password" name="password" type="password" autoComplete="current-password" />
+        <FormError error={confirm.error} />
+        <SubmitButton pending={confirm.isPending}>Change my address</SubmitButton>
       </form>
     </>
   );

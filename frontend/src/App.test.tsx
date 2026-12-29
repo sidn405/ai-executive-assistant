@@ -1701,7 +1701,7 @@ test("editing a plan sends whole cents, and no extra-minute price without call m
   await waitFor(() => expect(fetch.mock.calls.some(([, init]) => init?.method === "PUT")).toBe(true));
   const body = fetch.mock.calls.find(([, init]) => init?.method === "PUT")?.[1]?.body;
   expect(JSON.parse(String(body))).toEqual({ price_cents: 6450, call_minutes: 0, extra_minute_cents: null, chats: 200, daily_ai_limit_micros: 2_000_000, newsletter_emails: 1500,
-    more_businesses: false, automations: true, supplies: false, quickbooks: false, zapier: false, outbound_calls: false, reason: "New prices" });
+    more_businesses: false, automations: true, supplies: false, quickbooks: false, zapier: false, outbound_calls: false, colleagues: false, reason: "New prices" });
 });
 
 test("the log says what was changed in a plan", async () => {
@@ -2326,4 +2326,198 @@ test("the call history says which calls the assistant made", async () => {
   serve({ "GET /calls": () => Response.json([{ ...aCall, direction: "outbound" }]) });
   open("/calls");
   expect(await screen.findByText("Your assistant called")).toBeTruthy();
+});
+
+// Accounts: two-step sign-in, changes, and colleagues
+
+const twoStep = { on: false, recovery_codes_left: 0, available: true };
+const settings = (changes: Record<string, Answer> = {}) => ({
+  "GET /auth/sessions": () => Response.json([]), "GET /auth/two-step": () => Response.json(twoStep), ...changes,
+});
+const member = { ...account, businesses: [{ ...account.businesses[0], role: "member" }] };
+const people = [
+  { user_id: "1", full_name: "Test Owner", email: "owner@example.com", role: "owner", since: "2027-01-01T00:00:00Z", you: true },
+  { user_id: "2", full_name: "Sam Field", email: "sam@example.com", role: "member", since: "2027-01-02T00:00:00Z", you: false },
+];
+const team = { people, invitations: [], can_invite: true, plans: ["Professional", "Executive", "Premier"] };
+
+test("signing in with two steps asks for the code after the password", async () => {
+  let signedIn = false;
+  let answer: Answer = problem(403, "code_needed", "Enter the code from your authenticator app.");
+  const fetch = serve(settings({
+    "GET /auth/me": () => signedIn ? Response.json(account) : problem(401, "not_signed_in", "")(),
+    "POST /auth/login": () => answer(),
+  }));
+  open("/login");
+  await fill({ Email: "owner@example.com", Password: "correct horse battery" }, "Sign in");
+  expect(await screen.findByRole("heading", { name: "Enter your code" })).toBeTruthy();
+  expect(screen.getByRole("alert").textContent).toBe(""); // being asked isn't a mistake
+  answer = problem(403, "wrong_code", "That code is wrong, or was already used.");
+  await fill({ Code: "111111" }, "Sign in");
+  expect(await screen.findByText(/That code is wrong/)).toBeTruthy();
+  answer = () => { signedIn = true; return done(); };
+  await fill({ Code: "123456" }, "Sign in");
+  expect(await screen.findByText("Closed now")).toBeTruthy();
+  const last = fetch.mock.calls.filter(([url]) => url.endsWith("/auth/login")).at(-1);
+  expect(JSON.parse(String(last?.[1]?.body))).toEqual({ email: "owner@example.com", password: "correct horse battery", code: "123456" });
+});
+
+test("turning on two-step sign-in shows the key, then the recovery codes once", async () => {
+  let on = false;
+  const fetch = serve(settings({
+    "GET /auth/two-step": () => Response.json(on ? { on: true, recovery_codes_left: 2, available: true } : twoStep),
+    "POST /auth/two-step/start": () => Response.json({ key: "ABCDEFGH", link: "otpauth://totp/x", picture: "M0 0h1v1h-1z", picture_size: 25 }),
+    "POST /auth/two-step/confirm": () => { on = true; return Response.json({ codes: ["AAAA-BBBB-CCCC", "DDDD-EEEE-FFFF"] }); },
+  }));
+  open("/settings");
+  fireEvent.click(await screen.findByRole("button", { name: "Turn on two-step sign-in" }));
+  await fill({ "Current password": "correct horse battery" }, "Continue");
+  expect(await screen.findByRole("img", { name: /QR code/ })).toBeTruthy();
+  expect(screen.getByText("ABCD EFGH")).toBeTruthy();
+  expect(sent(fetch, "POST", "/auth/two-step/start")?.body).toEqual({ password: "correct horse battery" });
+  await fill({ "6-digit code from the app": "123 456" }, "Turn on");
+  expect(await screen.findByText("DDDD-EEEE-FFFF")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "I’ve saved them" }));
+  expect(screen.queryByText("DDDD-EEEE-FFFF")).toBeNull();
+  expect(await screen.findByText("2 recovery codes left.")).toBeTruthy();
+  // From now on, changes ask for a code as well.
+  fireEvent.click(screen.getByRole("button", { name: "Change password" }));
+  expect(screen.getByLabelText(/Code from your authenticator app/)).toBeTruthy();
+});
+
+test("a site without a key for it says two-step sign-in isn't set up", async () => {
+  serve(settings({ "GET /auth/two-step": () => Response.json({ ...twoStep, available: false }) }));
+  open("/settings");
+  expect(await screen.findByText("It isn’t set up on this site yet.")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Turn on two-step sign-in" })).toBeNull();
+});
+
+test("the password and the address are changed from the account page", async () => {
+  let password: Answer = problem(422, "weak_password", "This password has appeared in a data breach at another site.");
+  const fetch = serve(settings({ "POST /auth/change-password": () => password(), "POST /auth/change-email": done }));
+  open("/settings");
+  fireEvent.click(await screen.findByRole("button", { name: "Change password" }));
+  await fill({ "Current password": "correct horse battery", "New password": "another fine phrase" }, "Save new password");
+  expect(await screen.findByText(/appeared in a data breach/)).toBeTruthy();
+  password = done;
+  fireEvent.click(screen.getByRole("button", { name: "Save new password" }));
+  expect(await screen.findByText("Password changed. Your other devices were signed out.")).toBeTruthy();
+  expect(sent(fetch, "POST", "/auth/change-password")?.body).toEqual({ password: "correct horse battery", new_password: "another fine phrase" });
+
+  fireEvent.click(screen.getByRole("button", { name: "Change email address" }));
+  await fill({ "New email address": "new@example.com", "Current password": "correct horse battery" }, "Send the link");
+  expect(await screen.findByText(/We sent a link to new@example.com.*nothing changes/)).toBeTruthy();
+});
+
+test("a new address is confirmed with the password", async () => {
+  const fetch = serve({ ...signedOut, "POST /auth/confirm-new-email": done });
+  open("/change-email#a-token");
+  await fill({ Password: "correct horse battery" }, "Change my address");
+  expect(await screen.findByRole("heading", { name: "Your email address is changed" })).toBeTruthy();
+  expect(sent(fetch, "POST", "/auth/confirm-new-email")?.body).toEqual({ token: "a-token", password: "correct horse battery" });
+});
+
+test("an owner invites, changes a role and removes someone, each after saying so", async () => {
+  const fetch = serve({
+    "GET /team": () => Response.json({ ...team, invitations: [{ id: "i1", email: "late@example.com", role: "admin", expires_at: "2027-01-01T00:00:00Z", expired: true }] }),
+    "POST /team/invitations": done, "PATCH /team/2": done, "DELETE /team/2": done, "DELETE /team/invitations/i1": done,
+  });
+  open("/settings/team");
+  expect(await screen.findByText("Admin. The link has expired.")).toBeTruthy();
+  await fill({ "Their email address": "new@example.com", Role: "admin" }, "Send invitation");
+  expect(await screen.findByText("Invitation sent to new@example.com.")).toBeTruthy();
+  expect(sent(fetch, "POST", "/team/invitations")?.body).toEqual({ email: "new@example.com", role: "admin" });
+
+  expect(screen.queryByLabelText("Role of Test Owner")).toBeNull(); // the only owner stays one
+  fireEvent.change(screen.getByLabelText("Role of Sam Field"), { target: { value: "owner" } });
+  expect(screen.getByText(/lets Sam Field do everything you can/)).toBeTruthy();
+  expect(sent(fetch, "PATCH", "/team/2")).toBeUndefined();
+  fireEvent.click(screen.getByRole("button", { name: "Change role" }));
+  await waitFor(() => expect(sent(fetch, "PATCH", "/team/2")?.body).toEqual({ role: "owner" }));
+
+  fireEvent.click(await screen.findByRole("button", { name: "Remove Sam Field" }));
+  expect(screen.getByText(/takes away access for Sam Field at once/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Take away access" }));
+  await waitFor(() => expect(fetch.mock.calls.some(([url, init]) => url.endsWith("/team/2") && init?.method === "DELETE")).toBe(true));
+  fireEvent.click(screen.getByRole("button", { name: "Take back the invitation to late@example.com" }));
+  await waitFor(() => expect(fetch.mock.calls.some(([url]) => url.endsWith("/team/invitations/i1"))).toBe(true));
+});
+
+test("a plan for one person says which plans have colleagues and that they wait", async () => {
+  serve({ "GET /team": () => Response.json({ ...team, can_invite: false }) });
+  open("/settings/team");
+  expect(await screen.findByText(/comes with the Professional, Executive and Premier plans. Until then, only owners can open this business/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Send invitation" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Remove Sam Field" })).toBeTruthy(); // still possible
+});
+
+test("admins look at the team, members don't, and a member can leave", async () => {
+  serve({ "GET /auth/me": () => Response.json({ ...account, businesses: [{ ...account.businesses[0], role: "admin" }] }), "GET /team": () => Response.json(team) });
+  open("/settings/team");
+  expect(await screen.findByText("sam@example.com")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /Remove|Send/ })).toBeNull();
+  cleanup();
+
+  let left = false;
+  const fetch = serve(settings({
+    "GET /auth/me": () => Response.json(left ? { ...account, businesses: [] } : member),
+    "GET /industry-templates": () => Response.json(templates),
+    "POST /team/leave": () => { left = true; return done(); },
+  }));
+  open("/settings/team");
+  expect(await screen.findByText(/Only an owner or admin can see who belongs/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("link", { name: "Account" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Leave Example Co" }));
+  fireEvent.click(screen.getByRole("button", { name: "Leave this business" }));
+  expect(await screen.findByRole("heading", { name: "Set up your business" })).toBeTruthy();
+  expect(sent(fetch, "POST", "/team/leave")?.headers).toMatchObject({ "X-Tenant-Id": "b1" });
+});
+
+const offer = { business_name: "Example Co", email: "sam@example.com", role: "member", has_account: false };
+
+test("someone new joins a business from the invitation", async () => {
+  let joined = false;
+  const fetch = serve({
+    "GET /auth/me": () => joined ? Response.json(member) : problem(401, "not_signed_in", "")(),
+    "POST /invitations/look": () => Response.json(offer),
+    "POST /invitations/accept-as-new": () => { joined = true; return Response.json({ business_id: "b1" }); },
+  });
+  open("/invitation#a-token");
+  expect(await screen.findByRole("heading", { name: "Join Example Co" })).toBeTruthy();
+  await fill({ "Your name": "Sam Field", "Choose a password": "correct horse battery" }, "Create account and join");
+  expect(await screen.findByText("Closed now")).toBeTruthy();
+  expect(sent(fetch, "POST", "/invitations/accept-as-new")?.body).toEqual({ token: "a-token", full_name: "Sam Field", password: "correct horse battery" });
+});
+
+test("someone with an account signs in first and comes back to the invitation", async () => {
+  let signedIn = false;
+  serve({
+    "GET /auth/me": () => signedIn ? Response.json({ ...account, email: "Sam@example.com" }) : problem(401, "not_signed_in", "")(),
+    "POST /invitations/look": () => Response.json({ ...offer, has_account: true }),
+    "POST /auth/login": () => { signedIn = true; return done(); },
+    "POST /invitations/accept": problem(402, "plan_no_colleagues", "Inviting colleagues comes with Professional."),
+  });
+  open("/invitation#a-token");
+  fireEvent.click(await screen.findByRole("link", { name: "Sign in to join" }));
+  await fill({ Email: "sam@example.com", Password: "correct horse battery" }, "Sign in");
+  fireEvent.click(await screen.findByRole("button", { name: "Join" }));
+  expect(await screen.findByText(/Inviting colleagues comes with Professional/)).toBeTruthy();
+});
+
+test("an invitation for another address isn't joined, and a used one says so", async () => {
+  serve({ "POST /invitations/look": () => Response.json(offer) });
+  open("/invitation#a-token");
+  expect(await screen.findByText(/You’re signed in as/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /Join|Create/ })).toBeNull();
+  cleanup();
+  serve({ "POST /invitations/look": problem(400, "invalid_link", "") });
+  open("/invitation#a-token");
+  expect(await screen.findByText(/Ask for a new invitation/)).toBeTruthy();
+});
+
+test("moving down to a plan for one person says colleagues will wait", async () => {
+  serve({ "GET /subscription": () => Response.json(onPlan({ ...paying, plan: { ...professional, colleagues: true } })) });
+  open("/billing");
+  fireEvent.click(await screen.findByRole("button", { name: "Move down to Essential" }));
+  expect(screen.getByText(/Colleagues you invited can’t open the business while you’re on it/)).toBeTruthy();
 });

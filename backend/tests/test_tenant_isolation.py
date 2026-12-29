@@ -31,6 +31,8 @@ GLOBAL_TABLES = {
     "users",
     "user_sessions",
     "email_tokens",
+    "second_steps",  # a person's, not a business's; the key is sealed
+    "recovery_codes",
     "industry_templates",
     "plans",  # the price levels, the same for everyone
     # What the operator did on the admin page. It names a business but is no way to reach one.
@@ -130,6 +132,12 @@ class Business:
 ROWS: dict[str, Callable[[Business], dict[str, Any]]] = {
     "tenants": lambda b: {"id": b.tenant_id, "name": "Example"},
     "memberships": lambda b: {"user_id": b.user_id, "role": "owner"},
+    "invitations": lambda b: {
+        "email": "colleague@example.com",
+        "role": "member",
+        "expires_at": datetime(2027, 1, 1, tzinfo=UTC),
+        "invited_by": b.user_id,
+    },
     "business_profiles": lambda b: {"display_name": "Example", "timezone": "America/Chicago"},
     "business_hours": lambda b: {"weekday": 0, "opens_at": time(9), "closes_at": time(17)},
     "business_closures": lambda b: {"starts_on": date(2027, 1, 1), "ends_on": date(2027, 1, 1)},
@@ -731,6 +739,7 @@ async def test_application_role_has_only_the_expected_rights(database: Database)
     expected |= {"tenants": read_write, "users": read_write}
     expected |= {"audit_log": {"SELECT", "INSERT"}, "outbox_events": {"SELECT", "INSERT"}}
     expected |= {"user_sessions": expected["services"], "email_tokens": expected["services"]}
+    expected |= {t: expected["services"] for t in ("second_steps", "recovery_codes")}
     expected |= {"industry_templates": {"SELECT"}, "plans": {"SELECT"}}
     expected |= {"conversations": read_write, "tenant_spend": read_write}
     expected |= {"platform_spend": read_write, "phone_numbers": read_write, "calls": read_write}

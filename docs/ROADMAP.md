@@ -15,7 +15,7 @@ A phase is complete when every criterion is demonstrated, its tests pass, and th
 
 Accounts, tenant isolation, business profile, assistant configuration, text assistant, initial dashboard. Details in [PHASE_1.md](PHASE_1.md).
 
-Known limits: colleagues cannot be invited, businesses and conversations cannot be deleted, prices are in US dollars only, and the audit
+Known limits: businesses and conversations cannot be deleted, prices are in US dollars only, and the audit
 trail is recorded but has no page. None is scheduled yet except deletion, which production needs (Phase 5).
 
 ## Phase 2: AI telephone receptionist
@@ -75,7 +75,6 @@ Carried here from earlier steps:
 
 - Tell uvicorn which proxy to trust (`FORWARDED_ALLOW_IPS`). Until then every visitor behind the proxy shares one address, and so one rate limit
 - Run `python -m app.workers` as its own service with `WORKER_IN_API=false`
-- Check new passwords against a breached-password service. The built-in list covers only the most common ones
 - Delete finished outbox rows on a schedule. Their contents are already erased when they finish
 
 ## Requirements map

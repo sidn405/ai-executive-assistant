@@ -30,6 +30,7 @@ from app.api import (
     outbound_calls,
     owner_line,
     payments,
+    people,
     platform_admin,
     records,
     resend,
@@ -111,6 +112,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     v1.include_router(site.router)
     v1.include_router(auth.router)
     v1.include_router(business.router)
+    v1.include_router(people.router)
     v1.include_router(catalog.router)
     v1.include_router(assistant.router)
     v1.include_router(answering.router)

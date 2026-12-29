@@ -35,21 +35,50 @@ NEWSLETTER_BATCH = "newsletter_batch"
 NEWSLETTER_TEST = "newsletter_test"
 QUICKBOOKS_INVOICE = "quickbooks_invoice"  # after an invoice is issued, paid or voided
 ZAPIER_EVENT = "zapier_event"
+INVITATION = "invitation"
 OUTBOUND_CALL = "outbound_call"  # an approved call to a customer, at its time
 # The caller's last words can still be being stored when Twilio reports the end of the call.
 SUMMARY_DELAY = timedelta(seconds=15)
-AccountEmailPurpose = Literal["verify", "reset", "password_changed"]
+AccountEmailPurpose = Literal[
+    "verify",
+    "reset",
+    "password_changed",
+    "change_email",
+    "change_email_asked",
+    "email_changed",
+    "two_step_on",
+    "two_step_off",
+    "recovery_code_used",
+]
 
 
 async def enqueue_account_email(
-    session: AsyncSession, email: str, purpose: AccountEmailPurpose
+    session: AsyncSession, email: str, purpose: AccountEmailPurpose, *, user_id: UUID | None = None
 ) -> None:
     """Queue an email to an address that may or may not have an account.
 
     The worker decides what to send. The request does the same work either way, so neither
-    its answer nor its timing reveals whether the account exists.
+    its answer nor its timing reveals whether the account exists. `user_id` names the account when
+    the address isn't its own: one it may change to, or had before.
     """
-    await _add(session, ACCOUNT_EMAIL, {"email": email, "purpose": purpose})
+    payload = {"email": email, "purpose": purpose}
+    await _add(
+        session, ACCOUNT_EMAIL, payload | ({"user_id": str(user_id)} if user_id is not None else {})
+    )
+
+
+async def enqueue_invitation(session: AsyncSession, tenant_id: UUID, invitation_id: UUID) -> None:
+    """Each time it is asked for: sending again makes a new link."""
+    await session.execute(
+        insert(OutboxEvent)
+        .inline()
+        .values(
+            tenant_id=tenant_id,
+            kind=INVITATION,
+            payload={"invitation_id": str(invitation_id)},
+            dedupe_key=str(uuid4()),
+        )
+    )
 
 
 async def enqueue_for_call(

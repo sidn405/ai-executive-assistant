@@ -42,6 +42,7 @@ class Plan(FromService):
     outbound_calls: bool = Field(
         description="Whether the assistant can call customers; false while this site can't"
     )
+    colleagues: bool = Field(description="Whether its owner can invite other people")
     newsletter_emails: int = Field(
         description="Emails of newsletters and flyers each month, one for each person; 0 for none"
     )

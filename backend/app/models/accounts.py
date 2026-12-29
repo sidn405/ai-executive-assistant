@@ -1,7 +1,16 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import ForeignKey, Index, LargeBinary, UniqueConstraint, false, func
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    ForeignKey,
+    Index,
+    LargeBinary,
+    UniqueConstraint,
+    false,
+    func,
+)
 from sqlalchemy.dialects.postgresql import CITEXT
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -68,10 +77,55 @@ class EmailToken(Base):
     """A single-use link sent by email. Only the SHA-256 of the token is stored."""
 
     __tablename__ = "email_tokens"
-    __table_args__ = (Index(None, "user_id"), one_of("purpose", "verify", "reset"))
+    __table_args__ = (
+        Index(None, "user_id"),
+        one_of("purpose", "verify", "reset", "change"),
+        CheckConstraint("(purpose = 'change') = (new_email IS NOT NULL)", name="new_email"),
+    )
 
     user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
     purpose: Mapped[str]
     token_hash: Mapped[bytes] = mapped_column(LargeBinary, unique=True)
     expires_at: Mapped[datetime]
     consumed_at: Mapped[datetime | None]
+    new_email: Mapped[str | None] = mapped_column(CITEXT)  # the address a "change" link is for
+
+
+class SecondStep(Base):
+    """A person's authenticator app. Signing in asks for its codes once it is confirmed."""
+
+    __tablename__ = "second_steps"
+
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"), unique=True)
+    sealed_key: Mapped[bytes] = mapped_column(LargeBinary)  # encrypted, and bound to the person
+    confirmed_at: Mapped[datetime | None]
+    # The time step of the last code used. One code, and any before it, never works again.
+    last_step: Mapped[int] = mapped_column(BigInteger, server_default="0")
+
+
+class RecoveryCode(Base):
+    """Signs someone in once without their authenticator app. Only its SHA-256 is stored."""
+
+    __tablename__ = "recovery_codes"
+    __table_args__ = (UniqueConstraint("user_id", "code_hash"),)
+
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    code_hash: Mapped[bytes] = mapped_column(LargeBinary)
+    used_at: Mapped[datetime | None]
+
+
+class Invitation(TenantOwned, Base):
+    """Someone asked to join a business. Deleted once accepted or taken back."""
+
+    __tablename__ = "invitations"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "email"),
+        one_of("role", "admin", "member"),
+    )
+
+    email: Mapped[str] = mapped_column(CITEXT)
+    role: Mapped[str]
+    # Of the link last emailed. Null until the email is sent.
+    token_hash: Mapped[bytes | None] = mapped_column(LargeBinary, unique=True)
+    expires_at: Mapped[datetime]
+    invited_by: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
