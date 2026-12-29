@@ -34,6 +34,7 @@ from app.models import (
     SecondStep,
     Subscription,
     Tenant,
+    TermsAgreement,
     User,
     UserSession,
 )
@@ -238,7 +239,8 @@ def _write(
             f"{name} has been suspended by the people who run this service. Calls aren't answered, "
             "nothing is sent, and its plan won't renew while it is suspended.\n\n"
             "Its records are kept. An owner can sign in to download them, or to delete the "
-            f"business:\n\n{origin}",
+            f"business:\n\n{origin}\n\n"
+            f"If you think this is a mistake, write to us:\n\n{origin}/contact",
         )
     if business.status != "active":
         return None
@@ -335,7 +337,7 @@ async def delete_account(database: Database, user_id: UUID, *, request_id: str |
         if await session.scalar(select(Membership.id).limit(1)) is not None:
             raise AppError(409, "joined_meanwhile", "You just joined a business. Try again.")
         await outbox.enqueue_account_email(session, user.email, "account_deleted")
-        for table in (UserSession, EmailToken, RecoveryCode, SecondStep):
+        for table in (UserSession, EmailToken, RecoveryCode, SecondStep, TermsAgreement):
             await session.execute(delete(table).where(table.user_id == user_id))
         await session.execute(
             update(User)

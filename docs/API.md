@@ -25,7 +25,8 @@ Request bodies are limited to 4 MB, except an uploaded document (14 MB, a 10 MB 
 
 | Method and path | Access | Purpose |
 |---|---|---|
-| `POST /auth/register` | Public | Create account, send verification email |
+| `POST /auth/register` | Public | Create account, send verification email. `terms_version` is the version agreed to; `409 terms_changed` when it isn't the one in force |
+| `POST /auth/agree-to-terms` | Signed in | `version`. Records it. `GET /auth/me` says `terms_due` until then |
 | `POST /auth/verify-email` | Public | Consume verification token. Needs the password, and signs in |
 | `POST /auth/resend-verification` | Public | Uniform response |
 | `POST /auth/login` | Public | Start session. Someone with two-step sign-in gets `403 code_needed` once the password is right, and sends all three again with `code`: from the app, or a recovery code. `403 wrong_code` |
@@ -54,7 +55,7 @@ Request bodies are limited to 4 MB, except an uploaded document (14 MB, a 10 MB 
 | `POST /business/keep` | Owner | Undoes deleting it. `409` `not_deleting`, `too_late` |
 | `POST /invitations/look` | Public | `token`. The business's name, the address, the role, and whether the address has an account |
 | `POST /invitations/accept` | User | `token`. Only for the invited address: `403 other_account` |
-| `POST /invitations/accept-as-new` | Public | `token`, `full_name`, `password`. Makes the account, joins and signs in: the link proves the address. `409 has_account` |
+| `POST /invitations/accept-as-new` | Public | `token`, `full_name`, `password`, `terms_version`. Makes the account, joins and signs in: the link proves the address. `409 has_account` |
 | `GET`, `PATCH /business-profile` | Member / admin | Business details, policies, hours and closures. `hours` and `closures` replace the whole list. `email_silent_calls` (default false): whether a call where the caller said nothing is emailed; it is always in call history. `briefing_at` (default null, off): when the owners' morning email goes out, in the business's time zone, on the hour or half hour from 04:00 to 12:00 |
 | `GET`, `POST /services`; `PATCH`, `DELETE /services/{id}` | Member / admin | Offerings and approved prices. Names are unique within a business. `price_type` per_unit has a rate in `price_minor`, a `unit_name` (sq ft, room) and an optional `minimum_minor`; tiered has a `unit_name` and `price_tiers`, 1 to 10 bands of `up_to` (whole, rising) and `price_minor`, and no `price_minor` |
 | `GET`, `POST /faqs`; `PATCH`, `DELETE /faqs/{id}` | Member / admin | Approved answers. One without an answer cannot be active |
@@ -177,7 +178,8 @@ Request bodies are limited to 4 MB, except an uploaded document (14 MB, a 10 MB 
 | `GET`, `PUT`, `DELETE /owner-line` | Owner | The signed-in owner's own phone line: each sees and sets only their own. `PUT` takes `phone` and `pin` (6 to 8 digits) together, and unlocks the line; `422 weak_pin` if the PIN is easy to guess, `409 phone_in_use` if another owner uses that phone. The PIN is never returned. `locked` after five wrong PINs in a row |
 | `GET`, `PUT /assistant/permissions` | Owner | Allow, ask or deny per tool. `modes` lists the choices its risk class leaves open. `PUT` replaces all; a tool left out returns to its default |
 | `GET /tenants/may-add` | User | Whether this person may add another business, and the names of the plans that allow it. `POST /tenants` refuses with `402 plan_one_business` otherwise |
-| `GET /site` | Public | The plans as stored and whether real cards work (`payments`: `off`, `mock`, `test`, `live`), for the home page. Nothing about any business |
+| `GET /site` | Public | The plans as stored and whether real cards work (`payments`: `off`, `mock`, `test`, `live`), for the home page. Also `contact` (who runs the site) and `terms_version`. Nothing about any business |
+| `GET /site/pages/{page}` | Public | `terms`, `privacy` or `refunds`: title, version, text, and whether it is a `draft` |
 | `GET /industry-templates` | User | Each industry's suggested services and questions (switched off), and what is in use from the start: questions for callers, speaking style, emergencies, appointment settings |
 | `GET`, `POST /conversations` | Member | Your own text conversations: the latest 50 that have a reply. Colleagues do not see each other's |
 | `GET /conversations/{id}/messages` | Member | What was said, and the names of any lookups. Thinking and raw lookup results are not sent |

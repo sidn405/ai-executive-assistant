@@ -11,6 +11,7 @@ from uuid import uuid4
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient, Response
 
+from app.config import TERMS_VERSION
 from app.workers.outbox import OutboxWorker
 
 ORIGIN = "http://localhost:5173"
@@ -59,7 +60,13 @@ class Auth:
 
 async def register(browser: AsyncClient, email: str, password: str = PASSWORD) -> Response:
     return await browser.post(
-        "register", json={"email": email, "password": password, "full_name": "Test Person"}
+        "register",
+        json={
+            "email": email,
+            "password": password,
+            "full_name": "Test Person",
+            "terms_version": TERMS_VERSION,
+        },
     )
 
 

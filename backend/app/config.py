@@ -14,6 +14,9 @@ from app.auth import totp
 from app.integrations.sentry import ADDRESS
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+# The version of the terms, privacy policy and refund rules in app/legal: the day it was written.
+# A new one asks everybody to agree again, and is a draft until TERMS_APPROVED names it.
+TERMS_VERSION = "2026-12-29"
 
 
 class Settings(BaseSettings):
@@ -112,6 +115,14 @@ class Settings(BaseSettings):
     # What visitors see the product called: page titles, the home page and the menu.
     product_name: str = Field(default="Executive Assistant", min_length=1, max_length=60)
 
+    # Who runs the site: shown to everyone on its contact, terms, privacy and refund pages and at
+    # the end of its own emails. The email address is where people write for help.
+    operator_name: str | None = Field(default=None, max_length=200)
+    operator_address: str | None = Field(default=None, max_length=300)
+    contact_email: str | None = None
+    # The TERMS_VERSION a lawyer has approved. Any other version is shown as a draft.
+    terms_approved: str | None = None
+
     # Set in the deployed image: the built frontend, served from the same origin.
     web_dir: Path | None = None
     # The header in which the hosting proxy reports the visitor's address. Set it only where that
@@ -126,6 +137,10 @@ class Settings(BaseSettings):
     def other_origins(self) -> tuple[str, ...]:
         given = (url.strip().rstrip("/") for url in self.other_app_urls.split(","))
         return tuple(url for url in given if url and url != self.origin)
+
+    @property
+    def terms_are_draft(self) -> bool:
+        return self.terms_approved != TERMS_VERSION
 
     @property
     def secure_cookies(self) -> bool:
@@ -183,6 +198,8 @@ class Settings(BaseSettings):
                 totp.decode_key(self.platform_admin_code_key.get_secret_value())
             except ValueError:
                 problems.append("PLATFORM_ADMIN_CODE_KEY must be a base32 key")
+        if self.contact_email and not re.fullmatch(r"[^@\s<>]+@[^@\s<>]+", self.contact_email):
+            problems.append("CONTACT_EMAIL must be one email address")
         if bool(self.google_client_id) != bool(self.google_client_secret):
             problems.append("GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET go together")
         if bool(self.microsoft_client_id) != bool(self.microsoft_client_secret):
@@ -211,6 +228,13 @@ class Settings(BaseSettings):
                 problems.append(f"mocks are refused in production: {self.mocked_providers}")
             if self.faults:
                 problems.append(f"fault switches are refused in production: {self.faults}")
+            if not (self.operator_name and self.operator_address and self.contact_email):
+                problems.append("OPERATOR_NAME, OPERATOR_ADDRESS and CONTACT_EMAIL are required")
+            if self.terms_are_draft:
+                problems.append(
+                    f"draft terms are refused in production: once a lawyer has approved version "
+                    f"{TERMS_VERSION}, set TERMS_APPROVED to it"
+                )
         if self.app_env in ("staging", "production"):
             # Session cookies are only marked Secure over https.
             if not self.public_app_url.startswith("https://"):

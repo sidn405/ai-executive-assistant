@@ -25,7 +25,12 @@ async def test_a_visitor_sees_every_plan_cheapest_first(visitor: AsyncClient) ->
     response = await visitor.get(SITE)
     assert response.status_code == 200
     found = response.json()
-    assert set(found) == {"plans", "payments"}  # nothing about any business
+    assert set(found) == {
+        "plans",
+        "payments",
+        "contact",
+        "terms_version",
+    }  # nothing about any business
     assert [p["name"] for p in found["plans"]] == [
         "Essential",
         "Professional",

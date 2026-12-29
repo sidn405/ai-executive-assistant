@@ -7,7 +7,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, Field, StringConstraints
 
-from app.api.auth import Password, set_session_cookie
+from app.api.auth import Password, TermsVersion, set_session_cookie
 from app.api.fields import Email, Input, Name
 from app.auth import rate_limit
 from app.auth.dependencies import (
@@ -19,6 +19,7 @@ from app.auth.dependencies import (
     CurrentUser,
     Limiter,
 )
+from app.auth.service import check_terms
 from app.auth.tenancy import CurrentBusiness
 from app.services import people as service
 
@@ -74,6 +75,7 @@ class InvitationLink(Input):
 class NewColleague(InvitationLink):
     full_name: Name
     password: Password
+    terms_version: TermsVersion
 
 
 class Offer(BaseModel):
@@ -199,6 +201,7 @@ async def accept_as_new(
     sells: PlansOn,
 ) -> Joined:
     """For someone without an account: makes one, joins, and signs in."""
+    check_terms(body.terms_version)
     await limiter.hit(rate_limit.TOKEN_IP, device.ip_prefix)
     business_id, cookie = await service.accept_as_new(
         database,

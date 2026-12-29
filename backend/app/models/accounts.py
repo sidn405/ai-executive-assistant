@@ -125,6 +125,16 @@ class RecoveryCode(Base):
     used_at: Mapped[datetime | None]
 
 
+class TermsAgreement(Base):
+    """That a person agreed to one version of the site's terms, and when."""
+
+    __tablename__ = "terms_agreements"
+    __table_args__ = (UniqueConstraint("user_id", "version"),)
+
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    version: Mapped[str]
+
+
 class Invitation(TenantOwned, Base):
     """Someone asked to join a business. Deleted once accepted or taken back."""
 

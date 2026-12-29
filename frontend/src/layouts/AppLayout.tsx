@@ -2,6 +2,7 @@ import { LogOut, Menu, Moon, ShieldCheck, Sun, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router";
 import { PageGuard } from "../components/PageGuard";
+import { SiteLinks } from "../components/SiteLinks";
 import { useAccount } from "../hooks/useAccount";
 import { useSelectBusiness } from "../hooks/useBusiness";
 import { useSignOut } from "../hooks/useSignOut";
@@ -76,6 +77,7 @@ export function AppLayout() {
               className="flex min-h-11 items-center gap-2 text-sm font-medium hover:text-accent">
               <LogOut size={16} aria-hidden /> Sign out
             </button>
+            <SiteLinks />
             {logout.error && <p role="alert" className="text-sm text-bad">{logout.error.message}</p>}
           </div>
         </nav>

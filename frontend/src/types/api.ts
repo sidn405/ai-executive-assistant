@@ -76,6 +76,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/site/pages/{page}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Page */
+        get: operations["get_page_api_v1_site_pages__page__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/register": {
         parameters: {
             query?: never;
@@ -354,6 +371,23 @@ export interface paths {
         get: operations["me_api_v1_auth_me_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/agree-to-terms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Agree To Terms */
+        post: operations["agree_to_terms_api_v1_auth_agree_to_terms_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3394,6 +3428,11 @@ export interface components {
              * @description Whether the admin page exists for this person
              */
             site_operator: boolean;
+            /**
+             * Terms Due
+             * @description They have yet to agree to the terms as they are now
+             */
+            terms_due: boolean;
         };
         /** AddTask */
         AddTask: {
@@ -3544,6 +3583,14 @@ export interface components {
              * @default false
              */
             again: boolean;
+        };
+        /** Agreement */
+        Agreement: {
+            /**
+             * Version
+             * @description The version of the terms the person was shown and agreed to
+             */
+            version: string;
         };
         /** Amount */
         Amount: {
@@ -4479,21 +4526,6 @@ export interface components {
             /** You */
             you: boolean;
         };
-        /** Contact */
-        Contact: {
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /**
-             * Kind
-             * @enum {string}
-             */
-            kind: "phone" | "email";
-            /** Value */
-            value: string;
-        };
         /** Conversation */
         Conversation: {
             /**
@@ -4614,7 +4646,7 @@ export interface components {
             /** Address */
             address: string | null;
             /** Contacts */
-            contacts: components["schemas"]["Contact"][];
+            contacts: components["schemas"]["app__api__customers__Contact"][];
             /** Calls */
             calls: number;
             /**
@@ -5332,6 +5364,26 @@ export interface components {
             /** Won Last 30 Days */
             won_last_30_days: number;
         };
+        /** LegalPage */
+        LegalPage: {
+            /** Title */
+            title: string;
+            /**
+             * Version
+             * @description The day it was written
+             */
+            version: string;
+            /**
+             * Draft
+             * @description A lawyer hasn't approved this version yet
+             */
+            draft: boolean;
+            /**
+             * Text
+             * @description Headings, lists, tables, links and bold, in Markdown
+             */
+            text: string;
+        };
         /** Line */
         Line: {
             /**
@@ -5570,6 +5622,11 @@ export interface components {
             full_name: string;
             /** Password */
             password: string;
+            /**
+             * Terms Version
+             * @description The version of the terms the person was shown and agreed to
+             */
+            terms_version: string;
         };
         /** NewContact */
         NewContact: {
@@ -6718,6 +6775,11 @@ export interface components {
             password: string;
             /** Full Name */
             full_name: string;
+            /**
+             * Terms Version
+             * @description The version of the terms the person was shown and agreed to
+             */
+            terms_version: string;
         };
         /** Removal */
         Removal: {
@@ -6937,6 +6999,13 @@ export interface components {
              * @enum {string}
              */
             payments: "off" | "mock" | "test" | "live";
+            /** @description Who runs the site, once that is set */
+            contact: components["schemas"]["app__api__site__Contact"] | null;
+            /**
+             * Terms Version
+             * @description What someone who makes an account agrees to
+             */
+            terms_version: string;
         };
         /** Spending */
         Spending: {
@@ -7536,6 +7605,21 @@ export interface components {
             /** Email */
             email: string;
         };
+        /** Contact */
+        app__api__customers__Contact: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "phone" | "email";
+            /** Value */
+            value: string;
+        };
         /** LineInput */
         app__api__documents__LineInput: {
             /** Service Id */
@@ -7596,6 +7680,15 @@ export interface components {
              * @enum {string}
              */
             decision: "approved" | "declined";
+        };
+        /** Contact */
+        app__api__site__Contact: {
+            /** Name */
+            name: string;
+            /** Address */
+            address: string;
+            /** Email */
+            email: string;
         };
         /** Link */
         app__api__subscription__Link: {
@@ -7721,6 +7814,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Site"];
+                };
+            };
+        };
+    };
+    get_page_api_v1_site_pages__page__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                page: "terms" | "privacy" | "refunds";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LegalPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -8188,6 +8312,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Account"];
+                };
+            };
+        };
+    };
+    agree_to_terms_api_v1_auth_agree_to_terms_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Agreement"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

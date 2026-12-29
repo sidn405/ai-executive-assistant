@@ -646,7 +646,13 @@ async def test_someone_deletes_their_account(auth: Auth, shop: Shop) -> None:
         user = await session.get_one(User, UUID(user_id))
         assert (user.status, user.full_name) == ("deleted", "Deleted account")
         assert email not in user.email
-        for table in ("user_sessions", "email_tokens", "second_steps", "recovery_codes"):
+        for table in (
+            "user_sessions",
+            "email_tokens",
+            "second_steps",
+            "recovery_codes",
+            "terms_agreements",
+        ):
             left = await session.scalar(
                 text(f"SELECT count(*) FROM {table} WHERE user_id = :id"),  # noqa: S608
                 {"id": UUID(user_id)},

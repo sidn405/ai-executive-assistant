@@ -1,10 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate } from "react-router";
+import { AgreeToTerms } from "../../components/AgreeToTerms";
 import { Field, FormError, NewPasswordField, SubmitButton, textButton } from "../../components/Form";
 import { Loading } from "../../components/Status";
 import { accountKey, useAccount } from "../../hooks/useAccount";
 import { useSelectBusiness } from "../../hooks/useBusiness";
 import { useSignOut } from "../../hooks/useSignOut";
+import { useSite } from "../../hooks/useSite";
 import { api, type InvitationOffer } from "../../services/api";
 import { BadLink, isBadLink } from "./EmailLink";
 
@@ -16,12 +18,13 @@ export function Invitation() {
   const { select } = useSelectBusiness();
   const signOut = useSignOut();
   const account = useAccount();
+  const site = useSite();
   const offer = useQuery({
     queryKey: ["invitation", token], enabled: token !== "", retry: false, refetchOnWindowFocus: false,
     queryFn: () => api.post<InvitationOffer>("/invitations/look", { token }),
   });
   const join = useMutation({
-    mutationFn: (person?: { full_name: string; password: string }) =>
+    mutationFn: (person?: { full_name: string; password: string; terms_version: string }) =>
       api.post<{ business_id: string }>(person ? "/invitations/accept-as-new" : "/invitations/accept", { token, ...person }),
     onSuccess: async ({ business_id }) => {
       await client.invalidateQueries({ queryKey: accountKey });
@@ -57,14 +60,16 @@ export function Invitation() {
       ) : (
         <form onSubmit={(event) => {
           event.preventDefault();
+          if (!site.data) return;
           const form = new FormData(event.currentTarget);
-          join.mutate({ full_name: String(form.get("full_name")), password: String(form.get("password")) });
+          join.mutate({ full_name: String(form.get("full_name")), password: String(form.get("password")), terms_version: site.data.terms_version });
         }}>
           <Field label="Email" name="email" type="email" autoComplete="username" value={email} readOnly />
           <Field label="Your name" name="full_name" autoComplete="name" maxLength={200} />
           <NewPasswordField label="Choose a password" />
-          <FormError error={join.error} />
-          <SubmitButton pending={join.isPending}>Create account and join</SubmitButton>
+          <AgreeToTerms />
+          <FormError error={join.error ?? site.error} />
+          <SubmitButton pending={join.isPending || site.isPending}>Create account and join</SubmitButton>
         </form>
       )}
     </>

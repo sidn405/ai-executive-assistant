@@ -5,6 +5,7 @@ from app.models.accounts import (
     RecoveryCode,
     SecondStep,
     Tenant,
+    TermsAgreement,
     User,
     UserSession,
 )
@@ -132,6 +133,7 @@ __all__ = [
     "Task",
     "Tenant",
     "TenantSpend",
+    "TermsAgreement",
     "UsageEvent",
     "User",
     "UserSession",

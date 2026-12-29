@@ -57,7 +57,7 @@ export function Closed({ business }: { business: BusinessSummary }) {
         ) : (
           <>
             <h1 className="mb-2 text-xl font-semibold break-words">{business.name} is suspended</h1>
-            <p className="text-muted">The people who run this service have stopped it. Calls aren’t answered, nothing is sent, and its plan won’t renew while it is suspended. Its records are kept.</p>
+            <p className="text-muted">The people who run this service have stopped it. Calls aren’t answered, nothing is sent, and its plan won’t renew while it is suspended. Its records are kept. If you think this is a mistake, <Link to="/contact" className="text-accent underline">write to us</Link>.</p>
           </>
         )}
         <div className="mt-6 border-t border-line">

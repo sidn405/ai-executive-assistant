@@ -33,6 +33,7 @@ GLOBAL_TABLES = {
     "email_tokens",
     "second_steps",  # a person's, not a business's; the key is sealed
     "recovery_codes",
+    "terms_agreements",  # which version a person agreed to, and when
     "industry_templates",
     "plans",  # the price levels, the same for everyone
     # What the operator did on the admin page. It names a business but is no way to reach one.
@@ -741,7 +742,9 @@ async def test_application_role_has_only_the_expected_rights(database: Database)
     expected |= {"tenants": read_write, "users": read_write}
     expected |= {"audit_log": {"SELECT", "INSERT"}, "outbox_events": {"SELECT", "INSERT"}}
     expected |= {"user_sessions": expected["services"], "email_tokens": expected["services"]}
-    expected |= {t: expected["services"] for t in ("second_steps", "recovery_codes")}
+    expected |= {
+        t: expected["services"] for t in ("second_steps", "recovery_codes", "terms_agreements")
+    }
     expected |= {"industry_templates": {"SELECT"}, "plans": {"SELECT"}}
     expected |= {"conversations": read_write, "tenant_spend": read_write}
     expected |= {"platform_spend": read_write, "phone_numbers": read_write, "calls": read_write}

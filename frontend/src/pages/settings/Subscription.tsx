@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { Field, FormError, SaveBar, textButton } from "../../components/Form";
 import { Loading } from "../../components/Status";
 import { useBusiness } from "../../hooks/useBusiness";
@@ -195,7 +195,7 @@ function Plans({ found, owner, keep }: { found: Found; owner: boolean; keep: (no
   return (
     <section aria-labelledby="plans">
       <h2 id="plans" className="font-medium">Plans</h2>
-      <p className="mt-1 mb-4 text-muted">{why}</p>
+      <p className="mt-1 mb-4 text-muted">{why} <Link to="/refunds" className="text-accent underline">Refunds and cancelling</Link></p>
       <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {plans.map((p, index) => {
           const action = offer(p, index);
