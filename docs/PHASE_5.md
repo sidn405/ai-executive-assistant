@@ -70,7 +70,7 @@ Each step is its own pull request or two, tested the way earlier steps were, and
 ## Open from earlier phases (step 5.9)
 
 - [ ] Phase 2: response times over 50 measured turns, interrupting, transfers, and leaving a message with Claude switched off, on real calls
-- [ ] Phase 3: Google and Outlook calendars with real accounts; dashboard figures and the acceptance script (3.10)
+- [ ] Phase 3: Google calendar with a real account (Apple is done; **decided 30 December 2026: Outlook isn't offered**, so the page doesn't mention it unless Microsoft's settings are filled in); dashboard figures and the acceptance script (3.10)
 - [x] Phase 4: changing a plan on the live admin page (done 30 December 2026: a new chat allowance showed at once on the home page and on Billing); a bounced newsletter (done 30 December 2026: the newsletter said it came back, and the address came off the list by itself); a real supply order by email (done 30 December 2026: it arrived once approved, and showed as ordered. The quantity's arrows moved by 0.01, here and on quotes, invoices and automations; they now move by 1); ending and reconnecting an integration (done 30 December 2026 with QuickBooks in test mode: an invoice issued while it was disconnected wasn't sent, one issued after was sent once, and nothing was copied twice)
 - [ ] Outbound calls: the owner's decision first, then a test call and a voicemail to the owner's own phone. Launch doesn't wait for this: they stay off
 - [x] Refunds and disputed payments. **Tried with Stripe itself in test mode on 30 December 2026:** part of an invoice's payment refunded, and separate test payments with a dispute (answered, then lost), a bank's question and a refund that should fail later. Stripe's notice reached the app, and the site's 1% stays with the site after a refund. The owner wasn't told about disputes or failed refunds, and a lost dispute still asked for an answer; both are built. The same day the owner paid an invoice on the live app with the dispute test card: both emails arrived and the invoice shows the dispute. The owner has added `charge.refund.updated` and `refund.failed` to the live Stripe endpoint
@@ -78,14 +78,14 @@ Each step is its own pull request or two, tested the way earlier steps were, and
 
 ## What only the owner can do
 
-The accountant, Stripe, Google, Microsoft and Intuit can take weeks.
+The accountant, Stripe, Google and Intuit can take weeks.
 
 | What | Needed by |
 |---|---|
 | Read and approve the terms, privacy policy and refund rules, and decide the open points in [TERMS.md](TERMS.md) | 5.10 |
 | An accountant: whether and where the subscriptions need sales tax | 5.10 |
 | Stripe: business verification, for live payments and for paying out to businesses (Connect) | 5.10 |
-| Google and Microsoft: approval of the calendar sign-in for outside customers. Intuit: production keys, with the app renamed and given a logo. Zapier: publishing can follow launch | 5.10 |
+| Google: approval of the calendar sign-in for outside customers. Intuit: production keys, with the app renamed and given a logo. Zapier: publishing can follow launch | 5.10 |
 | Twilio: check the account is upgraded, and ask what limits apply to calls at once and numbers owned | 5.6 |
 | A contact address and a postal address for the site's own emails and pages | 5.5 |
 | Cloudflare R2 and the backup key ([BACKUPS.md](BACKUPS.md)); a Sentry account | 5.1 and 5.2 |

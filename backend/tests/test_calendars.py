@@ -417,6 +417,39 @@ async def test_a_change_in_the_app_queues_a_sync_that_the_worker_runs(
     assert queued == 1
 
 
+@pytest.mark.parametrize("ask", ["request_calendar_sync", "queue_calendar_syncs"])
+async def test_a_change_during_a_sync_is_synced_afterwards_every_time(
+    demo: Shop, database: Database, owner: AsyncConnection, ask: str
+) -> None:
+    connected = only(await connect_apple(demo))["id"]
+    running = text(
+        "UPDATE outbox_events SET status = 'processing' "
+        "WHERE kind = 'calendar_sync' AND dedupe_key = :key"
+    )
+    await owner.execute(running, {"key": connected})
+    await owner.commit()
+    for _ in range(2):  # the second time, the same job is used again
+        async with database.tenant_session(UUID(demo.id)) as session:
+            await session.execute(text(f"SELECT {ask}()"))
+        job = await owner.execute(
+            text(
+                "SELECT status, payload FROM outbox_events "
+                "WHERE kind = 'calendar_sync' AND dedupe_key = :key"
+            ),
+            {"key": f"{connected}/again"},
+        )
+        assert tuple(job.one()) == ("pending", {"connection_id": connected})
+        # As the worker leaves a finished job.
+        await owner.execute(
+            text(
+                "UPDATE outbox_events SET status = 'done', payload = '{}' "
+                "WHERE kind = 'calendar_sync' AND dedupe_key = :key"
+            ),
+            {"key": f"{connected}/again"},
+        )
+        await owner.commit()
+
+
 async def test_moving_or_deleting_in_the_calendar_changes_the_appointment(
     demo: Shop, database: Database, network: Network, providers: CalendarProviders
 ) -> None:
