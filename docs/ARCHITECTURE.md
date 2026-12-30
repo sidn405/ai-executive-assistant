@@ -460,6 +460,9 @@ the change does. The work is done later by the worker, and a slow or broken serv
 | Changing a password or address | Needs the present password, and a code if two-step is on: a browser may have been left open. A new password ends every other session and every link sent before. A new address must be confirmed from its own mailbox with the password, as it may have been mistyped, and the present address is told as soon as it is asked for |
 | Colleagues | Only owners invite, change roles and remove, and one owner always remains: the owners' rows are locked while deciding. The membership is read on every request, so removal works at once on every device. An invitation's link holds the business and a 256-bit token stored as a hash; it works for the invited address only. On a plan without colleagues, everyone but the owners is refused, and is back when the plan changes |
 | Sessions | 256-bit random token, only its SHA-256 stored; expires after 7 idle days or 30 days; rotated at login |
+| Who may use what | Written down for every endpoint in `tests/test_access.py`, which tries each as a stranger, another business and every lower role. A new endpoint fails until it has a line there |
+| Browser rules | https only (`Strict-Transport-Security`), own scripts only, no framing, no referrer, no camera, microphone or location |
+| Packages | Checked for known faults every Monday and whenever they change ([SECURITY_REVIEW.md](SECURITY_REVIEW.md)) |
 | CSRF | `SameSite=Lax`, `Origin` check and a required custom header on state-changing requests |
 | Email links | Single-use, expiring, stored hashed. Created when the email is sent, so no usable link sits in the outbox. Responses do not reveal whether an account exists |
 | Confirming an address | Also needs the password. Otherwise someone could register another person's address and have them confirm it with one click |

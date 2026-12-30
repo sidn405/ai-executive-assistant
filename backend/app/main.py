@@ -142,5 +142,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         serve_frontend(app, settings)
 
     app.add_middleware(BodyLimitMiddleware)  # inside, so a refusal carries the request ID
-    app.add_middleware(RequestContextMiddleware)
+    app.add_middleware(RequestContextMiddleware, https=settings.secure_cookies)
     return app

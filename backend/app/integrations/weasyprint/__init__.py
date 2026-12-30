@@ -102,9 +102,8 @@ def _decoded(data: bytes) -> Any:
 
     Image.MAX_IMAGE_PIXELS = 25_000_000  # refuses decompression bombs
     try:
-        with Image.open(io.BytesIO(data)) as image:
-            if image.format not in ("PNG", "JPEG"):
-                raise UnusableImage("Use a PNG or JPEG image.")
+        # Only these two readers ever see an uploaded file, so a fault in another can't be reached.
+        with Image.open(io.BytesIO(data), formats=("PNG", "JPEG")) as image:
             image.load()
             return ImageOps.exif_transpose(image)  # the way up that a phone says it was held
     except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as error:

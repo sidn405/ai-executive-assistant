@@ -1,0 +1,36 @@
+# Looks every week for known faults in the packages the app is built from. GitHub emails whoever
+# last changed this file when it fails. What to do then: docs/SECURITY_REVIEW.md.
+name: Packages
+on:
+  schedule:
+    - cron: "17 13 * * 1"  # Mondays
+  workflow_dispatch:
+  pull_request:
+    paths: [backend/uv.lock, frontend/package-lock.json, .github/workflows/packages.yml]
+permissions:
+  contents: read
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - run: pipx install uv
+      - run: uv export --locked --all-groups --no-hashes --no-emit-project -q > "$RUNNER_TEMP/packages.txt"
+      # Each fault ignored here is explained in docs/SECURITY_REVIEW.md, with when to look again.
+      - run: >-
+          uvx pip-audit@2.10.1 -r "$RUNNER_TEMP/packages.txt" --no-deps --disable-pip
+          --ignore-vuln CVE-2026-137940
+  javascript:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm audit

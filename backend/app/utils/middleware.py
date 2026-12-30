@@ -1,6 +1,7 @@
 """Request IDs, response security headers and one access log line per request."""
 
 import json
+import re
 import time
 from uuid import uuid4
 
@@ -15,14 +16,23 @@ SECURITY_HEADERS = {
     "X-Frame-Options": "DENY",
     "Referrer-Policy": "no-referrer",
     "Cache-Control": "no-store",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",  # none is used
 }
+# A year of never using plain http here, even if a link says so. This name only: others under the
+# same domain may belong to something else.
+HTTPS_ONLY = {"Strict-Transport-Security": "max-age=31536000"}
+
+
+# Our random tokens are 43 characters, and an ID 36. Some links in emails need one in the path.
+SECRET = re.compile(r"[\w-]{40,}")
 
 
 class RequestContextMiddleware:
     """Plain ASGI middleware, so streamed responses are not buffered."""
 
-    def __init__(self, app: ASGIApp) -> None:
+    def __init__(self, app: ASGIApp, *, https: bool = False) -> None:
         self.app = app
+        self.headers = SECURITY_HEADERS | (HTTPS_ONLY if https else {})
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
@@ -41,7 +51,7 @@ class RequestContextMiddleware:
                 status = message["status"]
                 headers = MutableHeaders(scope=message)
                 headers["X-Request-Id"] = request_id
-                for name, value in SECURITY_HEADERS.items():
+                for name, value in self.headers.items():
                     headers.setdefault(name, value)
             await send(message)
 
@@ -53,7 +63,7 @@ class RequestContextMiddleware:
                 log.info(
                     "request",
                     method=scope["method"],
-                    path=scope["path"],
+                    path=SECRET.sub("[token]", scope["path"]),
                     status=status,
                     duration_ms=round((time.perf_counter() - started) * 1000, 1),
                 )

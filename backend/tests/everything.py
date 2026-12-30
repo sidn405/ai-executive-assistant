@@ -45,7 +45,13 @@ async def plant(session: AsyncSession, tenant_id: UUID, owner_id: UUID) -> None:
     )
     await add("approval_requests", kind="other", details="Something")
     await add("assistant_permissions", assistant_id=assistant, tool_key="x", mode="ask")
-    await add("automations", name="Rule", trigger="customer_added", action="add_task", settings={})
+    await add(
+        "automations",
+        name="Rule",
+        trigger="customer_added",
+        action="add_task",
+        settings={"title": "Call"},
+    )
     await add(
         "automation_runs",
         automation_id=await any_of("automations"),
@@ -185,6 +191,6 @@ async def plant(session: AsyncSession, tenant_id: UUID, owner_id: UUID) -> None:
     await add(
         "zapier_hooks",
         connection_id=await any_of("zapier_connections"),
-        event="new_lead",
+        event="lead_added",
         target_url="https://hooks.zapier.com/SECRET-HOOK/",
     )
