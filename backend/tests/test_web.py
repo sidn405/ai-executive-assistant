@@ -84,6 +84,13 @@ async def test_files_are_served(site: AsyncClient) -> None:
     assert "immutable" in asset.headers["cache-control"]
 
 
+async def test_recordings_can_be_fetched_in_parts(site: AsyncClient) -> None:
+    """Safari plays nothing from a server that can't do this."""
+    part = await site.get("/assets/app-abc.js", headers={"Range": "bytes=0-1"})
+    assert (part.status_code, part.text) == (206, "co")
+    assert part.headers["content-range"] == "bytes 0-1/4"
+
+
 async def test_a_missing_asset_is_not_cached(site: AsyncClient) -> None:
     response = await site.get("/assets/old-build.js")
     assert response.status_code == 404

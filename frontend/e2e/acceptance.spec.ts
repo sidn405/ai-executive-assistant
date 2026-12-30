@@ -797,6 +797,14 @@ test("a new owner sets everything up on one page, picks a number and finishes", 
   await page.getByLabel("Assistant’s name").fill("Robin");
   await page.getByRole("button", { name: "Save and continue" }).click();
   await expect(step(/Choose its voice/)).toBeFocused();
+  // The recordings really play, here and when one takes over from the other.
+  for (const voice of ["female", "male"]) {
+    await page.getByRole("button", { name: `Hear the ${voice} voice` }).click();
+    await expect.poll(() => page.locator("audio").evaluate((a: HTMLAudioElement) => (a.paused ? "" : a.currentTime > 0.2 && a.src))).toContain(`/${voice}-`);
+    await expect(page.getByRole("button", { name: "Stop" })).toHaveCount(1);
+  }
+  await page.getByRole("button", { name: "Stop" }).click();
+  await expect(page.getByRole("button", { name: "Hear the male voice" })).toBeVisible();
   await page.getByLabel("Voice", { exact: true }).selectOption({ label: "Male" });
   await page.getByRole("button", { name: "Save and continue" }).click();
 

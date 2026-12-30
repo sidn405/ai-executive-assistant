@@ -440,7 +440,7 @@ the change does. The work is done later by the worker, and a slow or broken serv
 - **Who may pick a number:** an owner whose plan has minutes and is paid for through Stripe, with no payment late. One for each business, by a unique index. `PHONE_NUMBER_LIMIT` caps the whole site: picking takes a lock, so two together can't pass it. It counts numbers being bought too, and is 0 until the operator raises it.
 - **Buying is a job,** so that the owner doesn't wait on Twilio. The number is named after its row (`Bought by the app ...`). A retry looks for that name first, so a lost answer never buys twice. After the last try, whatever was bought is given back. If that fails too, the number stays held and counted, and the job shows as failed.
 - **Giving back** touches only a number with that name, so one bought by hand is never lost. It happens when a business is erased and when the operator runs `release-number`.
-- **Voice samples** are recordings in `frontend/src/assets/voices/`, `female.mp3` and `male.mp3`. The page offers only those that are there.
+- **Voice samples** are recordings in `frontend/src/assets/voices/`, `female.mp3` and `male.mp3`. The page offers only those that are there. They come from one real call in the voices named in `integrations/twilio/voices.py`: change a voice there and its recording needs making again. Twilio only records a call that a real phone answers.
 
 ## 8. Security baseline
 
