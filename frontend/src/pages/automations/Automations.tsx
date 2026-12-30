@@ -305,7 +305,7 @@ function Editor({ start, id, mentions, close }: { start: Draft; id?: string; men
                 <Select label={`Service ${index + 1}`} name={`service-${line.key}`} value={line.service_id}
                   onChange={(e) => setLines((all) => all.map((l) => l.key === line.key ? { ...l, service_id: e.target.value } : l))}
                   options={[...(priced.some((s) => s.id === line.service_id) ? [] : [{ value: line.service_id, label: "No longer available" }]), ...priced.map((s) => ({ value: s.id, label: s.name }))]} />
-                <Field label={`Quantity ${index + 1}`} name={`quantity-${line.key}`} type="number" min={0.01} max={99999} step={0.01} value={line.quantity}
+                <Field label={`Quantity ${index + 1}`} name={`quantity-${line.key}`} type="number" min={0.01} max={99999} step="any" value={line.quantity}
                   onChange={(e) => setLines((all) => all.map((l) => l.key === line.key ? { ...l, quantity: e.target.value } : l))} />
                 <button type="button" className={`${textButton} mb-4 justify-self-start sm:mt-6`} onClick={() => setLines((all) => all.filter((l) => l.key !== line.key))}
                   aria-label={`Remove service ${index + 1}`}>Remove</button>

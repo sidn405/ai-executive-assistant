@@ -184,7 +184,7 @@ export function NewDocument({ kind, close, customer, editing }: {
                   options={[...priced.map((s) => ({ value: s.id, label: s.name })), { value: OTHER, label: "Something else" }]} />
                 <Field label="Description" name={`description-${row.key}`} maxLength={300} value={row.description} autoComplete="off"
                   required={row.serviceId === OTHER} onChange={(e) => change(row, { description: e.target.value })} />
-                <Field label="Quantity" name={`quantity-${row.key}`} type="number" min={0.01} max={99999} step={0.01} value={row.quantity}
+                <Field label="Quantity" name={`quantity-${row.key}`} type="number" min={0.01} max={99999} step="any" value={row.quantity}
                   onChange={(e) => change(row, { quantity: e.target.value })} />
                 <Field label="Unit price" name={`price-${row.key}`} inputMode="decimal" value={row.price} autoComplete="off"
                   onChange={(e) => change(row, { price: e.target.value })}

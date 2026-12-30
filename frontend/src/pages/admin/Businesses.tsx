@@ -113,6 +113,7 @@ const actions: Record<string, string> = {
   "business.suspend": "Suspended",
   "business.reinstate": "Suspension ended",
   "phone_number.connect": "Phone number connected",
+  "phone_number.move": "Phone number moved to a new web address",
   "phone_number.release": "Phone number released",
 };
 
