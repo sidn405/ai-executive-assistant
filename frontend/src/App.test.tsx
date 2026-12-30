@@ -842,7 +842,8 @@ test("an Apple calendar is connected with an app-specific password, then chosen"
     "PUT /calendar/connections/c1/calendars": () => Response.json(state),
   });
   open("/calendar");
-  expect(await screen.findByText(/Google and Outlook can’t be connected on this site yet/)).toBeTruthy();
+  expect(await screen.findByText(/Google can’t be connected on this site yet/)).toBeTruthy();
+  expect(screen.queryByText(/Outlook/)).toBeNull(); // not offered, so not mentioned
   expect((screen.getByRole("button", { name: "Connect Google Calendar" }) as HTMLButtonElement).disabled).toBe(true);
   fireEvent.click(screen.getByRole("button", { name: "Connect Apple iCloud" }));
   await fill({ "Apple ID": "owner@example.com", "App-specific password": "abcd-efgh-ijkl-mnop" }, "Connect");
@@ -917,6 +918,7 @@ test("with no calendar taking appointments the page says so, and another can be 
   expect(await screen.findByText(/Appointments aren’t put in any of your calendars/)).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Add another calendar" }));
   expect(await screen.findByText(/Connect another calendar account/)).toBeTruthy();
+  expect(screen.queryByText(/Outlook/)).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   expect(await screen.findByRole("button", { name: "Add another calendar" })).toBeTruthy();
 });

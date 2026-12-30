@@ -127,7 +127,8 @@ function Connect({ available, close }: { available: CalendarStatus["available"];
         <div className="flex flex-wrap gap-3">
           <button type="button" className={button} onClick={() => setApple(true)}>Connect Apple iCloud</button>
           <ProviderButton ready={available.google} pending={signIn.isPending} onClick={() => signIn.mutate("google")}>Connect Google Calendar</ProviderButton>
-          <ProviderButton ready={available.microsoft} pending={signIn.isPending} onClick={() => signIn.mutate("microsoft")}>Connect Outlook</ProviderButton>
+          {/* Not offered unless the site has registered with Microsoft. */}
+          {available.microsoft && <ProviderButton ready pending={signIn.isPending} onClick={() => signIn.mutate("microsoft")}>Connect Outlook</ProviderButton>}
           {available.mock && (
             <button type="button" className={quiet} disabled={practice.isPending} onClick={() => practice.mutate()}>
               Use a practice calendar (not real)
@@ -136,10 +137,9 @@ function Connect({ available, close }: { available: CalendarStatus["available"];
           {close && <button type="button" className={quiet} onClick={close}>Cancel</button>}
         </div>
       )}
-      {(!available.google || !available.microsoft) && !apple && (
+      {!available.google && !apple && (
         <p className="mt-3 text-sm text-muted">
-          {[!available.google && "Google", !available.microsoft && "Outlook"].filter(Boolean).join(" and ")} can’t be connected
-          on this site yet: the site’s owner still has to register it.
+          Google can’t be connected on this site yet: the site’s owner still has to register it.
         </p>
       )}
       <FormError error={signIn.error ?? practice.error} />
