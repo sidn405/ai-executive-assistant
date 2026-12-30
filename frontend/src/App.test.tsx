@@ -1786,7 +1786,7 @@ test("the operator can't change a plan that is paid for", async () => {
     "GET /platform-admin/businesses": () => Response.json({ ...board, businesses: [pays, { ...pays, id: "b9", name: "Gone Co", plan_status: "ended" }], payments: "test" }),
     "POST /platform-admin/businesses/b7/view": () => Response.json({
       ...pays, plan: adminPlans[1], usage: { starts_at: "2027-01-02T00:00:00Z", ends_at: "2027-02-02T00:00:00Z", call_minutes: 12, chats: 30 },
-      owners: [], numbers: [], costs: [], changes: [],
+      owners: [], numbers: [], costs: [], changes: [{ action: "phone_number.move", reason: "New address", at: "2027-01-03T00:00:00Z" }],
     }),
   });
   open("/admin");
@@ -1795,6 +1795,7 @@ test("the operator can't change a plan that is paid for", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Harbor Co" }));
   await fill({ Reason: "Asked about a bill" }, "Continue");
   expect(await screen.findByText(/pays for its Professional plan, so only its owner can change/)).toBeTruthy();
+  expect(screen.getByText("Phone number moved to a new web address")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Change plan" })).toBeNull();
 });
 
@@ -2104,6 +2105,8 @@ test("an order starts from the list or from a past one, and can be changed", asy
   expect(await screen.findByText("Couldn’t be sent")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Prepare an order to Harbor Paper" }));
   expect((screen.getByLabelText("Quantity 1") as HTMLInputElement).value).toBe("2");
+  // The arrows move by whole ones: "any" still takes a typed 2.25, and 0.01 made 1 into 1.01.
+  expect((screen.getByLabelText("Quantity 1") as HTMLInputElement).step).toBe("any");
   fireEvent.click(screen.getByRole("button", { name: "Order again from Harbor Paper" }));
   expect((screen.getByLabelText("Quantity 1") as HTMLInputElement).value).toBe("5");
   fireEvent.click(screen.getByRole("button", { name: "Add an item" }));

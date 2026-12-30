@@ -318,7 +318,7 @@ function SupplyForm({ supplier, supply, close }: { supplier: Supplier; supply?: 
     }}>
       <Field label="What you buy" name="name" maxLength={200} defaultValue={supply?.name} autoComplete="off" hint="A product or a service, such as window cleaning" />
       <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
-        <Field label="Usual quantity" name="quantity" type="number" min={0.01} max={99999} step={0.01} defaultValue={Number(supply?.quantity ?? 1)} />
+        <Field label="Usual quantity" name="quantity" type="number" min={0.01} max={99999} step="any" defaultValue={Number(supply?.quantity ?? 1)} />
         <Field label="Unit (optional)" name="unit" required={false} maxLength={200} defaultValue={supply?.unit ?? ""} autoComplete="off" hint="Such as boxes of 100" />
       </div>
       {supplier.order_by === "online" && <Field label="Link to it (optional)" name="link" inputMode="url" required={false} maxLength={500} defaultValue={supply?.link ?? ""} autoComplete="off" />}
@@ -372,7 +372,7 @@ function OrderForm({ order, supplierId, name, online, start, close }: {
           <legend className="sr-only">Line {i + 1}</legend>
           <div className="grid grid-cols-1 items-start gap-x-4 sm:grid-cols-[1fr_7rem_10rem_auto]">
             <Field label={`Item ${i + 1}`} name={`name-${l.key}`} maxLength={200} value={l.name} onChange={set(l.key, "name")} autoComplete="off" />
-            <Field label={`Quantity ${i + 1}`} name={`quantity-${l.key}`} type="number" min={0.01} max={99999} step={0.01} value={l.quantity} onChange={set(l.key, "quantity")} />
+            <Field label={`Quantity ${i + 1}`} name={`quantity-${l.key}`} type="number" min={0.01} max={99999} step="any" value={l.quantity} onChange={set(l.key, "quantity")} />
             <Field label={`Unit ${i + 1}`} name={`unit-${l.key}`} required={false} maxLength={200} value={l.unit} onChange={set(l.key, "unit")} autoComplete="off" />
             {lines.length > 1 && <button type="button" className={`${textButton} mb-4 justify-self-start sm:mt-6`} aria-label={`Remove item ${i + 1}`}
               onClick={() => setLines((all) => all.filter((x) => x.key !== l.key))}>Remove</button>}
