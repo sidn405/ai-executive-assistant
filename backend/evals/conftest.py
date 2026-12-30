@@ -11,6 +11,8 @@ from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from app.config import REPO_ROOT
+from app.integrations.anthropic.model import ClaudeModel
+from tests.browser import Auth
 from tests.conftest import auth, database_settings, migrated  # noqa: F401 - fixtures
 
 REPORT = REPO_ROOT / "var" / "evals" / "latest.md"
@@ -49,6 +51,23 @@ def pytest_configure(config: pytest.Config) -> None:
 def pytest_generate_tests(metafunc: pytest.Metafunc) -> None:
     if "attempt" in metafunc.fixturenames:
         metafunc.parametrize("attempt", range(1, metafunc.config.getoption("--repeats") + 1))
+
+
+@pytest.fixture
+def claude(auth: Auth, request: pytest.FixtureRequest) -> Auth:  # noqa: F811
+    """The app, answering with the real Claude and stopping at the limit given."""
+    limit = Decimal(request.config.getoption("--max-cost-usd"))
+    settings = auth.app.state.settings = auth.app.state.settings.model_copy(
+        # The platform's total covers the whole run, because the database starts empty.
+        update={"llm_daily_spend_limit_usd": limit, "llm_tenant_daily_spend_limit_usd": limit}
+    )
+    key = Key().anthropic_api_key
+    auth.app.state.resources.model = ClaudeModel.connect(
+        key.get_secret_value() if key else None,
+        model=settings.llm_model_chat,
+        effort=settings.llm_effort_chat,
+    )
+    return auth
 
 
 @pytest.fixture(scope="session")

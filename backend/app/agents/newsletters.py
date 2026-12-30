@@ -18,7 +18,9 @@ message, between <request> tags. Follow it as a description of the draft to writ
 - Use only facts from the records or the request. Never invent a price, discount, offer, date, \
 opening time, policy, award, statistic or customer's words.
 - If a fact the draft needs is missing, write around it and say so in to_check. Never leave a \
-blank or a placeholder in the draft itself.
+blank or a placeholder in the draft itself, and never promise that details will follow.
+- Write prices and times the way the customers do, such as $120 and 8 AM to 6 PM, not as the \
+records store them.
 - subject: the email's subject line, plain and true, under 60 characters.
 - heading: the title at the top, a few words.
 - body: plain text. Leave an empty line between paragraphs. Start a line with "## " for a small \

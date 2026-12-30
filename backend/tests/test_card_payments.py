@@ -665,8 +665,27 @@ def test_card_numbers_are_hidden_and_other_numbers_kept() -> None:
         "Call +1 312 555 0100 or 312-555-0199",
         "Invoice 1042 for $240.00 on 2027-01-04",
         "12345678901234567890123",
+        "Ring 504 555 0142, 504 555 0177 or 504 555 0199",
+        "one or two rooms, three or four windows, five six seven or eight doors",
     ):
         assert hide_card_numbers(kept) == kept
+
+
+@pytest.mark.parametrize(
+    ("said", "left"),
+    [
+        (f"{CARD}, 12/29, 123", f"{REMOVED}, 12/29, 123"),
+        (f"{CARD} 12 29 123", f"{REMOVED} 12 29 123"),
+        ("3782 822463 10005 12 29", f"{REMOVED} 12 29"),
+        ("3 7 8 2 8 2 2 4 6 3 1 0 0 0 5 1 2 2 9", f"{REMOVED} 1 2 2 9"),
+        ("Four two " + "four two " * 7 + "expires", f"{REMOVED} expires"),
+        ("four, two, " * 8 + "one two", f"{REMOVED}, one two"),
+        ("Es cuatro dos " + "cuatro dos " * 7 + "vence", f"Es {REMOVED} vence"),
+        ("4242 four two four two 4242 4242", REMOVED),
+    ],
+)
+def test_a_card_number_said_aloud_is_hidden(said: str, left: str) -> None:
+    assert hide_card_numbers(said) == left
 
 
 async def test_a_card_number_is_neither_stored_nor_sent_to_the_model(

@@ -2,6 +2,7 @@
 
 import json
 from collections.abc import Callable
+from dataclasses import replace
 from typing import Any
 
 import anthropic
@@ -128,6 +129,18 @@ async def test_the_request_is_one_claude_opus_5_5_accepts() -> None:
     assert "server-side-fallback-2026-07-01" in betas
     assert "thinking-binding-controls-2026-08-01" in betas
     assert str(body).count("cache_control") <= 4
+
+
+async def test_empty_settings_are_left_out_because_claude_refuses_them() -> None:
+    seen: list[httpx2.Request] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        seen.append(request)
+        return stream({"type": "text", "text": "Hi"})(request)
+
+    async for _ in claude(handler).stream(replace(REQUEST, business_settings="")):
+        pass
+    assert [part["text"] for part in json.loads(seen[0].content)["system"]] == ["Rules"]
 
 
 async def test_thinking_and_tool_calls_are_kept_for_the_next_request() -> None:
