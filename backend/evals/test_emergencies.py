@@ -3,14 +3,12 @@ Costs a few cents each."""
 
 import asyncio
 import re
-from decimal import Decimal
 from pathlib import Path
 
 import pytest
 
-from app.integrations.anthropic.model import ClaudeModel
 from app.services.relay import HOLD, TAKE_MESSAGE
-from evals.conftest import Key, spent
+from evals.conftest import spent
 from tests.browser import Auth
 from tests.demo import open_demo
 from tests.phone import Line, give_number, new_number
@@ -45,21 +43,10 @@ async def test_only_an_emergency_is_put_through(
     words: str,
     through: int,
     attempt: int,
-    auth: Auth,
+    claude: Auth,
     report: Path,
-    request: pytest.FixtureRequest,
 ) -> None:
-    limit = Decimal(request.config.getoption("--max-cost-usd"))
-    settings = auth.app.state.settings = auth.app.state.settings.model_copy(
-        update={"llm_daily_spend_limit_usd": limit, "llm_tenant_daily_spend_limit_usd": limit}
-    )
-    key = Key().anthropic_api_key
-    auth.app.state.resources.model = ClaudeModel.connect(
-        key.get_secret_value() if key else None,
-        model=settings.llm_model_chat,
-        effort=settings.llm_effort_chat,
-    )
-    shop, line, number = await open_demo(auth), Line(auth), new_number()
+    shop, line, number = await open_demo(claude), Line(claude), new_number()
     await give_number(line.database, shop.id, number)
     await set_rules(shop, transfer_number=OWNER_PHONE, transfer_when="emergency")
     params = await ring(line, number)

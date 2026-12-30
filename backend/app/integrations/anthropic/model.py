@@ -132,8 +132,9 @@ class ClaudeModel:
             },
             "cache_control": cached,
             "system": [
-                {"type": "text", "text": request.platform_rules, "cache_control": cached},
-                {"type": "text", "text": request.business_settings, "cache_control": cached},
+                {"type": "text", "text": text, "cache_control": cached}
+                for text in (request.platform_rules, request.business_settings)
+                if text  # an empty one is refused
             ],
             "tools": [
                 {
