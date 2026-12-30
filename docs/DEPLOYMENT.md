@@ -4,7 +4,8 @@ Railway runs the **staging** test copy, brought forward from Phase 5. Production
 
 | Service | Source | Command | Public |
 |---|---|---|---|
-| `app` | `Dockerfile` | default: API, built frontend and mail worker | Yes |
+| `app` | `Dockerfile` | default: API and built frontend, and background jobs until `worker` exists | Yes |
+| `worker` | `Dockerfile` | `python -m app.workers`: background jobs. Not added yet, see below | No |
 | `release` | `Dockerfile` | `python -m migrations.release`, never restarted | No |
 | `backup` | `Dockerfile` | `python -m backups`, nightly at 8:00 UTC: [BACKUPS.md](BACKUPS.md) | No |
 | `Postgres` | PostgreSQL **18 or newer** | | No |
@@ -26,8 +27,8 @@ and must finish before an `app` version that needs a new table serves requests.
 | `app` | `OTHER_APP_URLS` | optional: other addresses that reach the site, separated by commas. See below |
 | `app` | `DATABASE_URL` | `postgresql+asyncpg://vea_app:<app password>@<private host>:5432/vea` |
 | `app` | `REDIS_URL` | reference to the `Redis` private URL |
-| `app` | `WORKER_IN_API` | `true`, while there is one copy of `app` |
-| `app` | `CLIENT_IP_HEADER` | `X-Real-IP`. Tested 2026-12-13: Railway replaces a value the visitor sends |
+| `app` | `WORKER_IN_API` | `true` until `worker` runs, then `false` |
+| `app` | `CLIENT_IP_HEADER` | `X-Real-IP`. Tested 2026-12-13: Railway replaces a value the visitor sends. Production refuses to start without it: every visitor would seem to be the proxy, and share one limit on sign-ins |
 | `app` | `MAIL_PROVIDER`, `MAIL_FROM`, `RESEND_API_KEY` | `resend`, the sender, the key |
 | `app` | `RESEND_WEBHOOK_SECRET` | the signing secret of the webhook endpoint at Resend ([PHASE_4.md](PHASE_4.md)) |
 | `app` | `PHONE_NUMBER_LIMIT`, `TWILIO_FALLBACK_URL` | optional: lets owners pick a number, which the app buys ([TWILIO_SETUP.md](TWILIO_SETUP.md)) |
@@ -42,6 +43,20 @@ Health check path: `/api/v1/health/ready`. Not `/working`, which also fails when
 Both `app` and `release` deploy from `main`, at the same time. For a few seconds the new `app` may run before its tables exist. Pushes deploy automatically only when Railway's
 GitHub app has access to this repository. Without it, run `railway redeploy --from-source --service <name>` for each service. A pushed
 documentation change also redeploys both. Railway names the environment "production"; the app itself runs as `staging`.
+
+## Background jobs in a service of their own
+
+Emails, call summaries, reminders and calendar syncs then can't slow down live calls, and a new version of the site doesn't interrupt them.
+It is another service that runs all the time, so it adds to Railway's monthly bill.
+
+1. Add a service `worker` from the same repository and branch, with the start command `python -m app.workers`. No public address and no health
+   check path: it serves no pages. `/api/v1/health/working` on `app` fails when jobs are late, whichever service does them.
+2. Give it every variable that `app` has, by reference where Railway allows it. A later change to one has to reach both.
+3. Add `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` = `60` to `worker`. When a new version starts, the old one takes no more jobs and finishes those it
+   has. Railway's default is to stop it at once; such a job is done again about two minutes later.
+4. When its log says `worker_started`, set `WORKER_IN_API` to `false` on `app`. Until then both do jobs, which is safe: no job is given to two.
+
+To go back, set `WORKER_IN_API` to `true` and remove `worker`. Several copies of `worker` may run at once.
 
 ## Someone who can't sign in
 

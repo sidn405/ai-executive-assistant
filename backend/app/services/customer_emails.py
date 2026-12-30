@@ -430,6 +430,14 @@ async def _from_appointment(
 async def add_automatic(access: Access, message: EmailMessage, mode: str) -> None:
     """A draft for the owner, or sent now if the owner chose that and the hour's limit allows."""
     if mode == "send":
+        # Counted one at a time, or emails made at the same moment would all pass the limit.
+        await access.session.execute(
+            select(
+                func.pg_advisory_xact_lock(
+                    func.hashtextextended(f"automatic-emails:{access.tenant_id}", 0)
+                )
+            )
+        )
         sent_lately = await access.session.scalar(
             select(func.count()).where(
                 EmailMessage.category.in_((*RULE_CATEGORIES, "automation")),

@@ -81,6 +81,14 @@ jobs:
             -e REDIS_URL=redis://localhost:6379/0 vea
           curl -fsS --retry 15 --retry-all-errors --retry-delay 1 localhost:8080/api/v1/health/ready
           curl -fsS localhost:8080/login | grep -q 'id="root"'
+          docker run -d --name worker --network host -e APP_ENV=staging \
+            -e PUBLIC_APP_URL=https://staging.example.com \
+            -e DATABASE_URL=postgresql+asyncpg://vea_app:$app@localhost:5432/vea \
+            -e REDIS_URL=redis://localhost:6379/0 vea python -m app.workers
+          for second in $(seq 20); do docker logs worker | grep -q worker_started && break; sleep 1; done
+          docker stop --time 60 worker
+          docker logs worker | grep -q worker_stopped
+          test "$(docker inspect --format '{{.State.ExitCode}}' worker)" = 0
       - name: Make a backup inside the image, as far as sending it
         run: |
           docker run --rm --network host vea sh -c 'age --version && age-keygen 2>&1 | grep -q age1'

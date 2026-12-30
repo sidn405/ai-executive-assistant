@@ -8,6 +8,9 @@ import resend
 
 from app.integrations.ports import Attachment, BulkEmail
 
+# Resend takes 10 requests a second for the whole account (its documentation, December 2026). Half
+# of that leaves room for a second copy of the app while a new version starts.
+GAP_SECONDS = 0.2
 UNSAFE = re.compile(r"[\x00-\x1f\x7f<>\"\\]")
 
 
@@ -25,6 +28,13 @@ class ResendMailer:
     def __init__(self, *, api_key: str, sender: str) -> None:
         resend.api_key = api_key  # the SDK keeps its key globally
         self._sender = sender
+        self._next = 0.0
+
+    async def _take_turn(self) -> None:
+        now = asyncio.get_running_loop().time()
+        turn = max(now, self._next)
+        self._next = turn + GAP_SECONDS
+        await asyncio.sleep(turn - now)
 
     async def send(
         self,
@@ -58,6 +68,7 @@ class ResendMailer:
         options: resend.Emails.SendOptions = {}
         if idempotency_key:
             options["idempotency_key"] = idempotency_key
+        await self._take_turn()
         await asyncio.to_thread(resend.Emails.send, params, options)
 
     async def send_many(
@@ -93,5 +104,6 @@ class ResendMailer:
             "idempotency_key": idempotency_key,
             "batch_validation": "permissive",
         }
+        await self._take_turn()
         answer = await asyncio.to_thread(resend.Batch.send, params, options)
         return {error["index"] for error in answer.get("errors") or []}

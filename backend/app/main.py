@@ -6,7 +6,6 @@ from contextlib import asynccontextmanager, suppress
 
 from fastapi import APIRouter, Depends, FastAPI
 
-from app import legal
 from app.api import (
     answering,
     appointments,
@@ -49,12 +48,11 @@ from app.auth.dependencies import require_same_origin
 from app.config import Settings, get_settings
 from app.dependencies import Resources, build_alerts
 from app.errors import register_error_handlers
-from app.services.spending import Limits
 from app.utils.logging import configure_logging
 from app.utils.middleware import BodyLimitMiddleware, RequestContextMiddleware
 from app.utils.pauses import PauseWatch
 from app.web import serve_frontend
-from app.workers.outbox import OutboxWorker, build_mailer
+from app.workers.outbox import AT_ONCE_IN_API, build_worker
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -69,22 +67,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         pauses = PauseWatch()
         pauses.start()
         if settings.worker_in_api and resources.database:
-            outbox = OutboxWorker(
-                resources.database,
-                build_mailer(settings),
-                settings.origin,
-                lambda: resources.model,
-                Limits.from_settings(settings),
-                resources.embedder,
-                calendars=resources.calendars,
-                billing=resources.billing,
-                card_payments=resources.card_payments,
-                quickbooks=resources.quickbooks,
-                zapier=resources.zapier,
-                calls=resources.calls if resources.outbound else None,
-                buying=resources.buying,
-                signature=legal.signature(settings),
-            )
+            outbox = build_worker(resources, settings, at_once=AT_ONCE_IN_API)
             worker = asyncio.create_task(outbox.run())
         try:
             yield

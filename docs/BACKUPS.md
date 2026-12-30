@@ -86,11 +86,11 @@ Before the app uses it, read "Before the app starts on it" below.
 
 A backup remembers jobs that were waiting then, and some have been done since. The restore lists them by kind. Starting the app does them, **perhaps for a second time**, and that includes emails.
 
-1. Set `WORKER_IN_API=false` on `app` before it uses the restored database.
+1. Set `WORKER_IN_API=false` on `app` before it uses the restored database. If `worker` is a service of its own, stop that instead.
 2. Look through the waiting jobs. Mark those already done as `done`.
 3. Compare subscriptions and payments with Stripe, whose record counts. The hourly check brings ours up to date once the worker runs.
 4. Anyone erased, unsubscribed or who withdrew consent since the backup is back as before. Repeat those changes before sending anything. A business that was being deleted is erased by itself once its date has passed; one erased since the backup is back **with the earlier date**, so the first hourly sweep erases it again. One that was open in the backup and deleted since must be deleted again by hand: the log line `business_erased` has its id.
-5. Set `WORKER_IN_API=true`.
+5. Set `WORKER_IN_API=true`, or start `worker` again.
 
 ## Restores that have been tried
 

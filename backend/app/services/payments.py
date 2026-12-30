@@ -439,7 +439,12 @@ async def check(database: Database, provider: BillingProvider | None, tenant_id:
         await sync(database, provider, tenant_id)
     async with database.tenant_session(tenant_id) as session:
         now = await plans.overview(session)
-        if now.standing == "unpaid" and now.works_until:
+        # Told once: the finished email's record sees to that, but it isn't kept for good.
+        if (
+            now.standing == "unpaid"
+            and now.works_until
+            and datetime.now(UTC) - now.works_until < outbox.KEEP_FINISHED / 2
+        ):
             await _write_owners(session, tenant_id, "paused", key=now.works_until.isoformat())
 
 

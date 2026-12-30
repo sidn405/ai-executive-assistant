@@ -85,7 +85,7 @@ Open <http://localhost:5173>. API documentation is at <http://localhost:8000/api
 
 Locally, no email is sent. Confirmation and reset links appear at <http://localhost:5173/dev/outbox>.
 
-The local `.env` runs the mail worker inside the API (`WORKER_IN_API=true`). To run it separately: `cd backend && uv run python -m app.workers`.
+The local `.env` runs background jobs inside the API (`WORKER_IN_API=true`). To run it separately: `cd backend && uv run python -m app.workers`.
 
 Run the tests. The backend tests rebuild the `vea_test` database each time and never touch `vea_dev`:
 

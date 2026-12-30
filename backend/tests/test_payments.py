@@ -424,6 +424,11 @@ async def test_a_declined_renewal_allows_five_days_then_only_messages(
     assert [e["subject"] for e in await letters(auth, buyer)][1:] == [
         "[MOCK] Your assistant is paused"
     ]
+    # Much later, when the record of that email has been cleared away.
+    await declined(60 * DAY)
+    await auth.worker.clean_up()
+    await work(auth)
+    assert len(await letters(auth, buyer)) == 2
 
     says_now(provider, buyer, status="active")  # the card was updated
     await notify(auth, buyer)

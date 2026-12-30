@@ -20,6 +20,10 @@ class Database:
             pool_size=pool_size,
             max_overflow=max_overflow,
             hide_parameters=True,  # keeps customer data out of exceptions and logs
+            # Never keep a query's plan on the connection. Row-level security makes the best plan
+            # depend on the business: one kept from a small business took a large one's customer
+            # list from 0.02 to 2.1 seconds (docs/LOAD_TEST.md).
+            connect_args={"prepared_statement_cache_size": 0},
         )
         self._sessions = async_sessionmaker(self._engine, expire_on_commit=False)
 

@@ -547,6 +547,12 @@ async def _may_run(access: Access, automation: Automation, *, plans_on: bool) ->
         raise _Skip("The automation was turned off.")
     if not (await included(access, plans_on=plans_on)).allowed:
         raise _Skip("Your plan doesn't include automations, or isn't active.")
+    # Counted one at a time, or runs at the same moment would all pass the limit.
+    await access.session.execute(
+        select(
+            func.pg_advisory_xact_lock(func.hashtextextended(f"automations:{access.tenant_id}", 0))
+        )
+    )
     done = await access.session.scalar(
         select(func.count()).where(
             AutomationRun.status == "done",

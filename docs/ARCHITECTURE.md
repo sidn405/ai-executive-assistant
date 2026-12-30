@@ -36,7 +36,7 @@ the telephony WebSocket handler can run as a third process from the same image.
 | D1 | Shared database and schema, with PostgreSQL row-level security (RLS) | A forgotten `WHERE` clause cannot leak another business's data. See [DATABASE.md](DATABASE.md) |
 | D2 | Opaque server-side sessions in an `HttpOnly` cookie, not JWTs | Immediate revocation on suspension, password reset or logout. No token is readable by JavaScript |
 | D3 | Browser sees a single origin | `SameSite` cookies work and no CORS policy is needed |
-| D4 | Background work starts as a row in a Postgres outbox, in the same transaction as the change that caused it. The worker checks for work every second | Work is never lost, and nothing depends on Redis to deliver it |
+| D4 | Background work starts as a row in a Postgres outbox, in the same transaction as the change that caused it. The worker checks for work every second and does up to ten jobs at once (three when it runs inside the API) | Work is never lost, and nothing depends on Redis to deliver it |
 | D5 | Claude runs through the Messages API with our own tool loop | Every tool call must pass our permission, approval and audit checks, and telephone turns need token streaming. Anthropic's hosted Managed Agents would move that loop outside our control |
 | D6 | Models are configured per route, all defaulting to `claude-opus-5-5` with an explicit `effort` | Cheaper or faster models are a measured change per route, not a rewrite |
 | D7 | Retrieval combines Postgres full-text search with Voyage AI vectors, and falls back to words alone | Anthropic has no embeddings endpoint, so vectors need another vendor (§7) |
@@ -441,6 +441,15 @@ the change does. The work is done later by the worker, and a slow or broken serv
 - **Buying is a job,** so that the owner doesn't wait on Twilio. The number is named after its row (`Bought by the app ...`). A retry looks for that name first, so a lost answer never buys twice. After the last try, whatever was bought is given back. If that fails too, the number stays held and counted, and the job shows as failed.
 - **Giving back** touches only a number with that name, so one bought by hand is never lost. It happens when a business is erased and when the operator runs `release-number`.
 - **Voice samples** are recordings in `frontend/src/assets/voices/`, `female.mp3` and `male.mp3`. The page offers only those that are there. They come from one real call in the voices named in `integrations/twilio/voices.py`: change a voice there and its recording needs making again. Twilio only records a call that a real phone answers.
+
+## 7k. Many at once (step 5.7)
+
+- **Jobs side by side.** One business's jobs can run at the same moment, so a job that counts before it acts takes a lock for that business first
+  (`pg_advisory_xact_lock`). Kinds that can't share something outside, a calendar or a QuickBooks company, are handed out one at a time.
+- **Stopping.** The worker takes no more jobs and finishes those in hand. One that is cut short is done again once its two minutes are up.
+- **Emails** leave the app at most five a second, half of what Resend accepts.
+- **No kept query plans.** Row-level security makes the best plan depend on the business, so connections keep none.
+- Figures, and how to repeat them: [LOAD_TEST.md](LOAD_TEST.md).
 
 ## 8. Security baseline
 

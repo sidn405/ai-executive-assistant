@@ -237,6 +237,9 @@ class Settings(BaseSettings):
                 problems.append(f"fault switches are refused in production: {self.faults}")
             if not (self.operator_name and self.operator_address and self.contact_email):
                 problems.append("OPERATOR_NAME, OPERATOR_ADDRESS and CONTACT_EMAIL are required")
+            if not self.client_ip_header:
+                # Every visitor would seem to be the proxy, and share one limit on sign-ins.
+                problems.append("CLIENT_IP_HEADER is required")
             if self.terms_are_draft:
                 problems.append(
                     f"draft terms are refused in production: once a lawyer has approved version "

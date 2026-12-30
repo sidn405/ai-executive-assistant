@@ -500,7 +500,7 @@ async def test_work_is_recovered_when_a_worker_dies(auth: Auth, owner: AsyncConn
     await auth.emails("nobody")
     email = new_email()
     await register(auth.browser(), email)
-    lost = await auth.worker._claim()
+    lost = await auth.worker._claim(5)
     assert len(lost) == 1
     assert await auth.worker.run_once() == 0  # still leased to the lost worker
     await make_due(owner)
@@ -513,7 +513,7 @@ async def test_concurrent_workers_do_not_share_events(auth: Auth) -> None:
     await auth.emails("nobody")
     for _ in range(6):
         await register(auth.browser(), new_email())
-    claims = await asyncio.gather(*(auth.worker._claim() for _ in range(4)))
+    claims = await asyncio.gather(*(auth.worker._claim(5) for _ in range(4)))
     ids = [event.id for claim in claims for event in claim]
     assert len(ids) == len(set(ids)) == 6
 
