@@ -94,6 +94,7 @@ OWNER_FUNCTIONS = {
     "request_calendar_sync",
     "finish_outbox_event",
     "overdue_outbox_events",  # only a count
+    "forget_finished_work",  # only a count
     "bought_numbers",  # likewise
     "platform_businesses",  # both refuse a session the operator hasn't unlocked, and log
     "platform_change_plan",
@@ -813,3 +814,18 @@ async def test_generated_ids_and_defaults(database: Database) -> None:
         await session.flush()
         assert assistant.id.version == 7
         assert assistant.personality == "professional"
+
+
+async def test_no_plan_made_for_one_business_is_kept_for_another(database: Database) -> None:
+    """A plan that suits a small business can be a hundred times slower for a large one."""
+    for _ in range(8):  # PostgreSQL considers keeping one after five
+        async with database.tenant_session(uuid4()) as session:
+            await session.execute(select(Service).limit(5))
+    async with database.system_session() as session:
+        kept = await session.scalar(
+            text(
+                "SELECT count(*) FROM pg_prepared_statements "
+                "WHERE statement LIKE 'SELECT services.%'"
+            )
+        )
+    assert kept == 0

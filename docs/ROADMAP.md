@@ -65,7 +65,7 @@ A staging test copy was brought forward at the owner's request ([DEPLOYMENT.md](
 
 - [x] A backup has been restored and verified, with the time recorded ([BACKUPS.md](BACKUPS.md), 28 December 2026)
 - [ ] Security review has no open high or critical findings
-- [ ] Target concurrent calls sustained within the latency target
+- [x] Target concurrent calls sustained within the latency target (20 for 30 minutes, 30 December 2026, with a pretend Claude at an assumed speed: [LOAD_TEST.md](LOAD_TEST.md))
 - [ ] A non-technical tester completes onboarding unaided
 - [ ] Counsel has reviewed call, recording, texting and privacy terms
 
@@ -73,9 +73,9 @@ Steps, decisions and what only the owner can do: [PHASE_5.md](PHASE_5.md).
 
 Carried here from earlier steps:
 
-- Tell uvicorn which proxy to trust (`FORWARDED_ALLOW_IPS`). Until then every visitor behind the proxy shares one address, and so one rate limit
-- Run `python -m app.workers` as its own service with `WORKER_IN_API=false`
-- Delete finished outbox rows on a schedule. Their contents are already erased when they finish
+- ~~Tell the app each visitor's real address~~ Done: `CLIENT_IP_HEADER`, which production requires. `FORWARDED_ALLOW_IPS` isn't needed
+- Run `python -m app.workers` as its own service with `WORKER_IN_API=false`. Built and tested in step 5.7; adding the service waits for the owner ([DEPLOYMENT.md](DEPLOYMENT.md))
+- ~~Delete finished outbox rows on a schedule~~ Done in step 5.7: after 90 days
 
 ## Requirements map
 

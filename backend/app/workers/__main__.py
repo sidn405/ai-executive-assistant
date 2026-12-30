@@ -1,47 +1,45 @@
-"""Run with: uv run python -m app.workers"""
+"""Background jobs, in a service of their own. Run with: uv run python -m app.workers
+
+It needs the same settings as the API. Several may run at once.
+"""
 
 import asyncio
+import signal
+from contextlib import suppress
 
-from app import legal
-from app.config import get_settings
+import structlog
+
+from app.config import Settings, get_settings
 from app.dependencies import Resources, build_alerts
-from app.services.spending import Limits
 from app.utils.logging import configure_logging
-from app.workers.outbox import OutboxWorker, build_mailer
+from app.utils.pauses import PauseWatch
+from app.workers.outbox import EVENT_TIMEOUT_SECONDS, build_worker
+
+log = structlog.get_logger()
 
 
-async def main() -> None:
-    settings = get_settings()
+async def main(settings: Settings) -> None:
     alerts = build_alerts(settings)
     configure_logging(alerts)
     resources = Resources.from_settings(settings)
-    if resources.database is None:
-        raise SystemExit("DATABASE_URL is required")
+    pauses = PauseWatch()
+    # A deploy stops the old copy with SIGTERM. It takes no more jobs and finishes those it has.
+    worker = build_worker(resources, settings, stop_seconds=EVENT_TIMEOUT_SECONDS)
+    running = asyncio.create_task(worker.run())
+    for number in (signal.SIGTERM, signal.SIGINT):
+        asyncio.get_running_loop().add_signal_handler(number, running.cancel)
+    pauses.start()
+    log.info("worker_started")
     try:
-        await OutboxWorker(
-            resources.database,
-            build_mailer(settings),
-            settings.origin,
-            lambda: resources.model,
-            Limits.from_settings(settings),
-            resources.embedder,
-            calendars=resources.calendars,
-            billing=resources.billing,
-            card_payments=resources.card_payments,
-            quickbooks=resources.quickbooks,
-            zapier=resources.zapier,
-            calls=resources.calls if resources.outbound else None,
-            buying=resources.buying,
-            signature=legal.signature(settings),
-        ).run()
+        with suppress(asyncio.CancelledError):
+            await running
     finally:
+        log.info("worker_stopped")
+        await pauses.stop()
         await resources.close()
         if alerts:
             await asyncio.to_thread(alerts.close)
 
 
 if __name__ == "__main__":
-    try:
-        asyncio.run(main())
-    except KeyboardInterrupt:
-        pass
+    asyncio.run(main(get_settings()))

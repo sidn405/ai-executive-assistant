@@ -1,5 +1,6 @@
 """Emails to customers: nothing leaves without a person's approval or a rule for its category."""
 
+import asyncio
 from collections.abc import AsyncIterator
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
@@ -343,6 +344,30 @@ async def test_too_many_automatic_emails_in_an_hour_wait_for_the_owner(
     sent = await send(demo, "POST", f"emails/{held['id']}/send", 200)
     assert sent["held_reason"] is None and sent["sent_by_rule"] is False
     assert len(await auth.emails(DANA)) == 3
+
+
+async def test_reminders_made_at_the_same_moment_share_the_limit(
+    auth: Auth, line: Line, demo: Shop, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(customer_emails, "AUTOMATIC_PER_HOUR", 2)
+    dana = await customer(demo)
+    day = next_monday()
+    await rule(demo, "appointment_reminder", "send")
+    booked = [await book(demo, dana, day, hour) for hour in (8, 10, 12, 14)]
+    await asyncio.gather(
+        *(
+            customer_emails.make_reminder(
+                line.database,
+                UUID(demo.id),
+                UUID(b["id"]),
+                datetime.fromisoformat(b["starts_at"]),
+            )
+            for b in booked
+        )
+    )
+    assert len(await auth.emails(DANA)) == 2
+    held = await demo.get("emails")
+    assert [bool(e["held_reason"]) for e in held if e["status"] == "draft"] == [True, True]
 
 
 async def test_the_assistant_drafts_an_email_a_caller_asks_for(

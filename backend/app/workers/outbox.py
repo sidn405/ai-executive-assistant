@@ -11,9 +11,11 @@ from uuid import UUID
 import structlog
 from sqlalchemy import text
 
+from app import legal
 from app.auth.service import delete_expired
 from app.config import Settings
 from app.database import Database
+from app.dependencies import Resources
 from app.integrations.calendars import CalendarProviders
 from app.integrations.mock.mailer import DevOutboxMailer
 from app.integrations.ports import (
@@ -81,6 +83,7 @@ from app.services.outbox import (
     SUPPLY_ORDER,
     TASK_REMINDER,
     ZAPIER_EVENT,
+    forget_finished,
     queue_automations,
     queue_billing_checks,
     queue_briefings,
@@ -94,9 +97,13 @@ from app.utils.alerts import where
 
 log = structlog.get_logger()
 
-BATCH = 5
+# Jobs mostly wait: for Claude to write a summary, or for an email to be taken. Done one at a time,
+# the summaries of 20 calls held up everything behind them for minutes (docs/LOAD_TEST.md).
+AT_ONCE = 10
+AT_ONCE_IN_API = 3  # they share its database connections with live calls
 EVENT_TIMEOUT_SECONDS = 45
-LEASE = timedelta(minutes=5)  # longer than a whole batch can take
+LEASE = timedelta(minutes=2)  # longer than a job can take: after it, another worker tries again
+STOP_SECONDS = 8.0  # how long unfinished jobs get when the process is told to stop
 MAX_ATTEMPTS = 8
 POLL_SECONDS = 1.0
 CLEANUP_SECONDS = 3600.0
@@ -169,6 +176,8 @@ class OutboxWorker:
         calls: CallProvider | None = None,
         buying: numbers.Buying | None = None,
         signature: str = "",
+        at_once: int = AT_ONCE,
+        stop_seconds: float = STOP_SECONDS,
     ) -> None:
         # For what the site itself writes. Not for what a business sends, or is told about its work.
         self._own_mailer = SignedMailer(mailer, signature)
@@ -181,12 +190,23 @@ class OutboxWorker:
         self._quickbooks, self._zapier = quickbooks, zapier
         self._calls = calls  # None: this site calls no customers
         self._buying = buying  # phone numbers
+        self._at_once, self._stop_seconds = at_once, stop_seconds
 
     async def run(self) -> None:
-        """Run until cancelled."""
+        """Run until cancelled. Jobs in progress are then given a moment to finish."""
+        jobs: set[asyncio.Task[None]] = set()
+        try:
+            await self._keep_going(jobs)
+        finally:
+            if jobs:
+                _, unfinished = await asyncio.wait(jobs, timeout=self._stop_seconds)
+                for job in unfinished:  # done again once its lease runs out
+                    job.cancel()
+                await asyncio.gather(*unfinished, return_exceptions=True)
+
+    async def _keep_going(self, jobs: set[asyncio.Task[None]]) -> None:
         next_cleanup = next_calendars = next_briefings = 0.0
         while True:
-            handled = 0
             try:
                 if time.monotonic() >= next_cleanup:
                     await self.clean_up()
@@ -199,20 +219,30 @@ class OutboxWorker:
                     await self.queue_briefings()
                     await self.queue_automations()
                     await self.queue_supplies()
-                handled = await self.run_once()
+                if len(jobs) < self._at_once:
+                    for event in await self._claim(self._at_once - len(jobs)):
+                        job = asyncio.create_task(self._carry_out(event))
+                        jobs.add(job)
+                        job.add_done_callback(jobs.discard)
             except Exception as error:
                 log.error("worker_error", error_type=type(error).__name__, at=where(error))
-            if not handled:
+            if len(jobs) == self._at_once:  # so that the next one waits for nothing but a place
+                await asyncio.wait(jobs, timeout=POLL_SECONDS, return_when=asyncio.FIRST_COMPLETED)
+            else:
                 await asyncio.sleep(POLL_SECONDS)
 
     async def clean_up(self) -> None:
         """Hourly: expired sign-in data, what callers said once its time is up, businesses
-        whose 30 days are over, and a check of each plan's usage and payment."""
+        whose 30 days are over, a check of each plan's usage and payment, and old job records."""
         await delete_expired(self._database)
         await erase_expired_transcripts(self._database)
         await leaving.queue_erasures(self._database)
         async with self._database.system_session() as session:
             await queue_billing_checks(session)
+        async with self._database.system_session() as session:
+            forgotten = await forget_finished(session, datetime.now(UTC))
+        if forgotten:
+            log.info("finished_work_forgotten", records=forgotten)
         if self._embedder:  # documents uploaded while embeddings were off, or by another model
             async with self._database.system_session() as session:
                 queued = await queue_missing_embeddings(session, self._embedder.model)
@@ -237,11 +267,17 @@ class OutboxWorker:
             await queue_supplies(session, datetime.now(UTC))
 
     async def run_once(self) -> int:
-        events = await self._claim()
-        for event in events:
-            error = await self._attempt(event)
-            await self._finish(event, error)
+        """The jobs that are due now, for tests and the checks on the real Claude."""
+        events = await self._claim(self._at_once)
+        await asyncio.gather(*(self._carry_out(event) for event in events))
         return len(events)
+
+    async def _carry_out(self, event: Event) -> None:
+        error = await self._attempt(event)
+        try:
+            await self._finish(event, error)
+        except Exception as problem:  # done again once its lease runs out
+            log.error("worker_error", error_type=type(problem).__name__, at=where(problem))
 
     async def _attempt(self, event: Event) -> str | None:
         try:
@@ -500,11 +536,11 @@ class OutboxWorker:
             return None
         return card_payments.PayLinks(self._origin, self._card_payments.mode)
 
-    async def _claim(self) -> list[Event]:
+    async def _claim(self, most: int) -> list[Event]:
         async with self._database.system_session() as session:
             rows = await session.execute(
                 text("SELECT * FROM claim_outbox_events(:batch, :lease, :max_attempts)"),
-                {"batch": BATCH, "lease": LEASE, "max_attempts": MAX_ATTEMPTS},
+                {"batch": most, "lease": LEASE, "max_attempts": MAX_ATTEMPTS},
             )
             return [Event(**row) for row in rows.mappings()]
 
@@ -519,3 +555,32 @@ class OutboxWorker:
                     "error": error,
                 },
             )
+
+
+def build_worker(
+    resources: Resources,
+    settings: Settings,
+    *,
+    at_once: int = AT_ONCE,
+    stop_seconds: float = STOP_SECONDS,
+) -> OutboxWorker:
+    if resources.database is None:
+        raise SystemExit("DATABASE_URL is required")
+    return OutboxWorker(
+        resources.database,
+        build_mailer(settings),
+        settings.origin,
+        lambda: resources.model,
+        Limits.from_settings(settings),
+        resources.embedder,
+        calendars=resources.calendars,
+        billing=resources.billing,
+        card_payments=resources.card_payments,
+        quickbooks=resources.quickbooks,
+        zapier=resources.zapier,
+        calls=resources.calls if resources.outbound else None,
+        buying=resources.buying,
+        signature=legal.signature(settings),
+        at_once=at_once,
+        stop_seconds=stop_seconds,
+    )

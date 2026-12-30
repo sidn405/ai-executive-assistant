@@ -23,6 +23,7 @@ PRODUCTION: dict[str, Any] = {
     "operator_address": "1 Example Street, Springfield",
     "contact_email": "help@example.com",
     "terms_approved": TERMS_VERSION,
+    "client_ip_header": "X-Real-IP",
 }
 
 STRIPE: dict[str, Any] = {
@@ -43,6 +44,7 @@ def test_complete_production_settings_are_accepted() -> None:
     ("change", "message"),
     [
         ({"llm_provider": "mock"}, "mocks are refused"),
+        ({"client_ip_header": None}, "CLIENT_IP_HEADER is required"),
         ({"mail_provider": "mock"}, "mocks are refused"),
         ({"public_app_url": "http://app.example.com"}, "https"),
         ({"other_app_urls": "https://old.example.com, http://b.example.com"}, "OTHER_APP_URLS"),

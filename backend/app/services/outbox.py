@@ -42,6 +42,10 @@ NUMBER_PURCHASE = "number_purchase"  # a phone number an owner picked
 OUTBOUND_CALL = "outbound_call"  # an approved call to a customer, at its time
 # The caller's last words can still be being stored when Twilio reports the end of the call.
 SUMMARY_DELAY = timedelta(seconds=15)
+# A finished job's record stops the same work being queued twice, so it has to outlast every way
+# that can happen. The longest is a payment notice, which Stripe can send again for 30 days.
+KEEP_FINISHED = timedelta(days=90)
+FORGET_AT_ONCE = 10_000  # each hour
 AccountEmailPurpose = Literal[
     "verify",
     "reset",
@@ -374,6 +378,12 @@ async def queue_missing_embeddings(session: AsyncSession, model: str) -> int:
 async def queue_calendar_syncs(session: AsyncSession) -> int:
     """Across businesses: a sync for each connected calendar, unless one is already queued."""
     return int(await session.scalar(select(func.queue_calendar_syncs())) or 0)
+
+
+async def forget_finished(session: AsyncSession, now: datetime) -> int:
+    """Across businesses: records of jobs that were done, and of providers' requests, once old."""
+    query = select(func.forget_finished_work(now - KEEP_FINISHED, FORGET_AT_ONCE))
+    return int(await session.scalar(query) or 0)
 
 
 async def _add(session: AsyncSession, kind: str, payload: dict[str, Any]) -> None:

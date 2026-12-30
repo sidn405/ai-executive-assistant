@@ -34,7 +34,7 @@ Labels at Sentry change; these are from its documentation on 28 December 2026.
 |---|---|---|
 | A report | `test-alert`, above | An email |
 | A stopped app | Change the uptime monitor's URL, not only its name, to `/api/v1/health/nothing-here` for five minutes, then back. Do it twice: the second time tests the "regresses" trigger. This stops nothing | An email each time, then one that it is over |
-| A stuck job | `WORKER_IN_API=false` on **app**, at a quiet time. Then ask for a password email, as the regular jobs aren't queued while it is off. Wait 20 minutes from then. Emails wait until it is `true` again | An email that the address fails. Once it is `true`, the password email |
+| A stuck job | `WORKER_IN_API=false` on **app**, at a quiet time (or stop **worker**, once it is a service of its own). Then ask for a password email, as the regular jobs aren't queued while it is off. Wait 20 minutes from then. Emails wait until it is `true` again | An email that the address fails. Once it is `true`, the password email |
 | A missed backup | At Sentry, move the time of `nightly-backup` to a few minutes from now (UTC), with a 1 minute grace period. The next real backup puts both back | An email a few minutes after that time |
 
 All four were tried on the live site on 28 and 29 December 2026. In the stuck-job trial the address failed as it should, but no email came, most likely because the alert had only the "new issue" trigger and an earlier trial had used that up. With the second trigger added, a repeat of the stopped-app trial was emailed. It is the same monitor and alert, so the stuck job wasn't tried again.
