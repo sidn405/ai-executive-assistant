@@ -76,7 +76,7 @@ class Settings(BaseSettings):
     # What Twilio plays to callers of a bought number when this site is down.
     twilio_fallback_url: str | None = None
 
-    # Calls to customers. Off until the owner of the site has had the safeguards checked by counsel.
+    # Calls to customers. Off until the owner of the site switches them on.
     outbound_calls: bool = False
 
     # Refuses new passwords found in known data breaches. Sends Have I Been Pwned the first 5
@@ -125,7 +125,7 @@ class Settings(BaseSettings):
     operator_name: str | None = Field(default=None, max_length=200)
     operator_address: str | None = Field(default=None, max_length=300)
     contact_email: str | None = None
-    # The TERMS_VERSION a lawyer has approved. Any other version is shown as a draft.
+    # The TERMS_VERSION the owner of the site has approved. Any other version is shown as a draft.
     terms_approved: str | None = None
 
     # Set in the deployed image: the built frontend, served from the same origin.
@@ -242,7 +242,7 @@ class Settings(BaseSettings):
                 problems.append("CLIENT_IP_HEADER is required")
             if self.terms_are_draft:
                 problems.append(
-                    f"draft terms are refused in production: once a lawyer has approved version "
+                    f"draft terms are refused in production: once you approve version "
                     f"{TERMS_VERSION}, set TERMS_APPROVED to it"
                 )
         if self.app_env in ("staging", "production"):

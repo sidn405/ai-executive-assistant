@@ -1082,7 +1082,7 @@ test("a legal page shows its version, that it is a draft, and its text", async (
   open("/privacy");
   expect(await screen.findByRole("heading", { level: 1, name: "Privacy policy" })).toBeTruthy();
   expect(screen.getByText("Version of January 1, 2027")).toBeTruthy();
-  expect(screen.getByText(/A lawyer hasn’t checked this yet/)).toBeTruthy();
+  expect(screen.getByText(/This may change before the service opens/)).toBeTruthy();
   expect(screen.getByText("bold").tagName).toBe("STRONG");
   expect(screen.getByRole("link", { name: "refund link" }).getAttribute("href")).toBe("/refunds");
   expect(screen.getByRole("heading", { level: 2, name: "A heading" })).toBeTruthy();
@@ -1875,6 +1875,29 @@ test("a page that breaks says so and leaves the menu working", async () => {
   expect(await screen.findByText("Closed now")).toBeTruthy();
   expect(screen.queryByText(/Something went wrong/)).toBeNull();
   vi.mocked(console.error).mockRestore();
+});
+
+test("an invoice says how far a disputed payment has got, and when to answer", async () => {
+  const payment = { mode: "live", amount_cents: 24000, fee_cents: 240, refunded_cents: 0, currency: "USD", disputed: false, unexpected: false, paid_at: "2027-01-02T10:00:00Z", dispute: null, answer_by: null };
+  const by = "2027-01-08T18:00:00Z";
+  for (const [now, says] of [
+    [{ dispute: "asked", answer_by: by }, /No money was taken back. Answer by January 8, 2027/],
+    [{ dispute: "asked" }, /asked about this payment. No money was taken back/],
+    [{ dispute: "open", disputed: true, answer_by: by }, /Answer by January 8, 2027 .*or the money is lost/],
+    [{ dispute: "waiting", disputed: true }, /has your answer/],
+    [{ dispute: "lost", disputed: true }, /decided for the customer/],
+    [{ dispute: "won" }, /decided in your favor/],
+    [{ refunded_cents: 5000 }, /\$50.00 refunded. The site fee isn’t returned/],
+  ] as const) {
+    serve({
+      "GET /documents/d1": () => Response.json({ ...aDraft, kind: "invoice", number: "INV-0001", source: "manual", status: "paid", paid_online: true, issued_on: "2027-01-02", paid_on: "2027-01-02" }),
+      "GET /documents/d1/payments": () => Response.json({ pay_url: null, payments: [{ ...payment, ...now }] }),
+      "GET /documents/settings": () => Response.json(options),
+    });
+    open("/quotes/d1");
+    expect(await screen.findByText(says)).toBeTruthy();
+    cleanup();
+  }
 });
 
 test("a card payment shows on the open invoice, and in the list, without a reload", async () => {

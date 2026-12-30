@@ -6,6 +6,7 @@ passes through the site's; the site's share is taken as an application fee.
 """
 
 import json
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 from uuid import UUID
@@ -18,6 +19,7 @@ from app.integrations.ports import (
     BillingError,
     CardNotice,
     CardPayment,
+    Dispute,
     InvalidSignature,
 )
 from app.integrations.stripe.billing import _errors
@@ -39,8 +41,18 @@ PAYMENT = {
     "charge.dispute.updated",
     "charge.dispute.closed",
 }
-# Disputes in which the customer's bank has the money, or may be about to.
-HELD = {"needs_response", "under_review", "lost"}
+# How far a dispute has got, the most pressing first. One Stripe closed or prevented is left out.
+DISPUTES: dict[str, Dispute] = {
+    "needs_response": "open",
+    "appeal_needs_response": "open",
+    "warning_needs_response": "asked",
+    "under_review": "waiting",
+    "appeal_under_review": "waiting",
+    "warning_under_review": "asked",
+    "lost": "lost",
+    "won": "won",
+}
+HELD = {"open", "waiting", "lost"}  # the customer's bank has the money
 OPEN_FOR = timedelta(hours=1)  # Stripe allows 30 minutes to 24 hours
 
 
@@ -187,14 +199,28 @@ class StripeConnect:
             charge = intent.latest_charge if isinstance(intent, stripe.PaymentIntent) else None
             if found.status != "paid" or not isinstance(charge, stripe.Charge):
                 return found
-            held = False
+            disputes: list[stripe.Dispute] = []
             if charge.disputed and found.payment_id:
-                disputes = await self._client.v1.disputes.list_async(
+                listed = await self._client.v1.disputes.list_async(
                     {"payment_intent": found.payment_id, "limit": 100},
                     {"stripe_account": account_id},
                 )
-                held = any(d.status in HELD for d in disputes.data)
-        return _read(session, refunded=charge.amount_refunded, disputed=held)
+                order = list(DISPUTES)
+                disputes = sorted(
+                    (d for d in listed.data if d.status in DISPUTES),
+                    key=lambda d: order.index(d.status),
+                )
+        found = replace(found, refunded_cents=charge.amount_refunded)
+        if not disputes:
+            return found
+        first = disputes[0]
+        due = first.evidence_details.due_by if first.status.endswith("needs_response") else None
+        return replace(
+            found,
+            disputed=any(DISPUTES[d.status] in HELD for d in disputes),
+            dispute=DISPUTES[first.status],
+            answer_by=datetime.fromtimestamp(due, UTC) if due else None,
+        )
 
     async def expire(self, account_id: str, session_id: str) -> None:
         async with _errors("expire_payment"):
@@ -206,9 +232,7 @@ class StripeConnect:
                 log.info("payment_page_already_closed")  # paid or expired: asked for next
 
 
-def _read(
-    session: stripe.checkout.Session, *, refunded: int = 0, disputed: bool = False
-) -> CardPayment:
+def _read(session: stripe.checkout.Session) -> CardPayment:
     status: Literal["open", "processing", "paid", "expired"]
     if session.payment_status == "paid":
         status = "paid"
@@ -226,6 +250,4 @@ def _read(
         amount_cents=session.amount_total or 0,
         currency=(session.currency or "").upper(),
         payment_id=intent.id if isinstance(intent, stripe.PaymentIntent) else intent,
-        refunded_cents=refunded,
-        disputed=disputed,
     )

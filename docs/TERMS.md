@@ -1,7 +1,7 @@
 # Terms, privacy, refunds and contact
 
 The pages `/terms`, `/privacy`, `/refunds` and `/contact` are open to everyone. The text is in `backend/app/legal/`, one Markdown file each.
-It was written from what the app does, **by software and not by a lawyer**, and every page says it is a draft until one has approved it.
+It was written from what the app does, **by software and not by a lawyer**, and every page says it is a draft until the owner of the site has approved it.
 
 ## Settings
 
@@ -10,7 +10,7 @@ It was written from what the app does, **by software and not by a lawyer**, and 
 | `OPERATOR_NAME` | The person or company that runs the site |
 | `OPERATOR_ADDRESS` | Its postal address, on one line |
 | `CONTACT_EMAIL` | Where people write for help |
-| `TERMS_APPROVED` | The version a lawyer has approved, such as `2027-01-31`. Leave it out until then |
+| `TERMS_APPROVED` | The version the owner of the site has approved, such as `2027-01-31`. Leave it out until then |
 
 The first three are public: they are on these pages and at the end of the site's own emails (accounts, invitations, billing, closing a business). They are settings so that they
 aren't in this repository. Emails a business sends to its customers don't carry them. Set all three on **app**, and on the worker once it is a service of its own (5.7).
@@ -25,7 +25,7 @@ Without them the pages show a blank such as [company name]. With `APP_ENV=produc
 Who agreed to which version, and when, is in `terms_agreements`. It is deleted with the account. The question is asked by the pages, not by the API, and a business's calls
 are answered meanwhile.
 
-## For the lawyer
+## Open points for the owner to decide
 
 1. Is the liability limit (12 months of fees), the warranty wording and the promise to cover claims right for this business and its state?
 2. State law and courts are named only through the postal address. Should there be arbitration, or a waiver of class actions?

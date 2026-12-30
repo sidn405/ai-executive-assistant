@@ -3,7 +3,7 @@
 import asyncio
 import json
 from collections.abc import AsyncIterator
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -219,6 +219,69 @@ async def test_refunds_and_disputes_leave_revenue(
     await card_payments.sync(line.database, provider, UUID(demo.id), about)
     assert (await demo.get(f"documents/{invoice}"))["status"] == "paid"
     assert [r.status for r in await rows(line, demo)] == ["paid"]
+
+
+async def test_owners_are_told_about_disputes_and_failed_refunds(
+    auth: Auth, line: Line, demo: Shop, visitor: AsyncClient, provider: MockCardPayments
+) -> None:
+    await connect(demo)
+    invoice, token = await issued(demo)
+    await pay(visitor, "start", token)
+    [session_id] = provider.payments
+    payment_id = provider.pay(session_id)
+    await pay(visitor, "view", token, check=True)
+    owner = await owner_email(demo)
+    seen = len(await auth.emails(owner))
+
+    async def news(**now: Any) -> list[tuple[str, str]]:
+        """Said twice, as Stripe may: an owner hears it once."""
+        nonlocal seen
+        provider.change(session_id, **now)
+        await notice(line, provider, payment_id=payment_id)
+        await notice(line, provider, payment_id=payment_id)
+        every = await auth.emails(owner)
+        fresh, seen = every[seen:], len(every)
+        return [(m["subject"], m["text"]) for m in fresh]
+
+    due = datetime(2027, 1, 9, 5, 30, tzinfo=UTC)  # still the 8th in Chicago
+    [(subject, text)] = await news(dispute="asked", answer_by=due)
+    assert "asking about invoice" in subject and "No money has been taken back" in text
+    assert "Friday, January 8, 2027" in text and "No real money moved" in text
+    assert await news(answer_by=None) == []  # answered
+
+    [(subject, text)] = await news(dispute="open", disputed=True, answer_by=due)
+    assert "is disputing invoice" in subject and "$240.00" in text
+    assert "Friday, January 8, 2027" in text and f"/quotes/{invoice}" in text
+    [shown] = (await demo.get(f"documents/{invoice}/payments"))["payments"]
+    assert (shown["dispute"], shown["disputed"]) == ("open", True)
+    assert datetime.fromisoformat(shown["answer_by"]) == due
+
+    assert await news(dispute="waiting", answer_by=None) == []
+    [(subject, _)] = await news(dispute="lost")
+    assert "was lost" in subject
+    [(subject, _)] = await news(dispute="won", disputed=False)
+    assert "You won" in subject
+
+    assert await news(refunded_cents=9000) == []  # the owner's own doing
+    [(subject, text)] = await news(refunded_cents=4000)
+    assert "refund" in subject and "failed" in subject and "$50.00" in text
+
+
+async def test_an_email_about_a_dispute_that_moved_on_is_not_sent(
+    auth: Auth, line: Line, demo: Shop, visitor: AsyncClient, provider: MockCardPayments
+) -> None:
+    await connect(demo)
+    _, token = await issued(demo)
+    await pay(visitor, "start", token)
+    [session_id] = provider.payments
+    provider.pay(session_id)
+    about = {"session_id": session_id}
+    for now in ("open", "waiting"):  # answered before the first email went out
+        provider.change(session_id, dispute=now, disputed=True)
+        await card_payments.sync(line.database, provider, UUID(demo.id), about)
+    subjects = [m["subject"] for m in await auth.emails(await owner_email(demo))]
+    assert any("was paid" in s for s in subjects)
+    assert not any("disput" in s for s in subjects)
 
 
 async def test_closing_an_invoice_closes_the_customers_page(

@@ -67,6 +67,7 @@ class InvoicePayment(Updated, TenantOwned, Base):
         UniqueConstraint("session_id"),
         one_of("mode", *MODES),
         one_of("status", "open", "processing", "paid", "expired"),
+        one_of("dispute", "asked", "open", "waiting", "lost", "won"),
         CheckConstraint("(status = 'paid') = (paid_at IS NOT NULL)", name="paid_at"),
         CheckConstraint("amount_cents > 0", name="amount"),
         CheckConstraint("fee_cents >= 0 AND fee_cents < amount_cents", name="fee"),
@@ -86,6 +87,8 @@ class InvoicePayment(Updated, TenantOwned, Base):
     fee_cents: Mapped[int] = mapped_column(BigInteger)  # the site's share
     refunded_cents: Mapped[int] = mapped_column(BigInteger, server_default="0")
     disputed: Mapped[bool] = mapped_column(server_default=false())  # the bank holds or took it back
+    dispute: Mapped[str | None]  # how far it has got; one that was "asked" moves no money
+    answer_by: Mapped[datetime | None]  # while the bank waits for the business
     # Paid although the invoice was already marked paid or void: the owner may owe a refund.
     unexpected: Mapped[bool] = mapped_column(server_default=false())
     paid_at: Mapped[datetime | None]

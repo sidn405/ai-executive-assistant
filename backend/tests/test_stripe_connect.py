@@ -3,6 +3,7 @@
 import json
 import time
 from collections.abc import AsyncIterator
+from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import parse_qs
 from uuid import uuid4
@@ -130,6 +131,15 @@ async def test_the_page_is_made_in_the_businesses_account_with_the_sites_share(
     assert 3500 < int(sent["expires_at"]) - time.time() <= 3600
 
 
+def dispute(status: str, due_by: int | None) -> dict[str, Any]:
+    return {
+        "id": "dp_1",
+        "object": "dispute",
+        "status": status,
+        "evidence_details": {"due_by": due_by},
+    }
+
+
 async def test_what_became_of_a_payment(connect: StripeConnect, server: Server) -> None:
     path = f"GET {SESSIONS}/cs_1"
     for answer, status in (
@@ -142,19 +152,33 @@ async def test_what_became_of_a_payment(connect: StripeConnect, server: Server) 
         assert (await connect.payment("acct_1", "cs_1")).status == status
     assert all(headers["stripe-account"] == "acct_1" for _, _, headers in server.asked)
     server.answers[path] = paid(amount_refunded=500, disputed=True)
-    for status, held in (
-        ("needs_response", True),
-        ("under_review", True),
-        ("lost", True),
-        ("won", False),
-        ("warning_needs_response", False),  # an inquiry: the money stays put
+    due = datetime(2027, 1, 8, 23, 59, 59, tzinfo=UTC)
+    for status, held, far, by in (
+        ("needs_response", True, "open", due),
+        ("appeal_needs_response", True, "open", due),
+        ("under_review", True, "waiting", None),
+        ("appeal_under_review", True, "waiting", None),
+        ("lost", True, "lost", None),
+        ("won", False, "won", None),
+        ("warning_needs_response", False, "asked", due),  # an inquiry: the money stays put
+        ("warning_under_review", False, "asked", None),
+        ("warning_closed", False, None, None),
+        ("prevented", False, None, None),
     ):
         server.answers["GET /v1/disputes"] = {
             "object": "list",
-            "data": [{"id": "dp_1", "object": "dispute", "status": status}],
+            "data": [dispute(status, int(due.timestamp()))],
         }
         found = await connect.payment("acct_1", "cs_1")
         assert (found.payment_id, found.refunded_cents, found.disputed) == ("pi_1", 500, held)
+        assert (found.dispute, found.answer_by) == (far, by)
+    # Several at once: the one that needs an answer is shown, and money held by any counts.
+    server.answers["GET /v1/disputes"] = {
+        "object": "list",
+        "data": [dispute("won", None), dispute("lost", None), dispute("warning_needs_response", 9)],
+    }
+    found = await connect.payment("acct_1", "cs_1")
+    assert (found.dispute, found.disputed) == ("asked", True)
 
 
 async def test_closing_a_page(connect: StripeConnect, server: Server) -> None:

@@ -87,7 +87,7 @@ with your approval.
 
 ## Compliance notes
 
-Product safeguards, not legal advice; counsel review is listed in Phase 5.
+Product safeguards, not legal advice.
 
 - The AI disclosure is part of every greeting and cannot be removed.
 - Calls are transcribed so the assistant can answer. Transcripts are kept for a period the owner sets (default 90 days), then erased.

@@ -15,7 +15,7 @@ export function LegalPage({ page }: { page: "terms" | "privacy" | "refunds" }) {
       <p className="mt-2 text-sm text-muted">Version of {day.format(new Date(version))}</p>
       {draft && (
         <p className="mt-5 rounded-md border border-warn px-3 py-2 text-sm text-warn">
-          <strong>Draft.</strong> A lawyer hasn’t checked this yet, and it may change before the service opens to everyone.
+          <strong>Draft.</strong> This may change before the service opens to everyone.
         </p>
       )}
       <Written text={text} />
