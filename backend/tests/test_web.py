@@ -46,6 +46,7 @@ async def test_app_pages_get_the_frontend(site: AsyncClient, path: str) -> None:
     assert "default-src 'self'" in response.headers["content-security-policy"]
     assert response.headers["cache-control"] == "no-cache"
     assert response.headers["x-frame-options"] == "DENY"
+    assert response.headers["strict-transport-security"] == "max-age=31536000"
 
 
 async def test_pages_carry_the_products_name(site: AsyncClient) -> None:

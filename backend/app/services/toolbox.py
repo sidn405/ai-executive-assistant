@@ -25,6 +25,7 @@ from app.services import (
     bookings,
     call_consents,
     customer_emails,
+    knowledge_documents,
     lookups,
     outbound_calls,
     owner_tools,
@@ -220,6 +221,16 @@ async def _end(access: Access, given: Ending, context: Context) -> Outcome:
     )
 
 
+async def _faqs(access: Access, query: str) -> Facts:
+    """Leads on to the owner's documents, if there are any: "not on record" here would otherwise
+    end the search before they were tried."""
+    found = await lookups.faqs(access, query)
+    allowed = (await get_permissions_by_key(access))["search_documents"] == "allow"
+    if allowed and await knowledge_documents.active_titles(access):
+        found["if_these_do_not_answer_it"] = "Try search_documents before you say so."
+    return found
+
+
 ABILITIES = {
     "get_business_info": Ability(
         "Contact details, address, areas served, and the policies on appointments, cancellations, "
@@ -250,7 +261,7 @@ ABILITIES = {
         "Searches the owner's answers to common questions. If nothing matches, it lists the "
         "questions that have answers.",
         Search,
-        lambda access, given, _: lookups.faqs(access, given.query),
+        lambda access, given, _: _faqs(access, given.query),
     ),
     "search_documents": Ability(
         "Searches the documents the owner uploaded (handbooks, guides, policies) for passages "

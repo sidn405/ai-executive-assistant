@@ -1,6 +1,7 @@
 """Conversations from the HTTP request to the database, with a scripted model."""
 
 import asyncio
+import base64
 import json
 from collections.abc import Callable
 from dataclasses import replace
@@ -350,6 +351,23 @@ async def test_questions_match_on_any_shared_word(auth: Auth, shop: Shop) -> Non
     nothing = await look_up(auth, shop, "search_faqs", query="discount & (parking) | !")
     assert nothing["answers"] == []
     assert nothing["questions_with_answers"] == ["Do you bring supplies?"]
+
+
+async def test_a_question_without_an_answer_leads_on_to_the_documents(
+    auth: Auth, shop: Shop
+) -> None:
+    async def told() -> str:
+        model = use_model(auth, uses("search_faqs", query="parking"), says("One moment."))
+        await ask(shop, await new_chat(shop))
+        return str(model.last_result["content"])
+
+    assert "search_documents" not in await told()  # there are none
+    note = {"filename": "parking.txt", "data": base64.b64encode(b"Park at the back.").decode()}
+    assert (await shop.http.post("knowledge/documents", json=note)).status_code == 201
+    assert "search_documents" in await told()
+    denied = {"permissions": {"search_documents": "deny"}}
+    assert (await shop.http.put("assistant/permissions", json=denied)).status_code == 200
+    assert "search_documents" not in await told()
 
 
 async def test_business_details_say_what_is_missing(auth: Auth, shop: Shop) -> None:

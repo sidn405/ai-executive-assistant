@@ -43,9 +43,10 @@ def test_the_renderer_fetches_nothing_outside_the_page(tmp_path: Path) -> None:
 def test_logos_are_png_or_jpeg_only() -> None:
     from PIL import Image
 
-    gif = io.BytesIO()
-    Image.new("RGB", (10, 10)).save(gif, format="GIF")
-    with pytest.raises(UnusableImage):
-        clean_logo(gif.getvalue())
+    for other in ("GIF", "TIFF", "WEBP", "BMP", "PPM"):
+        file = io.BytesIO()
+        Image.new("RGB", (10, 10)).save(file, format=other)
+        with pytest.raises(UnusableImage):
+            clean_logo(file.getvalue())
     with pytest.raises(UnusableImage):
         clean_logo(b"<svg/>")

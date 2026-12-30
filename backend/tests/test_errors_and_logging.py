@@ -1,7 +1,11 @@
+from uuid import uuid4
+
+import pytest
 from fastapi import FastAPI
 from httpx import AsyncClient
 from pydantic import BaseModel
 
+from app.auth.tokens import new_token
 from app.errors import AppError
 from app.utils.logging import redact
 
@@ -24,6 +28,20 @@ async def test_security_headers(client: AsyncClient) -> None:
     assert headers["x-content-type-options"] == "nosniff"
     assert headers["x-frame-options"] == "DENY"
     assert headers["cache-control"] == "no-store"
+    assert "microphone=()" in headers["permissions-policy"]
+    # Said only where the site is served over https, or a developer's machine would be stuck on it.
+    assert "strict-transport-security" not in headers
+
+
+async def test_a_secret_link_is_not_logged(
+    client: AsyncClient, capsys: pytest.CaptureFixture[str]
+) -> None:
+    token, some_id = new_token(), str(uuid4())
+    await client.get(f"/api/v1/newsletter-files/{token}/logo?also={token}")
+    await client.get(f"/api/v1/customers/{some_id}")
+    logged = capsys.readouterr().out
+    assert token not in logged and "/newsletter-files/[token]/logo" in logged
+    assert some_id in logged  # an ID opens nothing by itself, and helps to find a fault
 
 
 async def test_validation_errors_do_not_echo_input(app: FastAPI, client: AsyncClient) -> None:
