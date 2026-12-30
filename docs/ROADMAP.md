@@ -54,7 +54,7 @@ Steps in [PHASE_4.md](PHASE_4.md).
 - [x] Nobody who hasn't agreed, or has unsubscribed, can be sent a newsletter (step 4.8)
 - [x] No order to a supplier leaves without the owner's approval (step 4.9)
 - [x] A connection to QuickBooks or Zapier reaches one business only, and can be ended at any time (step 4.10)
-- [x] No outbound call is possible without consent, within-hours and purpose checks (step 4.11; switched off until a lawyer has checked it)
+- [x] No outbound call is possible without consent, within-hours and purpose checks (step 4.11; switched off until the owner switches it on)
 - [x] Upgrade, downgrade, cancellation, failed payment and overage work in Stripe test mode (step 4.3; what was only tested with pretend payments is listed there)
 - [x] Plans and allowances can be changed without a deployment (step 4.13, on the admin page)
 - [x] Every administrator view of subscriber data is logged with a reason (step 4.2; the list of businesses, which has totals only, is logged without one)
@@ -64,10 +64,10 @@ Steps in [PHASE_4.md](PHASE_4.md).
 A staging test copy was brought forward at the owner's request ([DEPLOYMENT.md](DEPLOYMENT.md)). Remaining: production on Railway, domain, security and load testing. Built so far: guided 16-step setup, backups, monitoring, optional MFA, data export and deletion, and draft terms and privacy pages ([PHASE_5.md](PHASE_5.md)).
 
 - [x] A backup has been restored and verified, with the time recorded ([BACKUPS.md](BACKUPS.md), 28 December 2026)
-- [ ] Security review has no open high or critical findings
+- [x] Security review has no open high or critical findings ([SECURITY_REVIEW.md](SECURITY_REVIEW.md), 30 December 2026)
 - [x] Target concurrent calls sustained within the latency target (20 for 30 minutes, 30 December 2026, with a pretend Claude at an assumed speed: [LOAD_TEST.md](LOAD_TEST.md))
 - [ ] A non-technical tester completes onboarding unaided
-- [ ] Counsel has reviewed call, recording, texting and privacy terms
+- [ ] The owner has read and approved the terms, privacy policy and call disclosures
 
 Steps, decisions and what only the owner can do: [PHASE_5.md](PHASE_5.md).
 

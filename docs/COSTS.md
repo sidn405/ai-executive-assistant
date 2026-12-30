@@ -66,7 +66,7 @@ Excludes hosting, support, taxes, refunds, one-time registration and transfer mi
 
 1. **Gmail.** Reading mail uses restricted scopes. Because our server handles the data, Google requires verification and an annual third-party security assessment. Verification can take several weeks, and the assessment fee needs a quote. Calendar access does not use Gmail's restricted scopes.
 2. **Texting.** Each subscriber business sends as its own brand, so 10DLC registration belongs in onboarding. A sole proprietor brand is limited to one campaign and one number. Until approved, the product should notify by email.
-3. **Outbound AI calls.** Generally require the recipient's prior consent. Consent capture was built with outbound calling (step 4.11), which stays off until a lawyer has checked it. Twilio also bills for telling a person from a voicemail on each call; look up the price before switching it on.
+3. **Outbound AI calls.** Generally require the recipient's prior consent. Consent capture was built with outbound calling (step 4.11), which stays off until the owner switches it on. Twilio also bills for telling a person from a voicemail on each call; look up the price before switching it on.
 
 ## 5. Sources
 

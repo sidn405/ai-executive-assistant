@@ -17,6 +17,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any, Literal
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 import structlog
 from sqlalchemy import func, select, text
@@ -57,6 +58,7 @@ SETTINGS_PAGE = "/settings/payments"
 FOLLOW_UP = timedelta(minutes=65)
 
 ConnectionState = Literal["none", "unfinished", "checking", "ready"]
+News = Literal["paid", "refund_failed", "asked", "open", "lost", "won"]
 BillState = Literal["payable", "processing", "paid", "void", "unavailable"]
 
 
@@ -450,23 +452,36 @@ async def _copy(
     if newly_paid:
         row.paid_at = datetime.now(UTC)
         row.unexpected = document.status != "issued"
+    returned = row.refunded_cents - remote.refunded_cents
+    disputed_anew = remote.dispute if remote.dispute != row.dispute else None
     row.status = remote.status
     row.payment_id = remote.payment_id
     row.refunded_cents = min(remote.refunded_cents, row.amount_cents)
     row.disputed = remote.disputed
+    row.dispute = remote.dispute
+    row.answer_by = remote.answer_by
     await access.session.flush()
     if newly_paid:
         if document.status == "issued":
             await billing.paid_by_card(access, document)
-        await _tell_owners(access, row.id)
+        await _tell_owners(access, row.id, "paid")
         log.info("invoice_paid", tenant_id=str(access.tenant_id), unexpected=row.unexpected)
+    if disputed_anew and disputed_anew != "waiting":  # that one is the owner's own doing
+        await _tell_owners(access, row.id, disputed_anew, about=str(remote.answer_by))
+    if returned > 0:
+        about = f"{returned}:{remote.refunded_cents}"
+        await _tell_owners(access, row.id, "refund_failed", about=about, cents=returned)
     return remote
 
 
 # What owners are told
 
 
-async def _tell_owners(access: Access, payment_id: UUID) -> None:
+async def _tell_owners(
+    access: Access, payment_id: UUID, news: News, *, about: str = "", cents: int = 0
+) -> None:
+    """Once for each piece of news. `about` tells one apart from an earlier one of its kind."""
+    same = "" if news == "paid" else f":{news}:{about}"
     owners = await access.session.scalars(
         select(User.id)
         .join(Membership, Membership.user_id == User.id)
@@ -477,8 +492,13 @@ async def _tell_owners(access: Access, payment_id: UUID) -> None:
             access.session,
             access.tenant_id,
             outbox.PAYMENT_EMAIL,
-            key=f"{payment_id}:{user_id}",
-            payload={"payment_id": str(payment_id), "user_id": str(user_id)},
+            key=f"{payment_id}:{user_id}{same}",
+            payload={
+                "payment_id": str(payment_id),
+                "user_id": str(user_id),
+                "news": news,
+                "cents": cents,
+            },
         )
 
 
@@ -511,24 +531,70 @@ async def send_email(
         if email is None or found is None:
             return
         row, document = found
-        number = billing.number_text(document)
-        amount = money(row.amount_cents, row.currency)
-        lines = [f"A customer paid invoice {number} by card: {amount}."]
+        news: News = payload.get("news", "paid")
+        if news in ("asked", "open", "lost", "won") and row.dispute != news:
+            return  # it has moved on since, and that is told by itself
+        zone = await access.session.scalar(select(BusinessProfile.timezone))
+        subject, lines = _words(row, document, news, int(payload.get("cents", 0)), zone or "UTC")
         if row.mode != "live":
-            lines.append("This was a test payment. No real money moved.")
+            lines.insert(1, "This was a test payment. No real money moved.")
+        lines.append(f"See it here:\n\n{origin}/quotes/{document.id}")
+    await mailer.send(
+        to=email,
+        subject=subject,
+        text="\n\n".join(lines),
+        idempotency_key=f"payment-{tenant_id}-{event_id}",
+    )
+    log.info("payment_email_sent", news=news)
+
+
+def _words(
+    row: InvoicePayment, document: BillingDocument, news: News, cents: int, zone: str
+) -> tuple[str, list[str]]:
+    invoice = f"invoice {billing.number_text(document)}"
+    amount = money(row.amount_cents, row.currency)
+    if news == "paid":
         if row.unexpected:
             closed = "void" if document.status == "void" else "paid"
-            lines.append(
+            then = (
                 f"The invoice was already marked {closed}, so check whether to refund this "
                 "payment. Refunds are made in your Stripe dashboard."
             )
         else:
-            lines.append("The invoice is now marked paid.")
-        lines.append(f"See it here:\n\n{origin}/quotes/{document.id}")
-    await mailer.send(
-        to=email,
-        subject=f"Invoice {number} was paid",
-        text="\n\n".join(lines),
-        idempotency_key=f"payment-{tenant_id}-{event_id}",
-    )
-    log.info("payment_email_sent")
+            then = "The invoice is now marked paid."
+        return f"I{invoice[1:]} was paid", [f"A customer paid {invoice} by card: {amount}.", then]
+    if news == "refund_failed":
+        return f"A refund for {invoice} failed", [
+            f"A refund of {money(cents, row.currency)} for {invoice} didn't reach the customer.",
+            "The money is back in your Stripe account, so agree with the customer on another way "
+            "to return it.",
+        ]
+    if news == "won":
+        return f"You won the dispute over {invoice}", [
+            f"The customer's bank decided in your favor over {invoice} ({amount}).",
+            "Stripe returns the money it held.",
+        ]
+    if news == "lost":
+        return f"The dispute over {invoice} was lost", [
+            f"The customer's bank decided for the customer over {invoice} ({amount}).",
+            "The disputed money stays with the customer. The invoice still says paid here, and "
+            "the payment no longer counts as received.",
+        ]
+    when = f" by {_day(row.answer_by, zone)}" if row.answer_by else " soon"
+    if news == "asked":
+        return f"A customer's bank is asking about {invoice}", [
+            f"A customer's bank is asking about the card payment of {invoice} ({amount}).",
+            "No money has been taken back. A good answer now can prevent a dispute.",
+            f"Answer{when}, in your Stripe dashboard.",
+        ]
+    return f"A customer is disputing {invoice}", [
+        f"A customer told their bank that the card payment of {invoice} ({amount}) isn't right, "
+        "and the bank has taken the money back for now.",
+        f"Answer{when}, in your Stripe dashboard, with anything that shows what was agreed and "
+        "done. Without an answer the money is lost.",
+    ]
+
+
+def _day(moment: datetime, zone: str) -> str:
+    local = moment.astimezone(ZoneInfo(zone))
+    return f"{local:%A, %B} {local.day}, {local.year}"

@@ -12,7 +12,7 @@ from app.auth import rate_limit
 from app.auth.dependencies import AppDatabase, AppSettings, CurrentDevice, Limiter
 from app.auth.tenancy import CurrentBusiness
 from app.errors import AppError
-from app.integrations.ports import BillingError, CardPayments
+from app.integrations.ports import BillingError, CardPayments, Dispute
 from app.services import billing
 from app.services import card_payments as service
 
@@ -47,6 +47,11 @@ class InvoicePayment(BaseModel):
     refunded_cents: int
     currency: str
     disputed: bool = Field(description="The customer's bank holds the money or took it back")
+    dispute: Dispute | None = Field(
+        description="asked: the bank has a question and no money moved. open: it took the money "
+        "and wants an answer. waiting: it has the answer. Then lost or won"
+    )
+    answer_by: datetime | None = Field(description="When the bank wants an answer")
     unexpected: bool = Field(description="The invoice was already marked paid or void")
     paid_at: datetime
 

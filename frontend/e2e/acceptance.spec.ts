@@ -386,7 +386,7 @@ test("a visitor reads the terms and who runs the site, and the first email says 
   await page.goto("/");
   await page.getByRole("contentinfo").getByRole("link", { name: "Terms" }).click();
   await expect(page.getByRole("heading", { name: "Terms of service", level: 1 })).toBeVisible();
-  await expect(page.getByText(/A lawyer hasn’t checked this yet/)).toBeVisible();
+  await expect(page.getByText(/This may change before the service opens/)).toBeVisible();
   await expect(page.getByText(/These are the terms between you and Example Company/)).toBeVisible();
   await page.getByRole("contentinfo").getByRole("link", { name: "Contact" }).click();
   await expect(page.getByRole("link", { name: "help@example.com" })).toBeVisible();

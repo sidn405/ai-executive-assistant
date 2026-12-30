@@ -454,6 +454,10 @@ class AccountState:
     ready: bool  # it may take card payments
 
 
+# The bank asks about a payment, takes the money and wants an answer, has the answer, has decided.
+Dispute = Literal["asked", "open", "waiting", "lost", "won"]
+
+
 @dataclass(frozen=True)
 class CardPayment:
     """One payment page for an invoice, as the provider has it now."""
@@ -467,6 +471,8 @@ class CardPayment:
     payment_id: str | None = None
     refunded_cents: int = 0
     disputed: bool = False  # the customer's bank holds the money or took it back
+    dispute: Dispute | None = None
+    answer_by: datetime | None = None  # while the bank waits for the business
 
 
 @dataclass(frozen=True)

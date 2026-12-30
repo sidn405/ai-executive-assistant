@@ -5203,6 +5203,16 @@ export interface components {
              */
             disputed: boolean;
             /**
+             * Dispute
+             * @description asked: the bank has a question and no money moved. open: it took the money and wants an answer. waiting: it has the answer. Then lost or won
+             */
+            dispute: ("asked" | "open" | "waiting" | "lost" | "won") | null;
+            /**
+             * Answer By
+             * @description When the bank wants an answer
+             */
+            answer_by: string | null;
+            /**
              * Unexpected
              * @description The invoice was already marked paid or void
              */
@@ -5458,7 +5468,7 @@ export interface components {
             version: string;
             /**
              * Draft
-             * @description A lawyer hasn't approved this version yet
+             * @description The owner of the site hasn't approved this version yet
              */
             draft: boolean;
             /**

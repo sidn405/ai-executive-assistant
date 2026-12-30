@@ -33,7 +33,7 @@ class Site(BaseModel):
 class LegalPage(BaseModel):
     title: str
     version: str = Field(description="The day it was written")
-    draft: bool = Field(description="A lawyer hasn't approved this version yet")
+    draft: bool = Field(description="The owner of the site hasn't approved this version yet")
     text: str = Field(description="Headings, lists, tables, links and bold, in Markdown")
 
 

@@ -126,7 +126,7 @@ rows. `0005` adds conversations, messages, usage and the daily spending totals. 
 | `extra_minute_charges` | One for each paid period that ended, on the terms of that moment: `included_minutes`, `cap`, `minute_cents`, `status` (pending, charged, nothing), `extra_minutes`, `provider_item_id`; unique (`tenant_id`, `provider_subscription_id`, `period_starts_at`), so a period is charged once. Added in `0027` |
 | `payment_accounts` | The business's own account at the payment provider, one for each `mode` (mock, test, live): `account_id`, `submitted`, `ready`, `enabled`. Found from a signed notice through `tenant_for_payment_account`. Added in `0029` |
 | `payment_links` | The unguessable token in an invoice's payment address, one per invoice, never changed. Found through `invoice_for_payment_link`. Added in `0029` |
-| `invoice_payments` | One for each payment page opened: `session_id` (unique), `status` (open, processing, paid, expired), `amount_cents`, `fee_cents` (the site's share), `refunded_cents`, `disputed`, `unexpected` (paid after the invoice was closed), `paid_at`. A copy of the provider's record, with no card details. Never deleted by `vea_app`. Added in `0029` |
+| `invoice_payments` | One for each payment page opened: `session_id` (unique), `status` (open, processing, paid, expired), `amount_cents`, `fee_cents` (the site's share), `refunded_cents`, `disputed` (the bank has the money), `dispute` (asked, open, waiting, lost, won) and `answer_by` (both added in `0045`), `unexpected` (paid after the invoice was closed), `paid_at`. A copy of the provider's record, with no card details. Never deleted by `vea_app`. Added in `0029` |
 | `outbox_events` | `kind`, `payload`, `dedupe_key`, `status`, `attempts`, `available_at`, `locked_until`, `last_error`; unique (`tenant_id`, `kind`, `dedupe_key`). `tenant_id` is null for account email only; a separate insert-only policy lets `vea_app` add those rows, and only the claim function reads them |
 | `customers` | `display_name` (unknown until given), `source` (phone, manual), `address`, `merged_into_id`. A merged customer keeps its row, empty, pointing at the one it became; it can't point at itself |
 | `customer_notes` | `customer_id`, `body` (1 to 2,000 characters), `written_by`. The owner's own: only `services/customers.py` reads them, never the assistant (a test checks this) |
@@ -199,4 +199,4 @@ time, and row security binds it too. A new table is therefore erased without fur
 
 **What remains after erasing a business:** the operator's `platform_access_log` (its id and the operator's reasons, no name), rows in backups
 until those expire (35 days in the second copy; Railway's own by its schedule), and records at the providers (see ARCHITECTURE 7i). The privacy policy must state
-this. Which payment records must be kept, and where, waits for a lawyer or accountant.
+this. Which payment records must be kept, and where, waits for the accountant.

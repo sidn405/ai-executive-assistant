@@ -193,7 +193,7 @@ sequenceDiagram
 
 ### Call compliance
 
-Product safeguards, not legal advice. **Have counsel review these before launch.**
+Product safeguards, not legal advice. The owner of the site approves them before launch.
 
 - AI disclosure is part of the greeting and cannot be removed.
 - Recording is off by default. Enabling it requires a disclosure, and the consent outcome is stored per call.

@@ -154,7 +154,7 @@ After a change to anything in `zapier/`, push again.
 
 Until this is done, nobody can be called: the page says so and no plan mentions it.
 
-1. **A lawyer checks it first:** the wording customers agree to, the opening words, the hours, and reminders of unpaid invoices, to which debt collection rules can apply. State laws can be stricter than the federal ones built in here.
+1. **The owner decides first,** after reading the wording customers agree to, the opening words, the hours, and the reminders of unpaid invoices, to which debt collection rules can apply. State laws can be stricter than the federal ones built in here.
 2. If the site uses a restricted Twilio API key, allow it to create calls.
 3. In the hosting settings of the **app** service set `OUTBOUND_CALLS` to `true`.
 4. Make one call to a phone of your own, and check that: it opens as shown on the page; the reason comes only after you say who you are; 9 ends it and marks you as stopped; and the page shows how it ended. Then let one go to voicemail.
@@ -178,7 +178,7 @@ No real money moves in test mode, and real cards don't work. Anyone who creates 
 Until step 3 is done the feature stays off and says so. Subscriptions are not affected.
 
 1. In the same Stripe test environment open **Connect** and set it up as a platform whose businesses take payments directly, pay Stripe's fees themselves and have Stripe's full dashboard.
-2. Add a **second** webhook endpoint, for events on **connected accounts**, at `<the site's address>/api/v1/webhooks/stripe/connect`, with: `account.updated`, `account.application.deauthorized`, `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `checkout.session.expired`, `charge.refunded`, `charge.dispute.created`, `charge.dispute.updated`, `charge.dispute.closed`.
+2. Add a **second** webhook endpoint, for events on **connected accounts**, at `<the site's address>/api/v1/webhooks/stripe/connect`, with: `account.updated`, `account.application.deauthorized`, `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `checkout.session.expired`, `charge.refunded`, `charge.refund.updated`, `refund.failed`, `charge.dispute.created`, `charge.dispute.updated`, `charge.dispute.closed`.
 3. In the hosting settings of the **app** service set `STRIPE_CONNECT_WEBHOOK_SECRET` to that endpoint's own signing secret. Never in chat or email.
 4. In the app: **Settings, Online payments, Connect Stripe**, with Stripe's test details. Issue an invoice, open its link and pay with a test card. Then try a refund in the connected account.
 

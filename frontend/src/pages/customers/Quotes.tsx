@@ -350,6 +350,19 @@ function Document() {
   );
 }
 
+function disputeText({ dispute, answer_by }: InvoicePayments["payments"][number]) {
+  const by = answer_by ? `by ${longDate.format(new Date(answer_by))}` : "soon";
+  switch (dispute) {
+    case "asked": return answer_by
+      ? `The customer’s bank is asking about this payment. No money was taken back. Answer ${by} in your Stripe dashboard.`
+      : "The customer’s bank asked about this payment. No money was taken back.";
+    case "open": return `The customer is disputing this payment, and their bank has taken the money back for now. Answer ${by} in your Stripe dashboard, or the money is lost.`;
+    case "waiting": return "The customer is disputing this payment. Their bank has your answer and is deciding.";
+    case "lost": return "The customer’s bank decided for the customer, so the disputed money isn’t coming back.";
+    case "won": return "The customer disputed this payment, and their bank decided in your favor.";
+  }
+}
+
 function CardPayments({ document: d }: { document: BillingDocument }) {
   const { api, key } = useBusiness();
   const [copied, setCopied] = useState(false);
@@ -370,8 +383,8 @@ function CardPayments({ document: d }: { document: BillingDocument }) {
             {p.mode !== "live" && <span className="text-muted"> (test payment, no real money)</span>}
           </p>
           <p className="text-sm text-muted">{formatMoney(p.fee_cents, p.currency)} site fee, plus Stripe’s own fee</p>
-          {p.refunded_cents > 0 && <p className="text-sm">{formatMoney(p.refunded_cents, p.currency)} refunded</p>}
-          {p.disputed && <p className="text-sm text-bad">The customer’s bank is disputing this payment. Answer it in your Stripe dashboard.</p>}
+          {p.refunded_cents > 0 && <p className="text-sm">{formatMoney(p.refunded_cents, p.currency)} refunded. The site fee isn’t returned with a refund.</p>}
+          {p.dispute && <p className={`text-sm ${p.dispute === "won" ? "" : p.dispute === "asked" ? "text-warn" : "text-bad"}`}>{disputeText(p)}</p>}
           {p.unexpected && <p className="text-sm text-warn">This arrived after the invoice was already closed. You may need to refund it in your Stripe dashboard.</p>}
         </div>
       ))}
