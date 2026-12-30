@@ -103,10 +103,15 @@ function Bubble({ name, line, working }: { name: string; line: Line; working?: s
   return (
     <div className={mine ? "ml-auto w-fit max-w-[85%] rounded-lg bg-canvas px-4 py-3" : ""}>
       <p className={mine ? "sr-only" : "mb-1 text-sm font-medium text-accent"}>{mine ? "You" : name}</p>
-      {line.text && <p className="break-words whitespace-pre-wrap">{line.text}</p>}
+      {line.text && <p className="break-words whitespace-pre-wrap">{mine ? line.text : withBold(line.text)}</p>}
       {!line.text && working && <p className="text-muted">{working}</p>}
       {line.cut_short && <p className="mt-2 text-sm text-warn">This reply reached its length limit and stopped early.</p>}
       {line.lookups.length > 0 && <p className="mt-2 text-sm text-muted">Looked up with: {line.lookups.join("; ")}</p>}
     </div>
   );
+}
+
+/** The assistant is told to write plain text. If it marks bold anyway, show bold rather than the asterisks. */
+function withBold(text: string) {
+  return text.split(/\*\*(\S(?:[^*\n]*\S)?)\*\*/).map((part, index) => (index % 2 ? <strong key={index}>{part}</strong> : part));
 }

@@ -1621,6 +1621,20 @@ async function say(text: string) {
   return box;
 }
 
+test("bold marks in a reply show as bold, and other asterisks stay", async () => {
+  serve({
+    ...chat,
+    "POST /conversations/c1/messages": events(
+      ["message.start", {}], ["text.delta", { text: "- **Deep clean:** from $220\n- 2 ** 3 and 5*4" }], ["message.end", { cut_short: false }],
+    ),
+  });
+  open("/assistant/chat");
+  await say("**How much?**");
+  expect((await screen.findByText("Deep clean:")).tagName).toBe("STRONG");
+  expect(screen.getByText(/2 \*\* 3 and 5\*4/)).toBeTruthy();
+  expect(screen.getByText("**How much?**")).toBeTruthy(); // what the person typed is left alone
+});
+
 test("a streamed reply shows its text and what was looked up", async () => {
   const fetch = serve({
     ...chat,
